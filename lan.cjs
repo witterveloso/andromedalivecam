@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Modo Rede local: a mesa abre um endereço HTTPS no IP do computador (porta 3443),
+ * Modo Rede local e conexão direta Andrômeda: a mesa abre um endereço HTTPS no IP do computador (porta 3443),
  * com certificado próprio gerado na primeira vez. O celular no mesmo Wi-Fi abre
  * https://IP:3443/cam/ sem internet e sem Tailscale. Como o certificado não é de uma
  * autoridade pública, o celular avisa uma vez e o operador confirma.
@@ -31,7 +31,7 @@ async function certificateFor(dataDir, addresses) {
   } catch { /* gera um novo */ }
   const selfsigned = require('selfsigned');
   const altNames = [{ type: 2, value: 'localhost' }, { type: 7, ip: '127.0.0.1' }, ...addresses.map(ip => ({ type: 7, ip }))];
-  const pem = await selfsigned.generate([{ name: 'commonName', value: 'Andromeda Live (rede local)' }, { name: 'organizationName', value: 'Andromeda Live' }], { keySize: 2048, algorithm: 'sha256', extensions: [{ name: 'subjectAltName', altNames }] });
+  const pem = await selfsigned.generate([{ name: 'commonName', value: 'Andromeda Live (conexao direta)' }, { name: 'organizationName', value: 'Andromeda Live' }], { keySize: 2048, algorithm: 'sha256', extensions: [{ name: 'subjectAltName', altNames }] });
   const saved = { key: pem.private, cert: pem.cert, fingerprint: pem.fingerprint };
   fs.mkdirSync(dataDir, { recursive: true });
   fs.writeFileSync(file, JSON.stringify(saved), { mode: 0o600 });
@@ -39,11 +39,13 @@ async function certificateFor(dataDir, addresses) {
 }
 
 // Mesmo atendimento do gateway da câmera (páginas, /signal), servido em HTTPS para a rede.
-async function startLan({ hub, dataDir, address, port = PORT, bind = '0.0.0.0' }) {
-  const addresses = [...new Set([address, ...lanAddresses().map(a => a.address)].filter(Boolean))];
+// Conexão direta Andrômeda (modo internet): o mesmo servidor atende pelo IP público da mesa (porta aberta no roteador), com o
+// certificado cobrindo também esse IP; handler junta o PONTO no mesmo endereço.
+async function startLan({ hub, dataDir, address, port = PORT, bind = '0.0.0.0', cover = [], handler = null }) {
+  const addresses = [...new Set([address, ...cover, ...lanAddresses().map(a => a.address)].filter(Boolean))];
   const { key, cert, fingerprint } = await certificateFor(dataDir, addresses);
-  const server = https.createServer({ key, cert }, (req, res) => hub.gateway.emit('request', req, res));
-  server.on('upgrade', (req, socket, head) => hub.gateway.emit('upgrade', req, socket, head));
+  const server = https.createServer({ key, cert }, (req, res) => { if (handler?.request?.(req, res)) return; hub.gateway.emit('request', req, res); });
+  server.on('upgrade', (req, socket, head) => { if (handler?.upgrade?.(req, socket, head)) return; hub.gateway.emit('upgrade', req, socket, head); });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, bind, () => { server.off('error', reject); resolve(); }); });
   const actual = server.address().port, origin = 'https://' + address + ':' + actual;
   hub.configure(origin + '/');

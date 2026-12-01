@@ -2,7 +2,8 @@
 /*
  * Andrômeda PONTO — app de quem está no ar (apresentador, repórter).
  *
- * Link: ponto.html#r=CHAVE (&p=wss://… quando a empresa usa o próprio ponto de encontro da Rede Andrômeda).
+ * Link: ponto.html#r=CHAVE. Aberto no endereço da mesa (conexão direta Andrômeda), fala direto com ela; com &p=wss://…, passa pelo
+ * ponto de encontro do servidor da Rede Andrômeda da empresa. Nenhum servidor de terceiros.
  * Caminho próprio, separado das câmeras: canal cifrado próprio (derivado da chave deste convite) e conexão WebRTC só de áudio.
  *  - Ouve a direção (e, se ligar, o retorno do programa, que abaixa sozinho quando a direção fala).
  *  - Vê "DIREÇÃO FALANDO" e os avisos escritos (ex.: "30 s", "chama o VT"), com vibração.
@@ -13,11 +14,14 @@
   const hash = new URLSearchParams(location.hash.slice(1));
   const P = { key: hash.get('r') || '', point: hash.get('p') || '', channel: null, sock: null, pc: null, ice: [], mic: null, micTrack: null, sender: null, talking: false, running: false, generation: 0, retry: null, wake: null, queue: [], deskOnline: false };
   const brokers = () => { const p = P.point; return /^wss:\/\//.test(p) ? [p] : (Array.isArray(window.ANDROMEDA_RELAY) && window.ANDROMEDA_RELAY.length ? window.ANDROMEDA_RELAY : AndromedaRelay.DEFAULT_BROKERS); };
+  // Conexão direta Andrômeda: a página veio da própria mesa (config.js do endereço da mesa) e o link não traz servidor da empresa.
+  const gateway = String(window.ANDROMEDA_GATEWAY || '').replace(/\/+$/, ''), direct = !!gateway && !P.point;
   const say = (text, state) => { $('#status').textContent = text; if (state) document.body.dataset.state = state; };
   const send = m => { if (P.sock?.readyState === 1) P.sock.send(JSON.stringify(m)); };
   const vibrate = p => { try { navigator.vibrate?.(p); } catch { /* sem vibração */ } };
 
   if (!/^[0-9a-f]{48}$/.test(P.key) || !window.AndromedaRelay) { say('Link do ponto incompleto. Peça outro à direção.', 'error'); return; }
+  if (!direct && !brokers().length) { say('Link antigo do ponto. Peça um link novo à direção (agora a conexão é direta com a mesa).', 'error'); return; }
   $('#enter').disabled = false;
 
   /* ---------- ponto de encontro (mesma interface de um WebSocket) ---------- */
@@ -26,6 +30,12 @@
     return P.channel;
   }
   async function session() {
+    if (direct) {
+      const r = await fetch(gateway + '/ponto/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: P.key }) }).catch(() => { throw Error('Sem resposta da mesa. Confira a internet e tente de novo.'); });
+      const info = await r.json().catch(() => ({}));
+      if (!r.ok || !info.ok) throw Error(info.error || 'Link do ponto expirado ou inválido. Peça outro à direção.');
+      return info;
+    }
     const ch = channel();
     if (!(await ch.whenConnected(12000))) throw Error('Sem internet ou ponto de encontro indisponível. Confira o Wi-Fi ou os dados móveis.');
     const sid = AndromedaRelay.randomHex(8);
@@ -37,6 +47,7 @@
     });
   }
   function socket() {
+    if (direct) return new WebSocket(gateway.replace(/^http/, 'ws') + '/ponto-signal');
     const ch = channel(), sid = AndromedaRelay.randomHex(8);
     const sock = { readyState: 0, send(text) { if (sock.readyState === 1) ch.send({ sid, msg: JSON.parse(text) }); }, close(code = 1000) { if (sock.readyState > 1) return; sock.readyState = 3; ch.send({ sid, msg: { type: 'leave' } }); finish(code); } };
     let off = null, ping = null, quiet = null;

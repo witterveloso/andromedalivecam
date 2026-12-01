@@ -9,7 +9,7 @@ test('the remote desk page is self-contained, strict CSP, and only takes full-le
   assert.match(csp, /default-src 'none'/); assert.match(csp, /script-src 'self'/); assert.doesNotMatch(csp, /unsafe-(inline|eval)/);
   assert.doesNotMatch(html, /<script>(?!<\/script>)/, 'no inline script');
   const js = read('remoto.js');
-  assert.match(js, /\^#\(\[vca\]\)=\(\[a-f0-9\]\{48\}\)\$/, 'view (#v=), control (#c=) and audio desk (#a=) links with a 48-hex key only');
+  assert.match(js, /\^#\(\[vca\]\)=\(\[a-f0-9\]\{48\}\)\(\?:&p=\(\[\^&\]\+\)\)\?\$/, 'view (#v=), control (#c=) and audio desk (#a=) links with a 48-hex key only (and, optionally, the company Andrômeda server)');
   assert.match(html, /id="mixer"/); assert.match(js, /cmd\('amode'/); assert.match(js, /cmd\('fade'\)/);
   assert.doesNotMatch(js, /innerHTML/, 'remote page never injects HTML from the desk');
 });

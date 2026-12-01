@@ -6,16 +6,9 @@ let chromium; try { ({ chromium } = require('playwright')); } catch { console.lo
 const root = path.join(__dirname, '..'), wait = ms => new Promise(r => setTimeout(r, ms));
 const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return; await wait(200); } throw Error('tempo esgotado: ' + what); };
 (async () => {
-  const { startRede } = require('../andromeda-rede.cjs');
-  const rede = await startRede({ port: 34860, bind: '127.0.0.1', onEvent: () => {} }), broker = 'ws://127.0.0.1:34860/mqtt';
-  // "GitHub Pages" local: serve docs/ com o ponto de encontro de teste.
-  const pages = http.createServer((req, res) => {
-    const name = decodeURIComponent(req.url.split(/[?#]/)[0]).replace(/^\/+/, '') || 'index.html';
-    if (name === 'config.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end('window.ANDROMEDA_GATEWAY = ""; window.ANDROMEDA_RELAY = ' + JSON.stringify([broker]) + ';'); return; }
-    const file = path.join(root, 'docs', path.normalize(name)); if (!file.startsWith(path.join(root, 'docs')) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
-    res.writeHead(200, { 'Content-Type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' }[path.extname(file)] || 'application/octet-stream' }); res.end(fs.readFileSync(file));
-  }).listen(34870, '127.0.0.1');
-  const env = { ...process.env, ANDROMEDA_RELAY_URLS: broker, ANDROMEDA_CAM_PAGE: 'http://127.0.0.1:34870/', ANDROMEDA_DATA_DIR: fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'camlive-')) };
+  // Conexão direta Andrômeda: o celular abre o convite no endereço da própria mesa (HTTPS com o certificado da mesa) e fala
+  // direto com ela. Nenhum ponto de encontro, nenhum servidor de terceiros.
+  const env = { ...process.env, ANDROMEDA_RELAY_URLS: '', ANDROMEDA_DATA_DIR: fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'camlive-')) };
   for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy']) delete env[k];
   const server = spawn(process.execPath, [path.join(root, 'server.cjs')], { env, stdio: 'ignore' });
   const browser = await chromium.launch({ args: ['--no-proxy-server', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
@@ -30,9 +23,13 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
     await desk.evaluate(() => startBroadcast());
     await until(() => desk.evaluate(() => liveTx.phase === 'sending'), 60000, 'live no ar');
     const inv = await desk.evaluate(async () => { const s = await (await fetch('/api/session')).json(); return (await fetch('/api/cam/invite', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Andromeda-Token': s.token }, body: JSON.stringify({ slot: 0, name: 'CAM 1 — Palco', profile: { width: 1280, height: 720, fps: 30, bitrate: 3 } }) })).json(); });
-    assert.match(inv.url || '', /#r=[0-9a-f]{48}/, 'convite gerado com a live no ar: ' + JSON.stringify(inv));
-    const camCtx = await browser.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 430, height: 900 } });
-    const join = async () => { const cam = await camCtx.newPage(); cam.on('pageerror', e => errors.push('câmera: ' + e.message)); await cam.goto(inv.url.replace(/^https?:\/\/[^/]+\/[^#]*/, 'http://127.0.0.1:34870/index.html')); await cam.waitForTimeout(800); await cam.click('#start'); return cam; };
+    assert.match(inv.url || '', /^https:\/\/[^/]+\/cam\/#[0-9a-f]{48}$/, 'convite direto gerado com a live no ar: ' + JSON.stringify(inv));
+    assert(['direta', 'rede-local'].includes(inv.route), 'caminho Andrômeda: ' + inv.route);
+    // O convite aponta para o endereço da mesa (IP público, ou o da rede local); o ensaio abre o mesmo convite pelo endereço local
+    // do computador (o navegador de teste deste ambiente não alcança o IP externo da própria máquina).
+    // O certificado é da própria mesa: no celular, "Avançado → Continuar" na 1ª vez; aqui, o navegador de teste aceita.
+    const camCtx = await browser.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 430, height: 900 }, ignoreHTTPSErrors: true });
+    const join = async () => { const cam = await camCtx.newPage(); cam.on('pageerror', e => errors.push('câmera: ' + e.message)); await cam.goto(inv.url.replace(/^https:\/\/[^/]+/, m => m.replace(/\/\/.+:/, '//127.0.0.1:'))); await cam.waitForTimeout(800); await cam.click('#start'); return cam; };
     const frames = () => desk.evaluate(() => { const el = media[0]?.element; return el && el.videoWidth ? el.videoWidth + 'x' + el.videoHeight : ''; });
     let cam = await join();
     await until(async () => (await desk.evaluate(() => !!cams[0].conn)) && !!(await frames()), 40000, 'imagem da câmera na mesa com a live no ar');
@@ -62,6 +59,6 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
     await until(() => cam.evaluate(() => q('#dtvTalking').hidden), 15000, 'aviso some quando o DTV para de falar');
     await desk.evaluate(() => stopTransport()); await until(() => desk.evaluate(() => liveTx.phase === 'idle'), 20000, 'live encerrada');
     assert.deepEqual(errors.filter(e => !/play\(\)|AbortError/.test(e)), []);
-    console.log('PASS: com a live no ar: convite gerado, câmera conectou (' + first + '), voltou pelo mesmo link, trocou de rede sem cair, retorno do DTV sempre ligado com aviso DTV FALANDO, live seguiu no ar');
-  } finally { await browser.close(); server.kill(); pages.close(); rede.close(); }
+    console.log('PASS: com a live no ar: convite direto (' + inv.route + ') gerado, câmera conectou (' + first + '), voltou pelo mesmo link, trocou de rede sem cair, retorno do DTV sempre ligado com aviso DTV FALANDO, live seguiu no ar');
+  } finally { await browser.close(); server.kill(); }
 })().catch(e => { console.error(e); process.exit(1); });

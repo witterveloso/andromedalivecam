@@ -38,7 +38,14 @@
   (document.querySelector('.main') || document.body).append(panel);
   const note = panel.querySelector('.remote-note');
   const card = kind => panel.querySelector('.remote-card[data-kind="' + kind + '"]');
-  const urlFor = (kind, key) => net && key ? net.page.replace(/#.*$/, '').replace(/\/?$/, '/') + 'remoto.html#' + PREFIX[kind] + key : '';
+  // Link do aparelho remoto: pela conexão direta Andrômeda (endereço público da mesa; senão, o da rede local) ou pelo servidor
+  // da Rede Andrômeda da empresa. Nenhum servidor de terceiros.
+  const urlFor = (kind, key) => {
+    if (!net || !key) return '';
+    if (net.company) return net.page.replace(/#.*$/, '').replace(/\/?$/, '/') + 'remoto.html#' + PREFIX[kind] + key + '&p=' + encodeURIComponent(net.company);
+    const origin = net.direct?.public || net.direct?.lan;
+    return origin ? origin + '/cam/remoto.html#' + PREFIX[kind] + key : '';
+  };
 
   // Aviso de aprovação, visível em qualquer página da mesa.
   const ask = make('div', 'remote-ask'); ask.setAttribute('role', 'alertdialog'); ask.setAttribute('aria-label', 'Pedido de controle remoto'); ask.hidden = true; document.body.append(ask);
@@ -198,7 +205,8 @@
     const key = cfg[kind]; if (!key || !net || !window.AndromedaRelay) return;
     if (links[kind]?.key === key) return;
     close(kind, 4002, 'Link substituído');
-    const channel = new AndromedaRelay.Channel({ inviteKey: key, role: 'desk', brokers: net.relayBrokers?.length ? net.relayBrokers : AndromedaRelay.DEFAULT_BROKERS });
+    // A mesa fala com o ponto de encontro Andrômeda desta própria mesa (ou com o da empresa, se configurado).
+    const channel = new AndromedaRelay.Channel({ inviteKey: key, role: 'desk', brokers: net.company ? [net.company] : [location.origin.replace(/^http/, 'ws') + '/mqtt'] });
     const link = { key, channel, sessions: new Map() };
     channel.on(env => handle(kind, link, env));
     links[kind] = link; paint();
@@ -275,15 +283,16 @@
     const now = Date.now();
     for (const link of Object.values(links)) for (const s of [...(link?.sessions.values() || [])]) if (now - s.seen > (s.state === 'pending' ? 120000 : IDLE_MS)) endSession(link, s, 4004, 'Sem resposta');
   }, 400);
-  // STUN + TURN (credenciais temporárias) para os aparelhos remotos; sem serviço, só STUN público.
+  // Retransmissão Andrômeda desta mesa (credenciais temporárias) para os aparelhos remotos. Sem servidores de terceiros.
   async function currentIce() {
     try { const session = window.liveTx?.session || await (await fetch('/api/session')).json(); const r = await fetch('/api/ice', { cache: 'no-store', headers: { 'X-Andromeda-Token': session.token } }); if (r.ok) { const out = await r.json(); if (Array.isArray(out.iceServers)) return out.iceServers; } } catch { /* serviço fechado */ }
-    return [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
+    return [];
   }
   async function refresh() {
-    try { const r = await fetch('/api/cam/status', { cache: 'no-store' }); if (!r.ok) return; const s = await r.json(); if (!s.page) return; const first = !net; net = { page: s.page, relayBrokers: s.relayBrokers }; if (first) { open('view'); open('control'); open('mixer'); } paint(); } catch { /* serviço fechado */ }
+    try { const r = await fetch('/api/cam/status', { cache: 'no-store' }); if (!r.ok) return; const s = await r.json(); if (!s.page) return; const first = !net, before = JSON.stringify(net?.direct || null); net = { page: s.page, relayBrokers: s.relayBrokers, company: s.company || '', direct: s.direct || null }; if (first) { open('view'); open('control'); open('mixer'); } if (first || before !== JSON.stringify(net.direct)) paint(); } catch { /* serviço fechado */ }
   }
-  refresh(); setInterval(() => { if (!net) refresh(); }, 5000);
+  // O endereço da conexão direta pode chegar depois (o roteador abre as portas em alguns segundos) ou mudar (IP novo).
+  refresh(); setInterval(refresh, 5000);
   window.addEventListener('pagehide', () => { for (const kind of KINDS) close(kind, 1001, 'Mesa fechada'); });
   // Níveis do áudio para as mesas de áudio remotas (10 por segundo, só para quem está conectado).
   setInterval(() => { const sessions = [...(links.mixer?.sessions.values() || [])].filter(s => s.dc?.readyState === 'open'); if (!sessions.length) return; const json = JSON.stringify(audioLevels()); for (const s of sessions) { try { if (s.dc.bufferedAmount < 65536) s.dc.send(json); } catch { /* fila cheia */ } } }, 100);

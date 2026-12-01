@@ -3,12 +3,14 @@
  * Andrômeda Live — mesa remota (página aberta pelo link que a mesa gera).
  * #v=<chave>: retorno do PGM, só assistir.  #c=<chave>: controle remoto, com Preview, PGM e botões da mesa.
  * #a=<chave>: mesa de áudio (modo e volume de cada fonte, master, FADE OUT), ouvindo o PGM.
- * A combinação passa cifrada pelo ponto de encontro (relay.js); imagem, som e comandos vão direto pela conexão WebRTC.
+ * A combinação passa cifrada pelo ponto de encontro Andrômeda (relay.js): o da própria mesa, quando o link abre no endereço dela
+ * (conexão direta), ou o do servidor da Rede Andrômeda da empresa (&p=wss://…). Imagem, som e comandos vão direto pela conexão WebRTC.
+ * Nenhum servidor de terceiros.
  */
 (() => {
   const $ = s => document.querySelector(s);
   const make = (tag, className, text) => { const el = document.createElement(tag); if (className) el.className = className; if (text !== undefined) el.textContent = text; return el; };
-  const hash = /^#([vca])=([a-f0-9]{48})$/.exec(location.hash || '');
+  const hash = /^#([vca])=([a-f0-9]{48})(?:&p=([^&]+))?$/.exec(location.hash || '');
   const kind = hash ? ({ v: 'view', c: 'control', a: 'mixer' })[hash[1]] : null, key = hash?.[2];
   const TITLE = { view: 'Retorno do PGM', control: 'Controle remoto', mixer: 'Mesa de áudio' };
   const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* privado */ } } };
@@ -27,7 +29,10 @@
   $('#prvBox').hidden = kind !== 'control';
   if (kind === 'mixer') { $('.monitors').hidden = true; $('#full').hidden = true; $('#sound').textContent = 'Ouvir o PGM'; }
 
-  const brokers = Array.isArray(window.ANDROMEDA_RELAY) && window.ANDROMEDA_RELAY.length ? window.ANDROMEDA_RELAY : AndromedaRelay.DEFAULT_BROKERS;
+  const point = (() => { try { const u = new URL(decodeURIComponent(hash?.[3] || '')); return u.protocol === 'wss:' && !u.username && !u.password ? u.toString() : ''; } catch { return ''; } })();
+  const gateway = String(window.ANDROMEDA_GATEWAY || '').replace(/\/+$/, '');
+  const brokers = point ? [point] : gateway ? [gateway.replace(/^http/, 'ws') + '/mqtt'] : Array.isArray(window.ANDROMEDA_RELAY) && window.ANDROMEDA_RELAY.length ? window.ANDROMEDA_RELAY : AndromedaRelay.DEFAULT_BROKERS;
+  if (!brokers.length) { gate('Link antigo', 'Peça um link novo ao operador da mesa: agora a conexão é direta com a mesa, sem servidores de terceiros.'); setStatus('Link antigo', 'bad'); return; }
   let channel = null, sid = null, pc = null, dc = null, helloTimer = null, pingTimer = null, watchdog = null, stopped = false, tries = 0, name = '';
 
   function cleanupPeer() {

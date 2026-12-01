@@ -8,7 +8,8 @@ const localTest = new URLSearchParams(location.search).get('teste') === '1';
 const gateway = String(window.ANDROMEDA_GATEWAY || '').replace(/\/+$/, '');
 const KEY = /^[a-f0-9]{48}$/;
 // Convite pela internet: #r=CHAVE (ponto de encontro + WebRTC direto). Convite por gateway ou rede local: #CHAVE.
-// #r=CHAVE&p=wss://…/mqtt: o convite pode trazer o ponto de encontro da Rede Andrômeda da empresa (sem servidores de terceiros).
+// #r=CHAVE&p=wss://…/mqtt: ponto de encontro do servidor da Rede Andrômeda da empresa. Convite direto (#CHAVE, aberto no endereço
+// público da própria mesa): conexão direta Andrômeda. Nenhum servidor de terceiros.
 const parseHash = hash => {
   const [h, ...rest] = String(hash || '').replace(/^#/, '').split('&'), extra = new URLSearchParams(rest.join('&'));
   let point = null; try { const u = new URL(extra.get('p') || ''); if (u.protocol === 'wss:' && !u.username && !u.password) point = u.toString(); } catch { /* sem ponto próprio */ }
@@ -497,6 +498,7 @@ async function message(m) {
 
 function relayChannel() {
   if (!window.AndromedaRelay) throw Object.assign(Error('Página incompleta: recarregue o link do convite.'), { name: 'InviteError' });
+  if (!cam.point && !relayBrokers.length) throw Object.assign(Error('Convite antigo. Peça um convite novo à mesa: agora a câmera fala direto com a mesa, sem servidores de terceiros.'), { name: 'InviteError' });
   if (!cam.channel || cam.channel.inviteKey !== cam.key) {
     cam.channel?.close();
     cam.channel = new AndromedaRelay.Channel({ inviteKey: cam.key, role: 'cam', brokers: cam.point ? [cam.point] : relayBrokers });

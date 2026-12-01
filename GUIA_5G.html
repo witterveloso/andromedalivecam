@@ -1,33 +1,50 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Andromeda — 5G</title><style>body{max-width:900px;margin:30px auto;padding:20px;font:16px/1.6 system-ui;background:#12121d;color:#eee}pre{white-space:pre-wrap}</style><pre># Atualização 0.4 — Blackmagic Camera pelo 5G
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Andrômeda — câmeras no 4G/5G</title>
+<style>body{max-width:860px;margin:30px auto;padding:0 20px 40px;font:16px/1.6 system-ui,sans-serif;background:#0b0d1a;color:#eef}h1{font-size:26px}h2{font-size:19px;margin-top:28px;color:#7cc8ff}code{background:#1c2040;padding:1px 6px;border-radius:4px}li{margin:6px 0}.ok{color:#7ee2a8}.warn{color:#ffd07a}</style>
+<h1>Câmeras no 4G/5G — conexão direta Andrômeda</h1>
+<p>O Andrômeda Cam manda a imagem do celular <b>direto para a mesa</b>, no Wi-Fi, no 4G ou no 5G. Tudo é tecnologia Andrômeda: não usa Cloudflare, Google, Tailscale nem servidores públicos de terceiros.</p>
 
-Inclui a mesa 0.3 com guias separadas, mixer real OFF/AFV/ON por fonte, medidores e CUT por espaço.
+<h2>Como funciona</h2>
+<ul>
+<li>A própria mesa recebe as câmeras. Ela abre duas portas no roteador sozinha, por UPnP ou NAT-PMP:
+  <ul>
+  <li><code>3443 TCP</code>: o app da câmera, o tally e o intercom;</li>
+  <li><code>3478 UDP/TCP</code>: a imagem e o som (retransmissão Andrômeda).</li>
+  </ul>
+</li>
+<li>O convite aponta para o <b>IP público da mesa</b>. O celular abre o convite e fala direto com ela, de qualquer rede.</li>
+<li>No Wi-Fi da própria mesa, o convite também traz um link pelo IP da rede local.</li>
+</ul>
 
-O 5G transporta o sinal pela internet. O computador e o iPhone precisam estar conectados à mesma rede privada Tailscale. A mesa não instala nem autentica o Tailscale automaticamente. Um IP 192.168.x.x só funciona na rede local. Não é preciso contratar Blackmagic Cloud para este caminho.
+<h2>Passo a passo</h2>
+<ol>
+<li>Na mesa, abra <b>Câmera</b> → <b>Convites</b> e deixe o modo <b>Internet · conexão direta</b>.</li>
+<li>Em <b>Rede móvel (4G/5G)</b>, confira se aparece <span class="ok">4G/5G pronto</span>. Se o Windows perguntar, clique em <b>Permitir</b>.</li>
+<li>Gere o convite e mande o link ou o QR code para o celular.</li>
+<li><b>Na primeira vez</b>, o celular avisa que a conexão não é particular. É o certificado da própria mesa, não um site da internet.
+  <ul>
+  <li>No Android: <b>Avançado → Continuar</b>.</li>
+  <li>No iPhone: <b>Mostrar detalhes → visitar este site</b>.</li>
+  </ul>
+</li>
+<li>Toque em <b>ATIVAR CÂMERA</b>. A imagem chega na mesa.</li>
+</ol>
 
-## Instalação e primeiro teste
-1. Feche o Andromeda antigo. Extraia o ZIP em uma pasta nova. Execute INSTALAR.bat e INICIAR.bat; atualize a página com Ctrl+F5.
-2. Instale Tailscale no Windows e no iPhone a partir de https://tailscale.com/download. Entre na mesma rede Tailscale nos dois; para um teste pessoal com seus aparelhos, use a mesma conta. Em uma organização, peça ao administrador acesso do celular ao computador na porta TCP 1935. Confira as condições do plano adequado ao uso.
-3. Deixe o Tailscale conectado em ambos. Autorize a configuração VPN no iPhone quando o sistema pedir. No Windows, permita conexões de entrada pela rede Tailscale; a função de bloquear conexões recebidas deve estar desativada.
-4. Abra Configurações na mesa. No painel Blackmagic, escolha 5G / internet via Tailscale. A lista atualiza automaticamente. Selecione o IP Tailscale DO COMPUTADOR, não o IP do iPhone. A mesa identifica interfaces candidatas; compare com o IP exibido no Tailscale, pois a faixa 100.64.0.0/10 também tem outros usos.
-5. Clique Ativar recepção. A indicação de espera não significa que o celular já esteja conectado. Clique Baixar XML para iPhone e transfira o arquivo para Arquivos no iPhone.
-6. Blackmagic Camera: Configurações &gt; Live Stream &gt; Platform &gt; Import Stream Settings. Importe o novo XML, selecione Andromeda 5G VPN e confira a chave da câmera. O preset usa H.264, 720p30 e 2,5 Mbps de vídeo. Server pode aparecer como Default, sem seleção, pois há um único destino.
-7. Desligue o Wi-Fi do iPhone, mantenha dados móveis e Tailscale ligados e permita dados celulares para ambos os aplicativos. Inicie Live Stream no Blackmagic Camera.
-8. Aguarde a mesa mostrar quadros recebidos em BM CAM. Para áudio, ative o mixer e selecione AFV ou ON no canal BM CAM. Selecione Preview e pressione Espaço para colocar no AR.
+<h2>Se aparecer "roteador fechado"</h2>
+<ul>
+<li><b>UPnP desligado:</b> ligue o UPnP no roteador ou encaminhe as portas <code>3443 TCP</code> e <code>3478 UDP/TCP</code> para o IP do computador mostrado na mesa. Depois clique em <b>Testar o roteador de novo</b>.</li>
+<li><b>Dois roteadores</b> (Mesh + modem da operadora): ligue o UPnP no modem ou coloque o Mesh em modo ponte.</li>
+<li class="warn"><b>CGNAT</b> (a operadora divide o mesmo IP entre vários clientes): nenhuma câmera de fora alcança essa mesa.
+  <ul>
+  <li>Peça à operadora um <b>IP público</b> (também chamado de "IP real" ou "IP fixo").</li>
+  <li>Ou use o <b>servidor da Rede Andrômeda da empresa</b> (<code>REDE_ANDROMEDA.md</code>): é o mesmo código Andrômeda, rodando num servidor da empresa.</li>
+  </ul>
+</li>
+<li><b>Firewall do Windows:</b> se a mesa mostrar o aviso, clique em <b>Liberar no firewall do Windows</b>.</li>
+</ul>
 
-O computador permanece ligado, conectado à internet e com o serviço aberto. Ao reiniciar o serviço, a chave muda: exporte e importe outro XML. Apenas uma câmera RTMP é recebida por vez. Não há descoberta automática de todos os celulares na internet, nem SRT ou bonding nesta versão.
-
-## Se não chegar imagem
-- Confirme Tailscale conectado nos dois, endereço do computador, chave e porta.
-- Verifique no Tailscale se o celular consegue alcançar o computador. Se nem o teste de conexão funcionar, resolva a VPN antes do Blackmagic.
-- Se a VPN conecta mas a imagem não chega, confira o Firewall do Windows. Autorize entrada TCP na porta escolhida, limitada ao IP/interface Tailscale do computador e aos dispositivos autorizados da VPN. Não desligue o firewall e não abra a porta do roteador para a internet. Na rede da emissora, solicite a regra à TI.
-- Se conecta mas trava, reduza bitrate e verifique upload do celular. O Tailscale pode utilizar relay quando não consegue conexão direta; isso pode aumentar atraso e limitar desempenho. Não há garantia de latência ou estabilidade no 5G.
-- Compare áudio e vídeo no equipamento real antes de uma produção. A recepção usa caminhos de áudio e vídeo separados e ainda pode apresentar diferença de sincronismo.
-- A interface da mesa continua acessível somente em localhost:3180 no computador. O iPhone envia RTMP; ele não precisa abrir essa interface.
-
-Validação: testes locais de identificação de interfaces e geração de XML, recepção RTMP com e sem áudio e codificação de saída. Não foi possível validar uma sessão física de iPhone em 5G/Tailscale neste ambiente. A exportação segue o formato XML documentado, mas a importação deve ser confirmada no aplicativo instalado.
-
-Referências: https://tailscale.com/docs/how-to/quickstart e https://tailscale.com/docs/reference/connection-types
-
----
-
-</pre></html>
+<h2>Também pela conexão direta</h2>
+<ul>
+<li><b>PONTO</b>: o link do apresentador ou do repórter abre no endereço da mesa.</li>
+<li><b>Mesa remota</b>: retorno do PGM, controle e mesa de áudio por link, com o ponto de encontro Andrômeda dentro da própria mesa.</li>
+</ul>
+<p>Blackmagic Camera (app de terceiros, por RTMP): no Wi-Fi, use o modo rede local. A recepção direta pelo 4G/5G para esse app ainda não foi feita.</p>

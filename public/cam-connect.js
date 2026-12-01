@@ -1,18 +1,19 @@
 'use strict';
 /*
  * Andrômeda Live — como os celulares chegam à mesa (passo 1 dos convites).
- * Internet: Wi-Fi, 4G ou 5G de qualquer lugar, sem configurar nada.
+ * Internet: Wi-Fi, 4G ou 5G de qualquer lugar pela conexão direta Andrômeda (o celular fala direto com o IP público desta mesa).
  * Rede local: mesmo Wi-Fi pelo IP do computador, funciona sem internet.
- * Endereço próprio: gateway na nuvem ou Tailscale (o modo antigo).
+ * Endereço próprio: servidor da Rede Andrômeda da empresa, com domínio próprio.
+ * 100% tecnologia Andrômeda: nenhum serviço de terceiros no caminho.
  */
 (() => {
   const flow = $('.invite-flow'), step = flow?.querySelector('.step');
   if (!flow || !step) return;
   const make = (tag, className, text) => { const el = document.createElement(tag); if (className) el.className = className; if (text !== undefined) el.textContent = text; return el; };
   const MODES = [
-    ['internet', 'Internet', 'Wi-Fi, 4G ou 5G, de qualquer lugar. Recomendado.'],
+    ['internet', 'Internet · conexão direta', 'Wi-Fi, 4G ou 5G, de qualquer lugar, direto nesta mesa. Recomendado.'],
     ['lan', 'Rede local (IP)', 'Celular no mesmo Wi-Fi do computador. Funciona sem internet.'],
-    ['gateway', 'Endereço próprio', 'Gateway na nuvem ou Tailscale, já configurados por você.'],
+    ['gateway', 'Endereço próprio', 'Servidor da Rede Andrômeda da empresa, com domínio próprio.'],
   ];
 
   const title = step.querySelector('h4'); title.lastChild.textContent = 'Como os celulares se conectam';
@@ -46,13 +47,14 @@
     internet.hidden = shown !== 'internet' && !cloud; lanBox.hidden = shown !== 'lan'; gatewayBox.hidden = shown !== 'gateway';
     if (cloud) internet.textContent = 'Gateway público configurado (mesa-cloud.env). Os convites usam esse endereço.';
     else if (state.mode === 'internet') {
-      const r = state.relay || {};
-      const t = state.turn || {}, mobile = t.provider === 'env' || (typeof t.mobile === 'boolean' ? t.mobile : t.provider === 'andromeda' ? !!(t.router?.reachable || t.network) : ['custom', 'cloudflare'].includes(t.provider) && t.ready);
-      const checking = !mobile && !!(t.own || t).ready && !(t.own || t).router && !(t.own || t).network;
+      const t = state.turn || {}, d = state.direct || {}, mobile = t.provider === 'env' || !!d.public || !!state.company;
+      const checking = !mobile && !!(t.own || t).ready && !(t.own || t).router;
       // Uma frase só: o que o operador precisa saber para mandar o link.
-      const reach = mobile ? 'Pronto: o link funciona no Wi-Fi e no 4G/5G.' : checking ? 'Pronto no Wi-Fi. Conferindo o 4G/5G…' : 'Pronto no Wi-Fi. Para o 4G/5G, configure "Rede móvel (4G/5G)" abaixo.';
-      internet.textContent = r.invites && !r.brokersUp ? 'Sem conexão com a internet neste computador. Confira a rede.' : reach;
-      internet.dataset.tone = (r.invites && !r.brokersUp) || (!mobile && !checking) ? 'warn' : 'ok';
+      internet.textContent = d.public ? 'Pronto: conexão direta Andrômeda em ' + d.public + ' (Wi-Fi, 4G e 5G). Na 1ª vez, o celular avisa que o certificado é da própria mesa: toque em Avançado → Continuar (iPhone: Mostrar detalhes → visitar este site).'
+        : state.company ? 'Pronto: pelo servidor da Rede Andrômeda da empresa (Wi-Fi, 4G e 5G).'
+        : checking ? 'Pronto no Wi-Fi da mesa. Abrindo as portas no roteador para o 4G/5G…'
+        : 'Pronto no Wi-Fi da mesa. Para o 4G/5G, o roteador precisa abrir as portas: veja "Rede móvel (4G/5G)" abaixo.';
+      internet.dataset.tone = mobile || checking ? 'ok' : 'warn';
       const tb = document.querySelector('#turnBox'); if (tb && !mobile && !checking && !tb.dataset.autoOpened) { tb.open = true; tb.dataset.autoOpened = '1'; }
     }
     const current = ip.value;
@@ -81,54 +83,38 @@
 })();
 
 /*
- * Rede móvel (4G/5G): retransmissão TURN.
- * Sem TURN, celular em dados móveis (CGNAT da operadora) e mesa atrás do roteador muitas vezes não acham caminho
- * direto: a câmera aparece conectada, mas a imagem não chega. A mesa guarda a chave e gera credenciais temporárias.
+ * Rede móvel (4G/5G): conexão direta Andrômeda. 100% tecnologia Andrômeda, sem terceiros.
+ * O celular no 4G/5G chega ao IP público desta mesa: o roteador abre sozinho (UPnP/NAT-PMP) a porta do app da câmera
+ * (HTTPS) e a da retransmissão Andrômeda (STUN/TURN). Esta caixa mostra se deu certo e, se não, o que fazer no roteador.
  */
 (() => {
   const flow = $('.invite-flow'), step = flow?.querySelector('.step'); if (!step) return;
   const make = (tag, className, text) => { const el = document.createElement(tag); if (className) el.className = className; if (text !== undefined) el.textContent = text; return el; };
   const box = make('details', 'turn-box'); box.id = 'turnBox';
-  // Rede móvel (4G/5G): a câmera precisa de uma retransmissão na internet para chegar à mesa pelos dados móveis.
-  // REGRA: todos os caminhos ficam ligados juntos. A Rede Andrômeda desta mesa está sempre ligada (abre a porta no roteador
-  // sozinha: UPnP, NAT-PMP, Mesh atrás do modem); a Cloudflare e o servidor da empresa SOMAM caminhos e o celular usa o que funcionar.
   box.innerHTML = '<summary><strong>Rede móvel (4G/5G)</strong><span id="turnState" class="turn-state">verificando…</span></summary>' +
     '<p class="link-note turn-paths" id="turnPaths" role="status"></p>' +
-    '<label>Somar um caminho<select id="turnProvider"><option value="andromeda">Rede Andrômeda nesta mesa (sempre ligada)</option><option value="cloudflare">Cloudflare · funciona em qualquer rede</option><option value="custom">Servidor da Rede Andrômeda (empresa)</option></select></label>' +
-    '<div class="turn-extras"><span id="turnCfOn" hidden>Cloudflare ligada <button type="button" data-remove="cloudflare">Remover</button></span><span id="turnCustomOn" hidden>Servidor próprio ligado <button type="button" data-remove="custom">Remover</button></span></div>' +
-    '<div class="turn-fw" hidden><p class="link-note" id="turnFirewall" role="status"></p><button type="button" id="fwFix">Liberar no firewall do Windows</button></div><div class="turn-andromeda"><p class="link-note" id="turnOwnInfo"></p></div>' +
-    '<div class="turn-cf" hidden><p class="link-note">Cloudflare → Realtime → TURN Server → Create: copie o <b>Key ID</b> e o <b>API token</b>.</p><label>Key ID<input id="turnKeyId" autocomplete="off" spellcheck="false"></label><label>API token<input id="turnToken" type="password" autocomplete="off" spellcheck="false"></label></div>' +
-    '<div class="turn-own"><label>Endereços do servidor (um por linha)<textarea id="turnUrls" rows="2" spellcheck="false" placeholder="turn:rede.suaempresa.com.br:3478\nturn:rede.suaempresa.com.br:3478?transport=tcp"></textarea></label><label>Usuário<input id="turnUser" autocomplete="off" spellcheck="false"></label><label>Senha<input id="turnPass" type="password" autocomplete="off"></label></div>' +
-    '<div class="turn-actions"><button type="button" id="turnSave">Salvar e testar</button><span id="turnMessage" class="link-note" role="status"></span></div>';
+    '<div class="turn-andromeda"><p class="link-note" id="turnOwnInfo"></p></div>' +
+    '<div class="turn-fw" hidden><p class="link-note" id="turnFirewall" role="status"></p><button type="button" id="fwFix">Liberar no firewall do Windows</button></div>' +
+    '<div class="turn-actions"><button type="button" id="turnSave">Testar o roteador de novo</button><span id="turnMessage" class="link-note" role="status"></span></div>';
   step.append(box);
   const q = s => box.querySelector(s);
-  const paintForm = () => { const p = q('#turnProvider').value; q('.turn-cf').hidden = p !== 'cloudflare'; q('.turn-own').hidden = p !== 'custom'; q('#turnSave').hidden = p === 'andromeda'; };
-  q('#turnProvider').onchange = paintForm;
   function paint(s) {
     const state = q('#turnState');
-    if (s.provider === 'env') { state.textContent = 'gateway próprio'; state.dataset.tone = 'ok'; box.hidden = true; return; }
-    const o = s.own || s, paths = s.paths || [], mobile = typeof s.mobile === 'boolean' ? s.mobile : !!(o.router?.reachable || o.network);
-    state.textContent = mobile ? '4G/5G pronto' : !o.ready ? 'com problema' : !o.router ? 'conferindo…' : 'falta um caminho';
+    if (s.provider === 'env') { state.textContent = 'endereço próprio'; state.dataset.tone = 'ok'; box.hidden = true; return; }
+    const o = s.own || s, r = o.router, paths = s.paths || [], mobile = !!s.mobile;
+    const ports = (o.port || 3478) + ' UDP e TCP' + (o.directPort ? ' e ' + o.directPort + ' TCP' : '');
+    state.textContent = mobile ? '4G/5G pronto' : !o.ready ? 'com problema' : !r ? 'conferindo…' : 'roteador fechado';
     state.dataset.tone = mobile ? 'ok' : !o.ready ? 'error' : 'warn';
-    q('#turnPaths').textContent = mobile ? 'Caminhos ligados para o 4G/5G: ' + paths.join(' + ') + '. O celular usa o que funcionar.'
-      : 'Ainda sem caminho para o 4G/5G. Some a Cloudflare abaixo (funciona em qualquer rede) ou ative o UPnP no roteador.';
+    q('#turnPaths').textContent = mobile ? 'Ligado: ' + paths.join(' + ') + '. A imagem vai do celular direto para esta mesa, sem servidores de terceiros.'
+      : 'O 4G/5G ainda não chega nesta mesa. No Wi-Fi da mesa já funciona.';
     q('#turnPaths').dataset.tone = mobile ? 'ok' : 'warn';
-    // Rede Andrômeda desta mesa: sempre ligada; uma linha só sobre o roteador.
-    q('#turnOwnInfo').textContent = !o.ready ? 'Rede Andrômeda desta mesa não iniciou: ' + (o.error || 'porta ocupada') + '.'
-      : o.router?.reachable ? 'Rede Andrômeda desta mesa: funcionando no 4G/5G.' : o.network ? 'Rede Andrômeda: pelo servidor da empresa.' : !o.router ? 'Rede Andrômeda: conferindo o roteador…'
-      : o.router?.levels === 2 || /dois roteadores/.test(o.router?.error || '') ? 'Rede Andrômeda: há dois roteadores (Mesh + modem); ative o UPnP no modem ou ponha o Mesh em modo ponte. Tenta de novo sozinha.'
-      : 'Rede Andrômeda: o roteador não abriu a porta (UPnP/NAT-PMP desligado). Tenta de novo sozinha a cada minuto.';
-    q('#turnCfOn').hidden = !s.cloudflare?.configured; q('#turnCustomOn').hidden = !s.custom?.configured;
-    if (s.cloudflare?.configured) q('#turnCfOn').firstChild.textContent = (s.cloudflare.ready ? 'Cloudflare ligada ' : 'Cloudflare com problema' + (s.cloudflare.error ? ' (' + s.cloudflare.error + ') ' : ' '));
-    if (!mobile && o.router && !box.dataset.opened) { box.open = true; box.dataset.opened = '1'; }
-    if (document.activeElement?.closest('#turnBox')) return;
-    const cf = s.cloudflare || s, cu = s.custom || s;
-    if (cf.keyId) q('#turnKeyId').value = cf.keyId;
-    if (cf.hasToken) q('#turnToken').placeholder = 'salvo · deixe em branco para manter';
-    if (cu.configured && cu.urls) q('#turnUrls').value = cu.urls.join('\n');
-    if (cu.username) q('#turnUser').value = cu.username;
-    if (cu.configured) q('#turnPass').placeholder = 'salva · deixe em branco para manter';
-    paintForm();
+    q('#turnOwnInfo').textContent = !o.ready ? 'A Rede Andrômeda desta mesa não iniciou: ' + (o.error || 'porta ocupada') + '.'
+      : r?.reachable ? (r.direct ? 'Computador ligado direto na internet: IP público ' + r.externalIP + '.' : 'Portas ' + ports + ' abertas no roteador' + (r.via ? ' (' + r.via + ')' : '') + '. IP público ' + r.externalIP + '.')
+      : !r ? 'Pedindo ao roteador para abrir as portas…'
+      : r.direct || /CGNAT/i.test(r.error || '') || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(r.externalIP || '') ? 'A internet desta mesa usa endereço compartilhado da operadora (CGNAT): de fora não há caminho até ela. Peça à operadora um IP público (IP fixo/IP real) ou use o servidor da Rede Andrômeda da empresa.'
+      : r.levels === 2 || /dois roteadores/.test(r.error || '') ? 'Há dois roteadores (Mesh + modem): ative o UPnP no modem ou ponha o Mesh em modo ponte. A mesa tenta de novo sozinha a cada minuto.'
+      : 'O roteador não abriu as portas (UPnP/NAT-PMP desligado). Ligue o UPnP no roteador, ou encaminhe as portas ' + ports + ' para ' + (o.lan || 'este computador') + '. A mesa tenta de novo sozinha a cada minuto.';
+    if (!mobile && r && !box.dataset.opened) { box.open = true; box.dataset.opened = '1'; }
   }
   async function refresh() { try { const r = await fetch('/api/turn', { cache: 'no-store' }); if (r.ok) paint(await r.json()); else box.hidden = true; } catch { box.hidden = true; } paintFirewall(); }
   // Firewall do Windows: em computador novo (ou rede nova marcada como "Pública"), ele pode bloquear as câmeras sem aviso.
@@ -149,24 +135,16 @@
       note.dataset.tone = out.ok ? 'ok' : 'warn';
     } catch (e) { note.textContent = e.message; } finally { btn.disabled = false; }
   };
+  // Testar de novo: a mesa pede outra vez ao roteador para abrir as portas (ex.: o UPnP acabou de ser ligado).
   q('#turnSave').onclick = async () => {
-    const button = q('#turnSave'); button.disabled = true; box.dataset.touched = '1'; q('#turnMessage').textContent = 'Testando…';
+    const button = q('#turnSave'); button.disabled = true; q('#turnMessage').textContent = 'Pedindo ao roteador…';
     try {
       const session = liveTx.session || await (await fetch('/api/session')).json();
-      const body = { provider: q('#turnProvider').value, keyId: q('#turnKeyId').value, token: q('#turnToken').value, urls: q('#turnUrls').value, username: q('#turnUser').value, credential: q('#turnPass').value };
-      const r = await fetch('/api/turn', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Andromeda-Token': session.token }, body: JSON.stringify(body) });
-      const out = await r.json(); if (!r.ok) throw Error(out.error || 'Não foi possível salvar.');
-      q('#turnToken').value = ''; q('#turnPass').value = ''; document.activeElement?.blur(); paint(out);
-      q('#turnMessage').textContent = 'Salvo e testado: caminho somado aos outros. As câmeras usam ao conectar ou reconectar (o mesmo link vale).';
+      const r = await fetch('/api/turn', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Andromeda-Token': session.token }, body: JSON.stringify({ provider: 'andromeda' }) });
+      const out = await r.json(); if (!r.ok) throw Error(out.error || 'Não foi possível testar.'); paint(out);
+      q('#turnMessage').textContent = out.mobile ? 'Pronto: o 4G/5G chega nesta mesa. Gere os convites (os de antes continuam valendo).' : 'O roteador ainda não abriu as portas. Veja a orientação acima.';
     } catch (e) { q('#turnMessage').textContent = e.message; }
     finally { button.disabled = false; }
-  };
-  for (const b of box.querySelectorAll('[data-remove]')) b.onclick = async () => {
-    try {
-      const session = liveTx.session || await (await fetch('/api/session')).json();
-      const r = await fetch('/api/turn', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Andromeda-Token': session.token }, body: JSON.stringify({ remove: b.dataset.remove }) });
-      const out = await r.json(); if (!r.ok) throw Error(out.error || 'Não foi possível remover.'); paint(out); q('#turnMessage').textContent = 'Caminho removido. Os outros continuam ligados.';
-    } catch (e) { q('#turnMessage').textContent = e.message; }
   };
   setInterval(() => { if (!document.hidden && !flow.closest('[hidden]')) refresh(); }, 15000);
   refresh();
