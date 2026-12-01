@@ -798,8 +798,13 @@
   // Saída e taxa no cabeçalho; espaço em disco durante a gravação.
   setInterval(() => {
     const sending = liveTx.phase === 'sending', on = streaming() ? active().length : 0, rate = sending ? (model.bitrate * Math.max(1, on)).toFixed(0) + ' Mbps alvo' + (on > 1 ? ' (' + on + '×' + model.bitrate + ')' : '') : '0 Mbps';
-    const out = $$('.tb-stat')[3]; if (out) out.querySelector('.tb-val').textContent = rate;
-    const total = $('.bd-val'); if (total) total.textContent = rate;
+    // Barra do topo com dados reais: taxa medida pelo serviço em cada destino e quantos estão no ar.
+    const stats = $$('.tb-stat'), states = [...live.states.values()].map(s => s.state), air = states.filter(s => s === 'sending').length, total = states.filter(s => s !== 'standby' && s !== 'off').length;
+    const kbps = [...live.rates.values()].reduce((a, r) => a + (r.kbps || 0), 0);
+    if (stats[3]) stats[3].querySelector('.tb-val').textContent = sending ? (kbps ? (kbps / 1000).toFixed(1) + ' Mbps' : '…') : '—';
+    if (stats[4]) { stats[4].querySelector('.tb-val').textContent = busyTx() && states.length ? air + ' / ' + total + ' no ar' : '—'; stats[4].dataset.health = !busyTx() ? '' : air && air === total ? 'ok' : air ? 'warn' : 'bad'; }
+    document.body.dataset.onair = sending ? 'on' : busyTx() ? 'starting' : '';
+    const bd = $('.bd-val'); if (bd) bd.textContent = rate;
     if (!busyTx() && live.states.size) { live.states.clear(); paintStatus(); }
     paintButtons();
   }, 500);
