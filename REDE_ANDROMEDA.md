@@ -1,6 +1,6 @@
 # Rede Andrômeda — câmeras pela internet (Wi-Fi, 4G e 5G) sem serviços de terceiros
 
-A partir da versão 0.29.0, o Andrômeda Cam (app da câmera no celular) envia a imagem pelo 4G/5G do mesmo jeito que pelo Wi-Fi. Tudo passa por **código próprio da Andrômeda**. Não depende de Cloudflare, Google, Twilio nem de servidores MQTT públicos.
+O Andrômeda Cam (app da câmera no celular) envia a imagem pelo 4G/5G do mesmo jeito que pelo Wi-Fi. Tudo passa por **código próprio da Andrômeda**. Não depende de Cloudflare, Google, Twilio, Tailscale nem de servidores MQTT públicos.
 
 ## Por que o 5G falhava
 
@@ -8,22 +8,29 @@ A partir da versão 0.29.0, o Andrômeda Cam (app da câmera no celular) envia a
 - **Falta de retransmissor.** Para a imagem chegar, é preciso um **retransmissor (TURN)**. Até a 0.28, ele vinha desligado por padrão, ou dependia de uma conta Cloudflare.
 - **Ponto de encontro de terceiros.** A conversa inicial entre celular e mesa passava por servidores MQTT públicos (HiveMQ, EMQX, Mosquitto). Essa conversa é o "ponto de encontro".
 
-## Como funciona agora
+## Como funciona agora (0.36): conexão direta Andrômeda
 
-### 1. Retransmissão dentro da própria mesa (padrão, não precisa configurar)
+A **própria mesa** é o ponto que o celular alcança pela internet. Nada passa por servidores de terceiros: sem Cloudflare, sem Google, sem Tailscale, sem MQTT público.
 
-- **Retransmissor próprio.** A mesa liga o **retransmissor Andrômeda** (`andromeda-turn.cjs`: STUN e TURN, RFC 5389/5766, UDP e TCP) na porta **3478**.
-- **Porta aberta sozinha.** A mesa pede ao roteador, por UPnP (`upnp.cjs`), para encaminhar a porta 3478 UDP/TCP para o computador. Em seguida descobre o IP público.
+### 1. A mesa recebe as câmeras direto (padrão, não precisa configurar)
+
+- **Duas portas abertas sozinhas.** A mesa pede ao roteador (UPnP, NAT-PMP, até dois roteadores em cascata) para encaminhar:
+  - **3443 TCP**: o app da câmera, o tally, o intercom, o PONTO e a mesa remota, em HTTPS com o certificado da própria mesa;
+  - **3478 UDP/TCP**: a retransmissão Andrômeda (`andromeda-turn.cjs`: STUN e TURN), por onde passam a imagem e o som.
+- **IP público.** Em seguida a mesa descobre o IP público dela.
+- **Convite direto.** O convite aponta para `https://IP-PÚBLICO-DA-MESA:3443/cam/#chave`. O celular abre o link e fala direto com a mesa no Wi-Fi, no 4G e no 5G.
+  - Na primeira vez, o celular avisa que o certificado é da própria mesa: no Android, **Avançado → Continuar**; no iPhone, **Mostrar detalhes → visitar este site**.
+- **Mesmo Wi-Fi.** O convite também traz o link pelo IP da rede local, para o celular no Wi-Fi da mesa quando o roteador não deixa sair e voltar pelo IP público.
 - **Credencial temporária.** Cada convite entrega ao celular uma credencial válida por 24 h, assinada com um segredo que nunca sai do computador.
-- **No 4G/5G:** o celular manda a imagem para o IP público da mesa, o roteador entrega ao computador e o retransmissor entrega à mesa.
-- **No Wi-Fi:** o mesmo retransmissor atende pelo endereço da rede local.
-- **Segurança:** o retransmissor da mesa só entrega mídia para endereços da rede local (a própria mesa). Ele nunca vira um retransmissor aberto para a internet.
+- **Segurança:** o retransmissor da mesa só entrega mídia para a própria mesa. Ele nunca vira um retransmissor aberto para a internet.
+- **PONTO e mesa remota** usam o mesmo endereço. A mesa remota tem um ponto de encontro Andrômeda dentro da própria mesa (`/mqtt`).
 
 **O que o operador faz:** na primeira vez, o Windows pergunta se o Andrômeda Live pode receber conexões. Clique em **Permitir**.
 
-**Quando não funciona sozinho:** a tela *Rede móvel (4G/5G)* mostra o motivo e a solução.
-- **Roteador com UPnP desligado:** ligue o UPnP, ou encaminhe a porta 3478 UDP e TCP para o IP mostrado.
-- **Internet da mesa com CGNAT** (o IP público começa com 100.64 a 100.127): use o servidor da Rede Andrômeda (item 2).
+**Quando não funciona sozinho:** a tela *Rede móvel (4G/5G)* mostra o motivo e a solução, e o botão **Testar o roteador de novo**.
+- **Roteador com UPnP desligado:** ligue o UPnP, ou encaminhe as portas 3443 TCP e 3478 UDP/TCP para o IP mostrado.
+- **Internet da mesa com CGNAT** (o IP público começa com 100.64 a 100.127): peça à operadora um IP público, ou use o servidor da Rede Andrômeda da empresa (item 2).
+- **Configurações antigas:** chaves da Cloudflare ou de TURN avulso, se existirem, são apagadas do computador na primeira abertura da 0.36.
 
 ### 2. Servidor da Rede Andrômeda (empresa)
 

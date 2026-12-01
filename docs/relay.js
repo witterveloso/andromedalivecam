@@ -1,8 +1,8 @@
 /*
  * Andrômeda Live — ponto de encontro das câmeras pela internet.
  *
- * A mesa e o celular trocam só a "apresentação" da conexão WebRTC (oferta, resposta,
- * candidatos, tally) por mensageiros MQTT públicos sobre WSS. O vídeo vai direto
+ * Usado só com o servidor da Rede Andrômeda da empresa (andromeda-rede.cjs): a mesa e o celular trocam a "apresentação"
+ * da conexão WebRTC (oferta, resposta, candidatos, tally) pelo ponto de encontro dele, em WSS. O vídeo vai direto
  * do celular para a mesa. Cada convite gera um tópico e uma chave AES-GCM próprios:
  * o mensageiro só vê bytes cifrados num tópico impossível de adivinhar.
  *
@@ -14,7 +14,9 @@
 }(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const DEFAULT_BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081'];
+  // Sem servidores públicos de terceiros: o ponto de encontro é só o servidor da Rede Andrômeda da empresa (vem no convite, &p=wss://…).
+  // Sem ele, o celular fala direto com a mesa (conexão direta Andrômeda) e este canal não é usado.
+  const DEFAULT_BROKERS = [];
   const encoder = new TextEncoder(), decoder = new TextDecoder();
   const subtle = () => globalThis.crypto.subtle;
   const randomHex = bytes => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(bytes)), b => b.toString(16).padStart(2, '0')).join('');

@@ -14,6 +14,8 @@
     kick:      { name: 'Kick',         server: '',                                            help: 'Dashboard → Settings → Stream URL & Key. Copie a URL e a chave.' },
     tiktok:    { name: 'TikTok',       server: '',                                            help: 'Disponível para contas com transmissão por software liberada. Copie a URL do servidor e a chave. Recebe a saída vertical 9:16.', aspect: '9:16' },
     linkedin:  { name: 'LinkedIn',     server: '',                                            help: 'Evento ao vivo → transmitir com software (RTMP personalizado). Copie a URL e a chave.' },
+    x:         { name: 'X (Twitter)',  server: '',                                            help: 'X → Media Studio → Producer → Sources → Create source (RTMP). Copie a URL e a chave.' },
+    vimeo:     { name: 'Vimeo',        server: 'rtmps://rtmp-global.cloud.vimeo.com:443/live', help: 'Vimeo → Live → evento → Configurações → Software de streaming (RTMPS). Copie a chave.' },
     custom:    { name: 'RTMP próprio', server: '',                                            help: 'Qualquer servidor RTMP/RTMPS: informe a URL do servidor e a chave (nome do stream).' },
     srt:       { name: 'SRT',          server: '', protocol: 'srt',                           help: 'Servidor SRT (restream, emissora, nuvem): informe srt://servidor:porta, o Stream ID e a senha, se o servidor usar. Mais latência segura redes instáveis; o SRT reenvia o que se perde no caminho.' },
     whip:      { name: 'WHIP · WebRTC', server: '', protocol: 'whip',                         help: 'Atraso abaixo de 1 segundo. Cole a URL de ingestão WHIP (https://…) e o token, se o servidor pedir. A imagem sai direto da mesa por WebRTC: cada destino WHIP é mais uma codificação neste computador.' },
@@ -39,12 +41,14 @@
   const STORE = 'andromeda.broadcast.v1';
   const make = (tag, className, text) => { const el = document.createElement(tag); if (className) el.className = className; if (text !== undefined) el.textContent = text; return el; };
   const uid = () => Math.random().toString(36).slice(2, 9);
+  // Destinos simultâneos (igual ao serviço, encoder.cjs): cada um recebe uma cópia da mesma codificação.
+  const MAX_DEST = 12;
   const gb = bytes => bytes == null ? '—' : bytes >= 1e12 ? (bytes / 1e12).toFixed(2) + ' TB' : bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(bytes / 1e6)) + ' MB';
 
   const model = { recordFormats: '16:9', formatsVersion: 3, destinations: [{ id: uid(), platform: 'youtube', name: 'YouTube', server: PRESETS.youtube.server, key: '', enabled: true, aspect: '16:9' }], resolution: '1080p', policy: 'fixed', bitrate: 6, encoder: 'auto', record: false, dir: '', remember: false };
   try {
     const saved = JSON.parse(localStorage.getItem(STORE));
-    if (saved && Array.isArray(saved.destinations)) Object.assign(model, saved, { destinations: saved.destinations.filter(d => PRESETS[d.platform]).slice(0, 6).map(d => {
+    if (saved && Array.isArray(saved.destinations)) Object.assign(model, saved, { destinations: saved.destinations.filter(d => PRESETS[d.platform]).slice(0, MAX_DEST).map(d => {
       const start = START[d.start] ? d.start : d.enabled !== false ? 'on' : 'off';
       return { id: d.id || uid(), platform: d.platform, name: String(d.name || PRESETS[d.platform].name), server: String(d.server || ''), key: saved.remember ? String(d.key || '') : '', passphrase: saved.remember ? String(d.passphrase || '') : '', latency: [200, 500, 1000, 2000, 4000].includes(d.latency) ? d.latency : 2000, start, enabled: start !== 'off', aspect: ['16:9', '9:16'].includes(d.aspect) ? d.aspect : PRESETS[d.platform].aspect || '16:9' };
     }) });
@@ -137,7 +141,7 @@
   remember.append(rememberBox, 'Lembrar chaves neste computador');
   adder.append(choose, add, remember);
   add.onclick = () => {
-    if (model.destinations.length >= 6) { log('Limite de 6 destinos simultâneos'); return; }
+    if (model.destinations.length >= MAX_DEST) { log('Limite de ' + MAX_DEST + ' destinos simultâneos'); return; }
     // Durante a live, o destino novo entra em espera: o operador põe no ar quando quiser, com o botão do próprio cartão.
     const p = PRESETS[choose.value], start = busyTx() ? 'standby' : 'on';
     model.destinations.push({ id: uid(), platform: choose.value, name: p.name, server: p.server, key: '', passphrase: '', latency: 2000, start, enabled: true, aspect: p.aspect || '16:9' });
@@ -182,7 +186,7 @@
       air.textContent = on ? '■ Sair do ar' : '▶ Entrar no ar'; air.dataset.on = String(on);
       card.dataset.air = on ? 'on' : '';
     }
-    add.disabled = choose.disabled = model.destinations.length >= 6 || liveTx.phase === 'stopping';
+    add.disabled = choose.disabled = model.destinations.length >= MAX_DEST || liveTx.phase === 'stopping';
     quality.querySelectorAll('select, input').forEach(el => { el.disabled = busyTx(); });
   }
   function render() {

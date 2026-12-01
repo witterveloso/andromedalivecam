@@ -163,7 +163,7 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
     // Saída interna que produz outra imagem (o 9:16): o que ela gera vira a entrada de outro grupo do distribuidor.
     if (o.dest.onStdout) child.stdout.on('data', d => { if (o.child === child) o.dest.onStdout(d); });
     o.dest.onStart?.();
-    Object.assign(o, { child, ending: false, fedAt: 0, sentBytes: 0, advancedAt: 0, progress: '', stderr: '', launchedAt: now() });
+    Object.assign(o, { child, ending: false, fedAt: 0, sentBytes: 0, advancedAt: 0, framesOut: 0, frameMoved: false, progress: '', stderr: '', launchedAt: now() });
     emit(o, o.everSent ? 'retrying' : 'connecting', o.everSent ? o.reason || 'reconectando' : '');
     child.stdin.on('error', () => { /* o processo saiu: o fechamento decide o que fazer */ });
     child.on('error', () => { o.stderr += 'spawn failed'; });
@@ -172,13 +172,17 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
       o.progress += d.toString(); let i;
       while ((i = o.progress.indexOf('\n')) >= 0) {
         const line = o.progress.slice(0, i).trim(); o.progress = o.progress.slice(i + 1);
+        // Quadros produzidos também contam como avanço: a saída que gera o 9:16 escreve pelo "tee", e aí o FFmpeg informa
+        // total_size=N/A. Sem isto, o vigia achava que ela tinha travado e a reiniciava a cada 20 s (buraco no Instagram/TikTok).
+        if (line.startsWith('frame=')) { const fr = Number(line.slice(6)); if (fr > o.framesOut) { o.framesOut = fr; o.frameMoved = true; } continue; }
         if (!line.startsWith('total_size=')) continue;
         if (o.ending || !o.want || o.child !== child) continue; // saindo do ar: o último relatório do processo não conta como "no ar"
 
-        const total = Number(line.slice(11)); if (!(total > o.sentBytes)) continue;
+        const total = Number(line.slice(11)), grew = Number.isFinite(total) && total > o.sentBytes, moved = o.frameMoved; o.frameMoved = false;
+        if (!grew && !moved) continue;
         const t = now();
-        if (o.advancedAt) o.kbps = Math.round((total - o.sentBytes) * 8 / Math.max(1, t - o.advancedAt));
-        o.sentBytes = total; o.advancedAt = t;
+        if (grew) { if (o.advancedAt) o.kbps = Math.round((total - o.sentBytes) * 8 / Math.max(1, t - o.advancedAt)); o.sentBytes = total; }
+        o.advancedAt = t;
         if (o.state !== 'sending') {
           if (o.everSent) audit.info('saidas', 'destino-recuperado', o.dest.name + ' voltou a receber');
           else audit.info('saidas', 'destino-no-ar', o.dest.name + ' no ar', { protocolo: o.dest.protocol, formato: o.dest.aspect });

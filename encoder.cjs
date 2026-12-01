@@ -21,7 +21,9 @@ const PLATFORMS = {
   custom:    { name: 'RTMP próprio', example: 'rtmp://servidor/app',                         hosts: null },
   srt:       { name: 'SRT',          example: 'srt://servidor:porta',                        hosts: null, protocol: 'srt' },
 };
-const MAX_DESTINATIONS = 6;
+// Destinos simultâneos: cada um recebe uma CÓPIA da mesma codificação (o processador não cresce com o número de destinos);
+// o limite real é a internet de envio, que a mesa mostra antes de entrar no ar.
+const MAX_DESTINATIONS = 12;
 // Formato de exibição de cada plataforma: Instagram e TikTok ao vivo são verticais; as demais, horizontais.
 const ASPECTS = ['16:9', '9:16'];
 const aspectOf = platform => PLATFORMS[platform]?.aspect || '16:9';

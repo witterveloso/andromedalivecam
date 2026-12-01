@@ -1,102 +1,91 @@
 const { test } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { once } = require('node:events');
 const { createTurn } = require('../turn.cjs');
 
-// Resposta no formato do endpoint generate-ice-servers da Cloudflare (com a porta 53, que os navegadores bloqueiam).
-const cfResponse = { iceServers: [
-  { urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.cloudflare.com:53'] },
-  { urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turn:turn.cloudflare.com:53?transport=udp', 'turn:turn.cloudflare.com:3478?transport=tcp', 'turns:turn.cloudflare.com:443?transport=tcp'], username: 'u-temp', credential: 'c-temp' },
-] };
-const KEY = 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6', TOKEN = 'tok_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345';
+// 4G/5G 100% Andrômeda: a imagem do celular chega à mesa pela retransmissão Andrômeda da própria mesa (e pelo servidor da
+// Rede Andrômeda da empresa, se houver). Nenhum serviço de terceiros: sem Cloudflare, sem Google, sem TURN avulso.
+const THIRD = /cloudflare|google|twilio|metered|xirsys|hivemq|emqx|mosquitto/i;
+const tmp = name => fs.mkdtempSync(path.join(os.tmpdir(), 'andromeda-turn-' + name + '-'));
 
-function fakeFetch(calls, { status = 200 } = {}) {
-  return async (url, opts) => { calls.push({ url, opts }); return { ok: status === 200, status, json: async () => cfResponse }; };
-}
-
-test('4G/5G relay: Cloudflare TURN credentials are generated on the desk, the key never leaves it, port 53 is dropped', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'andromeda-turn-')), calls = [];
-  const turn = createTurn({ dataDir: dir, fetchImpl: fakeFetch(calls) });
+test('só Andrômeda: chave antiga da Cloudflare é apagada do computador e nenhum terceiro entra na lista do celular', async () => {
+  const dir = tmp('purga');
+  fs.writeFileSync(path.join(dir, 'turn.json'), JSON.stringify({ provider: 'cloudflare', keyId: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6', token: 'tok_SEGREDO_ANTIGO_0123456789', cloudflare: { keyId: 'x', token: 'tok_SEGREDO_ANTIGO_0123456789' }, custom: { urls: ['turn:turn.example.test:3478'], username: 'u', credential: 'p' }, secret: 'ab'.repeat(32) }));
+  const events = [], opts = { dataDir: dir, port: 34791, lan: () => '192.168.1.10', onEvent: (...e) => events.push(e), openPorts: async () => ({ ok: false, reachable: false, error: 'sem UPnP', mapped: [] }), closePorts: async () => {} };
+  const turn = createTurn(opts);
   try {
-    assert.equal(turn.status().provider, 'andromeda', 'padrão: Rede Andrômeda (sem terceiros)');
-    assert(!turn.servers().some(s => s.urls.some(u => u.startsWith('turn'))), 'without configuration: STUN only');
-    await assert.rejects(turn.save({ provider: 'cloudflare', keyId: 'curto', token: TOKEN }), /ID da chave/);
-    const st = await turn.save({ provider: 'cloudflare', keyId: KEY, token: TOKEN });
-    assert.equal(calls[0].url, 'https://rtc.live.cloudflare.com/v1/turn/keys/' + KEY + '/credentials/generate-ice-servers');
-    assert.equal(calls[0].opts.headers.Authorization, 'Bearer ' + TOKEN); assert.equal(JSON.parse(calls[0].opts.body).ttl, 86400);
-    assert(st.ready && st.hasToken && st.keyId === KEY);
-    assert(!JSON.stringify(st).includes(TOKEN), 'the API token is never returned to the browser');
+    const disk = fs.readFileSync(path.join(dir, 'turn.json'), 'utf8');
+    assert(!/SEGREDO_ANTIGO|cloudflare|turn\.example\.test/.test(disk), 'a chave da Cloudflare e o TURN avulso saíram do disco');
+    assert.equal(JSON.parse(disk).secret, 'ab'.repeat(32), 'o segredo da retransmissão desta mesa continua o mesmo (convites antigos valem)');
+    await turn.start(); await new Promise(r => setTimeout(r, 30));
+    assert(events.some(e => e[1] === 'rede-so-andromeda'), 'o registro avisa que os terceiros foram removidos');
+    const urls = turn.servers().flatMap(s => s.urls);
+    assert(urls.length && urls.every(u => /^(stun|turn):192\.168\.1\.10:34791/.test(u)), 'só a retransmissão Andrômeda desta mesa: ' + urls.join(' '));
+    assert(!THIRD.test(JSON.stringify(turn.servers())) && !THIRD.test(JSON.stringify(turn.status())));
+    assert.equal(turn.status().provider, 'andromeda');
+    await assert.rejects(turn.save({ provider: 'cloudflare', keyId: 'x', token: 'y' }), /só Andrômeda/, 'não aceita mais retransmissão de terceiros');
+    await assert.rejects(turn.save({ provider: 'custom', urls: 'turn:x' }), /só Andrômeda/);
+  } finally { turn.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('conexão direta: o roteador abre a retransmissão (UDP/TCP) e a porta do app da câmera (TCP); a mesa fica alcançável no 4G/5G', async () => {
+  const dir = tmp('portas'), asked = [];
+  const turn = createTurn({ dataDir: dir, port: 34792, directPort: 3443, lan: () => '192.168.1.20', closePorts: async () => {},
+    openPorts: async ({ internalClient, ports }) => { asked.push({ internalClient, ports }); return { ok: true, reachable: true, externalIP: '203.0.113.9', via: 'UPnP', mapped: ports }; } });
+  try {
+    await turn.start(); await new Promise(r => setTimeout(r, 30));
+    assert.deepEqual(asked[0].ports, [{ port: 34792, protocol: 'UDP' }, { port: 34792, protocol: 'TCP' }, { port: 3443, protocol: 'TCP' }]);
+    assert.equal(asked[0].internalClient, '192.168.1.20');
+    const st = turn.status();
+    assert.equal(st.mobile, true); assert.equal(turn.publicAddress(), '203.0.113.9');
+    assert(st.paths[0].includes('Rede Andrômeda'), st.paths.join());
+    const urls = turn.servers().flatMap(s => s.urls);
+    assert(urls.some(u => u.startsWith('turn:203.0.113.9:34792?transport=udp')) && urls.some(u => u.startsWith('turn:203.0.113.9:34792?transport=tcp')), 'o celular no 4G/5G chega pelo IP público da mesa');
     const relay = turn.servers().find(s => s.username);
-    assert.deepEqual(relay, { urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turn:turn.cloudflare.com:3478?transport=tcp', 'turns:turn.cloudflare.com:443?transport=tcp'], username: 'u-temp', credential: 'c-temp' });
-    assert(!turn.servers().some(s => s.urls.some(u => /google\.com/.test(u))), 'sem STUN do Google (nenhum serviço de terceiros por padrão)');
-    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'turn.json'), 'utf8')).token, TOKEN, 'saved on this computer only');
-    // Reabrir a mesa: mantém o token salvo; editar só o ID sem reenviar o token continua válido.
-    const again = createTurn({ dataDir: dir, fetchImpl: fakeFetch(calls) }); await again.start();
-    assert(again.status().ready); await again.save({ provider: 'cloudflare', keyId: KEY, token: '' }); again.stop();
-    // Chave recusada pela Cloudflare: não salva e mantém a que funcionava.
-    const bad = createTurn({ dataDir: dir, fetchImpl: fakeFetch([], { status: 401 }) });
-    await assert.rejects(bad.save({ provider: 'cloudflare', keyId: 'f'.repeat(32), token: TOKEN }), /recusou/);
-    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'turn.json'), 'utf8')).keyId, KEY);
-    bad.stop();
+    assert.match(relay.username, /^\d+:camera$/, 'credencial temporária (24 h)');
   } finally { turn.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('4G/5G relay: own TURN server (coturn) and switching off', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'andromeda-turn-')), turn = createTurn({ dataDir: dir, fetchImpl: null });
+test('roteador fechado: a mesa diz o que fazer e "Testar de novo" pede ao roteador outra vez', async () => {
+  const dir = tmp('fechado'); let open = false;
+  const turn = createTurn({ dataDir: dir, port: 34793, directPort: 3443, lan: () => '192.168.1.30', closePorts: async () => {},
+    openPorts: async ({ ports }) => open ? { ok: true, reachable: true, externalIP: '198.51.100.4', mapped: ports } : { ok: false, reachable: false, error: 'o roteador não respondeu ao UPnP', mapped: [] } });
   try {
-    await assert.rejects(turn.save({ provider: 'custom', urls: 'stun:x.example.test', username: 'a', credential: 'b' }), /turn:/);
-    await assert.rejects(turn.save({ provider: 'custom', urls: 'turn:turn.example.test:3478', username: '', credential: '' }), /usuário e a senha/);
-    const st = await turn.save({ provider: 'custom', urls: 'turn:turn.example.test:3478\nturns:turn.example.test:443?transport=tcp', username: 'mesa', credential: 'segredo' });
-    assert(st.ready); assert.deepEqual(st.urls, ['turn:turn.example.test:3478', 'turns:turn.example.test:443?transport=tcp']); assert(!JSON.stringify(st).includes('segredo'));
-    assert.equal(turn.servers().find(s => s.username).credential, 'segredo');
-    const off = await turn.save({ provider: 'off' }); assert.equal(off.provider, 'off'); assert(!turn.servers().some(s => s.username));
+    await turn.start(); await new Promise(r => setTimeout(r, 30));
+    assert.equal(turn.status().mobile, false); assert.equal(turn.publicAddress(), '');
+    open = true; // o operador ligou o UPnP
+    const st = await turn.save({ provider: 'andromeda' });
+    assert.equal(st.mobile, true, 'testar de novo abriu as portas'); assert.equal(turn.publicAddress(), '198.51.100.4');
   } finally { turn.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('4G/5G relay: the desk API shows the state and only accepts changes with the session token', async () => {
+test('servidor da Rede Andrômeda da empresa soma-se à mesa (reserva para mesa atrás de CGNAT)', async () => {
+  const dir = tmp('empresa');
+  const turn = createTurn({ dataDir: dir, port: 34794, lan: () => '192.168.1.40', closePorts: async () => {}, openPorts: async () => ({ ok: false, reachable: false, error: 'CGNAT', mapped: [] }),
+    network: { urls: ['turn:rede.empresa.test:3478', 'turn:rede.empresa.test:3478?transport=tcp'], secret: 'segredo-da-rede-andromeda-da-empresa-123456' } });
+  try {
+    await turn.start(); await new Promise(r => setTimeout(r, 30));
+    const urls = turn.servers().flatMap(s => s.urls);
+    assert(urls.some(u => u.startsWith('turn:192.168.1.40')) && urls.includes('turn:rede.empresa.test:3478'), 'mesa e empresa juntas');
+    assert.equal(turn.status().mobile, true); assert(turn.status().paths.some(p => /empresa/.test(p)));
+    assert(!JSON.stringify(turn.status()).includes('segredo-da-rede'), 'o segredo da rede nunca vai à tela');
+  } finally { turn.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('API da mesa: mostra o estado, recusa terceiros e só aceita mudanças com o token da sessão', async () => {
   const { createBridge } = require('../server.cjs'), { createAudit } = require('../audit.cjs');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'andromeda-turn-api-')), port = 3197;
-  const bridge = createBridge({ port, dataDir: dir, ffmpeg: null, audit: createAudit({ write: false }) }); bridge.listen(); await once(bridge.server, 'listening');
+  const dir = tmp('api'), port = 3197;
+  const bridge = createBridge({ port, dataDir: dir, ffmpeg: null, lanPort: 0, audit: createAudit({ write: false }) }); bridge.listen(); await once(bridge.server, 'listening');
   try {
     const base = 'http://localhost:' + port;
     assert.equal((await (await fetch(base + '/api/turn')).json()).provider, 'andromeda');
-    assert.equal((await fetch(base + '/api/turn', { method: 'POST', body: JSON.stringify({ provider: 'off' }) })).status, 403);
+    assert.equal((await fetch(base + '/api/turn', { method: 'POST', body: JSON.stringify({ provider: 'andromeda' }) })).status, 403);
     const { token } = await (await fetch(base + '/api/session')).json();
-    const r = await fetch(base + '/api/turn', { method: 'POST', headers: { 'X-Andromeda-Token': token }, body: JSON.stringify({ provider: 'custom', urls: 'turn:turn.example.test:3478', username: 'u', credential: 'p' }) });
-    assert.equal(r.status, 200); assert.equal((await r.json()).provider, 'custom');
-    assert.equal((await fetch(base + '/api/ice')).status, 403, 'TURN credentials only with the session token');
+    const bad = await fetch(base + '/api/turn', { method: 'POST', headers: { 'X-Andromeda-Token': token }, body: JSON.stringify({ provider: 'cloudflare', keyId: 'x', token: 'y' }) });
+    assert.equal(bad.status, 400); assert.match((await bad.json()).error, /só Andrômeda/);
+    assert.equal((await fetch(base + '/api/ice')).status, 403, 'credenciais só com o token da sessão');
     const ice = await (await fetch(base + '/api/ice', { headers: { 'X-Andromeda-Token': token } })).json();
-    assert(ice.iceServers.some(s => s.urls.includes('turn:turn.example.test:3478') && s.credential === 'p'), 'the cloud desk links get STUN + TURN');
-    assert(ice.iceServers.some(s => s.urls.some(u => u.startsWith('stun:'))));
+    assert(!THIRD.test(JSON.stringify(ice)), 'nenhum servidor de terceiros para a mesa remota');
     const status = await (await fetch(base + '/api/cam/status')).json();
-    assert.equal(status.turn.provider, 'custom'); assert(!JSON.stringify(status).includes('"p"'), 'no TURN password in the camera status');
+    assert.equal(status.turn.provider, 'andromeda'); assert.deepEqual(status.relayBrokers, [], 'nenhum ponto de encontro público');
+    assert(!THIRD.test(JSON.stringify(status)));
   } finally { bridge.shutdown(); fs.rmSync(dir, { recursive: true, force: true }); }
-});
-
-test('REGRA 4G/5G: todos os caminhos juntos — Rede Andrômeda da mesa sempre ligada, Cloudflare somada (nunca no lugar), e voltar à Rede Andrômeda não apaga a chave', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'andromeda-turn-regra-')), calls = [];
-  const opts = { dataDir: dir, fetchImpl: fakeFetch(calls), port: 34781, lan: () => '192.168.1.10', openPorts: async () => ({ ok: false, reachable: false, error: 'roteador sem UPnP', mapped: [] }), closePorts: async () => {} };
-  let turn = createTurn(opts);
-  try {
-    await turn.start();
-    const st0 = turn.status(); assert.equal(st0.provider, 'andromeda'); assert(st0.ready, 'Rede Andrômeda ligada');
-    await new Promise(r => setTimeout(r, 50));
-    assert.equal(turn.status().mobile, false, 'roteador sem UPnP e sem outro caminho: o 4G/5G ainda não tem caminho');
-    await turn.save({ provider: 'cloudflare', keyId: KEY, token: TOKEN });
-    let urls = turn.servers().flatMap(s => s.urls);
-    assert(urls.some(u => u.startsWith('turn:192.168.1.10:34781')), 'a Rede Andrômeda da mesa continua na lista');
-    assert(urls.some(u => /turn\.cloudflare\.com/.test(u)), 'a Cloudflare somada');
-    assert(turn.status().mobile && turn.status().paths.includes('Cloudflare'), '4G/5G pronto pela Cloudflare mesmo com o roteador fechado');
-    // Voltar a escolher a Rede Andrômeda: a Cloudflare continua (antes era apagada e o 5G parava).
-    await turn.save({ provider: 'andromeda' });
-    urls = turn.servers().flatMap(s => s.urls);
-    assert(urls.some(u => /turn\.cloudflare\.com/.test(u)) && urls.some(u => u.startsWith('turn:192.168.1.10')), 'os dois caminhos continuam');
-    assert(!JSON.stringify(turn.status()).includes(TOKEN), 'o token nunca vai ao navegador');
-    // Reabrir a mesa: os dois caminhos voltam sozinhos.
-    turn.stop(); turn = createTurn(opts); await turn.start();
-    urls = turn.servers().flatMap(s => s.urls);
-    assert(urls.some(u => /turn\.cloudflare\.com/.test(u)) && urls.some(u => u.startsWith('turn:192.168.1.10')), 'reabriu com os dois caminhos');
-    // "off" tira só os extras: a Rede Andrômeda da mesa fica (regra).
-    await turn.save({ provider: 'off' });
-    urls = turn.servers().flatMap(s => s.urls);
-    assert(!urls.some(u => /cloudflare/.test(u)) && urls.some(u => u.startsWith('turn:192.168.1.10')));
-  } finally { turn.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
