@@ -39,7 +39,7 @@ Usado como referência de funções, não de aparência. Fontes: [visão geral d
 
 | Função de referência | No Andrômeda Live |
 | --- | --- |
-| Transmitir para vários destinos e RTMP próprio | Feito: até 6 destinos, com reconexão por destino |
+| Transmitir para vários destinos e RTMP próprio | Feito: até 12 destinos (RTMP, RTMPS, SRT, WebRTC), com reconexão por destino |
 | Layouts que se ajustam ao número de participantes | Feito como Mosaico, com a diferença de respeitar fontes 16:9 e 9:16 na mesma tela |
 | Convidado entra por link | Feito: convite com QR code e tally no celular |
 | Nome do participante na tela | Feito no mosaico (opcional); GC já cobre créditos, chamada e legenda |
