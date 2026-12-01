@@ -11,7 +11,7 @@
 // Precisa de Playwright (Chromium) e do FFmpeg do projeto; sem eles, o teste é pulado.
 const assert = require('node:assert/strict'), net = require('node:net'), tls = require('node:tls'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { spawn, spawnSync } = require('node:child_process');
 let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('SKIP: Playwright ausente'); process.exit(0); }
-const root = path.join(__dirname, '..'), { findFFmpeg } = require('../encoder.cjs'), ffmpeg = findFFmpeg();
+const root = path.join(__dirname, '..'), { findFFmpeg } = require('../encoder.cjs'), ffmpeg = findFFmpeg(); module.exports.ffmpeg = ffmpeg;
 if (!ffmpeg) { console.log('SKIP: FFmpeg ausente'); process.exit(0); }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return; await wait(250); } throw Error('tempo esgotado: ' + what); };
@@ -25,26 +25,31 @@ function platform({ name, port, app, key, proto = 'rtmp' }) {
     if (box.down || box.ended) return;
     const file = path.join(work, name.replace(/\W+/g, '') + '-' + box.n++ + (proto === 'srt' ? '.ts' : '.flv'));
     box.files.push(file);
-    box.child = spawn(ffmpeg, ['-y', '-loglevel', 'error', ...(proto === 'srt' ? [] : ['-listen', '1']), '-i', url, '-c', 'copy', '-f', proto === 'srt' ? 'mpegts' : 'flv', file], { stdio: 'ignore' });
+    // SRT: guarda os bytes como chegam (o FFmpeg deste ambiente não abre o demuxer escutando SRT); o arquivo é MPEG-TS.
+    box.child = spawn(ffmpeg, proto === 'srt' ? ['-y', '-loglevel', 'error', '-f', 'data', '-i', url, '-map', '0', '-c', 'copy', '-f', 'data', file]
+      : ['-y', '-loglevel', 'error', '-listen', '1', '-i', url, '-c', 'copy', '-f', 'flv', file], { stdio: 'ignore' });
     box.child.on('exit', () => setTimeout(go, 300));
   };
   box.start = () => { box.down = false; go(); };
-  box.drop = () => { box.down = true; box.child?.kill('SIGKILL'); }; // a plataforma derruba a conexão
+  box.drop = () => { box.down = true; box.child?.kill('SIGINT'); }; // a plataforma derruba a conexão (o arquivo de teste fecha certinho)
   box.stop = () => { box.ended = true; box.child?.kill('SIGINT'); };
   box.start(); return box;
 }
 // RTMPS: TLS na frente do RTMP, como nas plataformas reais (certificado de teste; o FFmpeg de envio não valida certificado).
-function rtmps(publicPort, innerPort) {
+async function rtmps(publicPort, innerPort) {
   const { generate } = require(path.join(root, 'node_modules', 'selfsigned'));
-  const pem = generate([{ name: 'commonName', value: '127.0.0.1' }], { keySize: 2048 });
+  const pem = await generate([{ name: 'commonName', value: '127.0.0.1' }], { keySize: 2048, algorithm: 'sha256' });
   const server = tls.createServer({ key: pem.private, cert: pem.cert }, sock => {
     const up = net.connect(innerPort, '127.0.0.1'); sock.pipe(up); up.pipe(sock);
     const end = () => { sock.destroy(); up.destroy(); }; up.on('error', end); sock.on('error', end); up.on('close', end); sock.on('close', end);
   }).listen(publicPort, '127.0.0.1');
   return server;
 }
+// Conferência: o FFmpeg empacotado falha ao LER MPEG-TS em alguns processadores (gerar funciona); para o SRT usa um que leia.
+const tsReader = [process.env.FFMPEG_READER, '/usr/bin/ffmpeg', ffmpeg].filter(Boolean).find(exe => { try { return fs.existsSync(exe) || exe === ffmpeg; } catch { return false; } });
 function probe(file) {
   if (!fs.existsSync(file) || fs.statSync(file).size < 1000) return null;
+  const ffmpeg = /\.ts$/.test(file) ? tsReader : module.exports.ffmpeg;
   const info = spawnSync(ffmpeg, ['-hide_banner', '-i', file], { encoding: 'utf8' }).stderr;
   const v = /Video: (\w+)[^\n]*?, (\d{3,4})x(\d{3,4})/.exec(info), a = /Audio: (\w+)/.exec(info);
   const frames = spawnSync(ffmpeg, ['-v', 'error', '-i', file, '-map', '0:v:0', '-f', 'framemd5', '-'], { encoding: 'utf8', maxBuffer: 256 << 20 }).stdout.split('\n').filter(l => /^\d/.test(l));
@@ -63,7 +68,7 @@ function probe(file) {
     kick: platform({ name: 'Kick', port: 19606, app: 'app', key: 'kk-chave' }),
     srt: platform({ name: 'SRT', port: 19607, proto: 'srt' }),
   };
-  const tlsFront = [rtmps(19611, 19601), rtmps(19612, 19602), rtmps(19613, 19603), rtmps(19614, 19604)];
+  const tlsFront = await Promise.all([rtmps(19611, 19601), rtmps(19612, 19602), rtmps(19613, 19603), rtmps(19614, 19604)]);
   const env = { ...process.env, ANDROMEDA_DATA_DIR: path.join(work, 'dados'), ANDROMEDA_RELAY_URLS: '' };
   for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy']) delete env[k];
   const log = fs.openSync(path.join(work, 'servico.log'), 'w');
@@ -79,7 +84,8 @@ function probe(file) {
     await p.evaluate(() => { for (const c of [...document.querySelectorAll('.dest')]) c.querySelector('.dest-remove').click(); });
     // Destinos pelos modelos de cada plataforma (o operador só troca o servidor e cola a chave).
     const DEST = [
-      ['youtube', 'YouTube', 'rtmps://127.0.0.1:19611/live2', 'yt-chave', 'on', '16:9'],
+      // O modelo YouTube só aceita servidores do próprio YouTube (protege a chave): aqui, RTMP próprio com o nome YouTube.
+      ['custom', 'YouTube', 'rtmps://127.0.0.1:19611/live2', 'yt-chave', 'on', '16:9'],
       ['facebook', 'Facebook', 'rtmps://127.0.0.1:19612/rtmp/', 'fb-chave', 'on', '16:9'],
       ['instagram', 'Instagram', 'rtmps://127.0.0.1:19613/rtmp/', 'ig-chave', 'on', '9:16'],
       ['twitch', 'Twitch', 'rtmps://127.0.0.1:19614/app', 'tw-chave', 'on', '16:9'],
@@ -104,7 +110,9 @@ function probe(file) {
     const pills = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.dest')].map(c => [c.querySelector('.dest-name').value, c.querySelector('.dest-state').textContent.trim()])));
     const t0 = Date.now(), at = () => Math.round((Date.now() - t0) / 1000) + ' s';
     await p.click('#transmitYouTube');
-    await until(() => p.evaluate(() => liveTx.phase === 'sending'), 90000, 'live no ar');
+    await until(() => p.evaluate(() => liveTx.phase === 'sending'), 90000, 'live no ar').catch(async e => {
+      console.log('MESA:', JSON.stringify(await p.evaluate(() => ({ phase: liveTx.phase, status: document.querySelector('#txStatus, .tx-status')?.textContent, log: [...document.querySelectorAll('#log li, .log-line, .events li')].slice(-15).map(l => l.textContent) }))));
+      throw e; });
     const onAir = s => /no ar/i.test(s || '');
     await until(async () => { const s = await pills(); return ['YouTube', 'Facebook', 'Instagram', 'Twitch', 'TikTok', 'SRT'].every(n => onAir(s[n])); }, 45000, 'seis plataformas no ar').catch(async e => { console.log('ESTADOS', await pills()); throw e; });
     report.push(at() + ' no ar: ' + JSON.stringify(await pills()));
@@ -123,7 +131,7 @@ function probe(file) {
     await p.locator('.dest').nth(3).locator('.dest-air').click();
     await until(async () => !onAir((await pills()).Twitch), 20000, 'Twitch saiu do ar');
     report.push(at() + ' Twitch saiu do ar no meio da live: ' + JSON.stringify(await pills()));
-    await wait(8000);
+    await wait(8000 + Number(process.env.LONG_S || 0) * 1000); // LONG_S: live mais longa (ex.: 180) para conferir estabilidade
     assert(await p.evaluate(() => liveTx.phase === 'sending'), 'a live seguiu no ar o tempo todo');
     const liveSeconds = (Date.now() - t0) / 1000;
     // 4. Encerra.
@@ -132,6 +140,8 @@ function probe(file) {
     await wait(4000);
     for (const b of Object.values(P)) b.stop();
     await wait(1500);
+    const deskLog = await p.evaluate(() => [...document.querySelectorAll('#log li, .log-line, .events li')].map(l => l.textContent));
+    report.push('MESA (avisos): ' + deskLog.filter(l => /9:16|vertical|reinici|lent|fila|caiu|queda/i.test(l)).slice(-12).join(' || '));
     // Conferência em cada plataforma.
     const want = { YouTube: [1920, 1080], Facebook: [1920, 1080], Instagram: [1080, 1920], Twitch: [1920, 1080], TikTok: [1080, 1920], Kick: [1920, 1080], SRT: [1920, 1080] };
     const results = {};
@@ -140,7 +150,7 @@ function probe(file) {
       results[box.name] = parts;
       const total = parts.reduce((s, x) => s + x.seconds, 0);
       report.push(box.name.padEnd(10) + ' ' + (parts.length ? parts.map(x => x.codec + ' ' + x.w + '×' + x.h + ' ' + x.fps + ' q/s ' + x.seconds + ' s áudio ' + x.audio).join(' | ') : 'NADA RECEBIDO') + ' · total ' + Math.round(total) + ' s');
-      assert(parts.length, box.name + ': recebeu a transmissão');
+      assert(parts.length && parts.some(x => x.seconds > 3), box.name + ': recebeu a transmissão');
       for (const x of parts.filter(x => x.seconds > 3)) {
         assert.equal(x.codec, 'h264', box.name + ': H.264'); assert.deepEqual([x.w, x.h], want[box.name], box.name + ': resolução');
         assert(x.fps >= 29 && x.fps <= 31, box.name + ': 30 q/s (medido ' + x.fps + ')'); assert(/aac/.test(x.audio || ''), box.name + ': áudio AAC');

@@ -171,3 +171,21 @@ test('grade de 30 fps: quadros tremidos na entrada saem sempre crescentes e em m
     assert(steps.every(d => d > 0 && d % 3000 === 0), 'crescente e em múltiplos de 1/30 s: ' + [...new Set(steps)].join(','));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('saída interna do 9:16 (escreve pelo tee, total_size=N/A) fica no ar sem ser reiniciada pelo vigia', { timeout: 60000, skip: !ffmpeg && 'FFmpeg ausente' }, async () => {
+  const { deriveArgs } = require('../encoder.cjs'), events = [];
+  const cfg = validateBroadcast({ destinations: [dest('a', 19489)], resolution: '1080p', bitrate: 6 });
+  const outputs = hub(events), g = groupsFor(cfg)[0]; let produced = 0;
+  outputs.group(g.id, { size: g.size }); outputs.group('v', { size: '1080:1920' });
+  // Vigia curto (3 s) para o teste: antes da correção, a saída do 9:16 nunca aparecia como "no ar" e era reiniciada.
+  outputs.add({ id: '__derive', name: 'Saída 9:16', protocol: 'derive', aspect: '16:9', internal: true, stallMs: 3000,
+    args: deriveArgs({ vertical: { mode: 'blur', resolution: '720p', bitrate: 3 }, encoder: 'libx264' }), onStdout: d => { produced += d.length; }, onState: st => events.push('__derive:' + st) }, g.id);
+  const enc = encoder(9, cfg); enc.stdout.on('data', d => outputs.feed(g.id, d));
+  try {
+    outputs.start('__derive');
+    await exited(enc); await wait(500);
+    assert(events.includes('__derive:sending'), 'a saída do 9:16 aparece no ar: ' + events.join(' '));
+    assert(!events.includes('__derive:retrying'), 'e o vigia não a reinicia: ' + events.join(' '));
+    assert(produced > 200000, 'o 9:16 foi produzido o tempo todo (' + produced + ' bytes)');
+  } finally { enc.kill(); outputs.close(); }
+});
