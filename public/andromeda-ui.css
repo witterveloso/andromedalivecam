@@ -1642,3 +1642,18 @@ body.prod-vertical #monProgram::after, body.prod-vertical #monPreview::after { c
 .turn-extras { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--d-muted); }
 .turn-extras span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--d-line-2); border-radius: 8px; }
 .turn-extras button { min-height: 22px; padding: 0 8px; font-size: 11px; }
+
+/* ---------- ARTE: modelos prontos (Iniciaremos em breve / Voltamos em breve) ---------- */
+.arte-models { border-top: 1px solid rgba(255, 255, 255, .1); padding-top: 8px; display: grid; gap: 8px; }
+.arte-models summary { cursor: pointer; font-weight: 700; font-size: 12px; letter-spacing: .04em; color: #dfe8ff; }
+.arte-models[open] { gap: 8px; }
+.arte-models-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .12); }
+.arte-models-tabs button { padding: 6px 8px; font-size: 12px; font-weight: 700; border: 0; border-radius: 6px; background: none; color: #b9c4dc; }
+.arte-models-tabs button[aria-checked="true"] { background: var(--brand-blue); color: #04111e; }
+.arte-models-field { display: grid; gap: 3px; font-size: 11px; color: #b9c4dc; }
+.arte-models-field input { min-width: 0; }
+.arte-models-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.arte-model { display: grid; gap: 3px; padding: 4px; border-radius: 8px; border: 1.5px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .03); font-size: 11px; color: #d6deee; }
+.arte-model:hover, .arte-model:focus-visible { border-color: var(--brand-blue); }
+.arte-model canvas { width: 100%; height: auto; border-radius: 5px; background: #05060c; }
+.arte-models-grid[data-tall="true"] .arte-model canvas { width: 70%; justify-self: center; }
