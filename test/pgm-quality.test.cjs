@@ -114,13 +114,15 @@ test('0.28.0: conformidade técnica — limites por plataforma, RTMPS, High@4.1,
 
 test('captura do PGM no Worker: todo quadro lido é fechado, mesmo sem sessão ou com erro na entrega', () => {
   const e = read('public/engine.js');
-  assert.match(e, /if \(!session\) \{ value\.close\(\); continue; \}/); assert.match(e, /else if \(m\.type === 'abort'\) \{ session\?\.abort\(\); await settle\(\);/, 'encerramento lê a fila até o fim em vez de descartar quadros'); assert.doesNotMatch(e, /else if \(m\.type === 'stop'\) \{ await Promise\.all\(readers\.map\(r=>r\.cancel/); assert.match(e, /try \{ session\.setFrame\(id, value\); \} catch \(e\) \{ try \{ value\.close\(\); \} catch \{\} throw e; \}/);
+  assert.match(e, /if \(!session\) \{ value\.close\(\); continue; \}/); assert.match(e, /else if \(m\.type === 'abort'\) \{ ending = true; session\?\.abort\(\); await closeData\(false\); await settle\(\);/, 'encerramento lê a fila até o fim em vez de descartar quadros'); assert.doesNotMatch(e, /else if \(m\.type === 'stop'\) \{ await Promise\.all\(readers\.map\(r=>r\.cancel/); assert.match(e, /try \{ session\.setFrame\(id, value\); \} catch \(e\) \{ try \{ value\.close\(\); \} catch \{\} throw e; \}/);
 });
 
 test('prioridade do AR: enquanto transmite, PREVIEW e miniaturas só usam a folga do quadro e rodam mais devagar', () => {
   const h = read('public/index.html');
   assert.match(h, /const monitorBudget = \(\) => onAirNow\(\) \? 13 : 22;/); assert.match(h, /if \(performance\.now\(\) - renderAt >= monitorBudget\(\)\) break;/);
-  assert.match(h, /cams\[i\]\?\.conn \? \(onAirNow\(\) \? 200 : 95\) : 995/, 'miniaturas a 5 q/s no ar'); assert.match(h, /nextPreview = t \+ \(onAirNow\(\) \? 100 : 64\)/, 'PREVIEW a 10 q/s no ar');
+  assert.match(h, /cams\[i\]\?\.conn \? \(onAirNow\(\) \? \(window\.andromedaLight \? 500 : 200\) : 95\) : 995/, 'miniaturas a 5 q/s no ar (2 q/s no modo leve)'); assert.match(h, /nextPreview = t \+ \(light \? 250 : onAirNow\(\) \? 100 : 64\)/, 'PREVIEW a 10 q/s no ar (4 q/s no modo leve)');
+  assert.match(h, /const light=!!window\.andromedaLight&&onAirNow\(\),step=1000\/\(light\?15:30\)/, 'modo leve: a mesa compõe 15 imagens/s no ar (a saída segue 30 q/s)');
+  assert.match(h, /if\(document\.hidden\?now-rafAt>120:now-rafAt>1000\)/, 'com a janela à vista, rAF lento não vira desenho forçado (placa de vídeo atrasada)');
   assert.match(h, /\[w, h\] = \(window\.andromedaOrient\|\|\(x=>x\)\)\(onAirNow\(\) \? \[640, 360\] : \[960, 540\]\)/, 'no formato da produção (em pé na vertical)');
 });
 

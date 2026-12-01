@@ -112,7 +112,7 @@ async function reportMachine(b) {
     b.audit?.info('servico', 'computador', 'Computador: ' + os.cpus()[0]?.model?.trim() + ' · ' + os.cpus().length + ' núcleos · ' + ram + ' GB · ' + os.version?.() + ' ' + os.arch() + (gpuOff ? ' · SEM aceleração de vídeo' : ''),
       { versao: app.getVersion(), sistema: os.version?.() + ' ' + os.release(), arquitetura: os.arch(), memoriaGB: ram, nucleos: os.cpus().length, porta: PORT, aceleracao: gpuOff ? 'desligada' : 'ligada',
         placa: device.vendorId ? { fabricante: '0x' + device.vendorId.toString(16), modelo: '0x' + device.deviceId.toString(16), driver: device.driverVersion } : null,
-        codificacaoDeVideo: feat.video_encode, decodificacaoDeVideo: feat.video_decode, webgl: feat.webgl2, pastaDeDados: app.getPath('userData') });
+        codificacaoDeVideo: feat.video_encode, decodificacaoDeVideo: feat.video_decode, webgl: feat.webgl2 ?? feat.webgl ?? null, canvas2d: feat['2d_canvas'] ?? null, composicaoGPU: feat.gpu_compositing ?? null, pastaDeDados: app.getPath('userData') });
     if (ram < 8) b.audit?.warn('servico', 'pouca-memoria', 'Este computador tem ' + ram + ' GB de memória: para 1080p30 com câmeras, o recomendado é 8 GB ou mais. Feche outros programas durante a live.');
   } catch { /* ficha opcional */ }
 }

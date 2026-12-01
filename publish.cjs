@@ -89,7 +89,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
   let finished = false, receivedMedia = false;
   function finish() {
     if (finished) return; finished = true;
-    clearInterval(watchdog); clearInterval(outputsTimer); outputs.close();
+    clearInterval(watchdog); clearInterval(outputsTimer); outputs.close(); dropDataChannel();
     if (shared.active === ws) shared.active = null;
     if (startedAt) audit.info('transmissao', 'fim', 'Envio encerrado', { segundos: startedAt ? Math.round((Date.now() - startedAt) / 1000) : 0, quadros: Math.max(0, ...[...runners.values()].map(r => r.lastFrame)), formatos: [...runners.keys()] });
     const go = () => {
@@ -335,7 +335,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
     const child = r.child = spawnProcess(ffmpeg, args, { shell: false, windowsHide: true, stdio: ['pipe', feeds ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
     // A imagem codificada vai ao distribuidor, que repassa a cada destino ligado. Se este processo for o antigo de um reinício, descarta.
     if (feeds) child.stdout.on('data', d => { if (runners.get(group.id) === r) outputs.feed(group.id, d); });
-    child.on('spawn', () => { r.ready = true; if (!restarted && [...runners.values()].every(x => x.ready || x.closed)) send({ type: 'ready', groups: [...runners.keys()], message: 'Codificador iniciado. Aguardando sinal PGM.' }); });
+    child.on('spawn', () => { r.ready = true; if (!restarted && [...runners.values()].every(x => x.ready || x.closed)) send({ type: 'ready', groups: [...runners.keys()], data: dataKey, message: 'Codificador iniciado. Aguardando sinal PGM.' }); });
     child.on('error', () => groupFailed(r, 'Não foi possível iniciar o FFmpeg. Execute o diagnóstico do pacote.'));
     child.stdin.on('error', () => { if (!stopping) died(r, 'Entrada do codificador interrompida.'); });
     child.stderr.on('data', d => {
@@ -388,30 +388,50 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
     });
   }
 
-  ws.on('message', (data, binary) => {
-    if (binary) {
-      if (stopping || !runners.size) return;
-      lastInput = Date.now();
-      let id = [...runners.keys()][0], chunk = data;
-      if (dual) { id = data[0] === 1 ? 'v' : 'h'; chunk = data.subarray(1); }
-      const r = runners.get(id);
-      if (!r || !r.ready || r.closed || r.failed) { send({ type: 'ack', bytes: data.length }); return; }
-      if (!r.receivedMedia && chunk.length) {
-        r.receivedMedia = receivedMedia = true;
-        audit.info('transmissao', 'primeiro-pacote', 'Primeiro pacote recebido da mesa', { formato: r.group.aspect, bytes: chunk.length, esperaMs: Date.now() - startedAt });
-      }
-      if (r.awaitHeader) {
-        // O Chrome costuma dividir o começo do WebM em pedaços pequenos (o 1º pode ter 1 byte): procura a assinatura do cabeçalho
-        // (1A 45 DF A3) na sequência, inclusive entre dois pedaços, e só então começa a entregar dados ao codificador.
-        const joined = r.headTail ? Buffer.concat([r.headTail, chunk]) : chunk, at = joined.indexOf(EBML);
-        if (at < 0) { r.headTail = joined.subarray(Math.max(0, joined.length - 3)); send({ type: 'ack', bytes: data.length }); return; }
-        r.awaitHeader = false; r.headTail = null; chunk = joined.subarray(at);
-      }
-      const maxQueue = r.group.size === '3840:2160' ? 32 * 1024 * 1024 : MAX_QUEUE;
-      if (r.child.stdin.writableLength + chunk.length > maxQueue) { groupFailed(r, 'O codificador ' + r.group.aspect + ' não está acompanhando o sinal. Reduza a resolução e tente novamente.'); send({ type: 'ack', bytes: data.length }); return; }
-      r.child.stdin.write(chunk, err => { if (err && !stopping) died(r, 'O codificador encerrou a entrada de vídeo.'); else if (!err) send({ type: 'ack', bytes: data.length }); });
-      return;
+  // Canal de dados do Worker (0.36.1): o vídeo do motor próprio vai do processo de vídeo da mesa direto ao serviço, num segundo
+  // WebSocket (/publish-data). Assim, se a tela da mesa travar (notebook com vídeo integrado no limite), a live não fica sem
+  // pacotes: o codificador repete o último quadro e o som segue. Este socket principal continua com os comandos.
+  const dataKey = require('node:crypto').randomBytes(18).toString('hex');
+  let dataSocket = null;
+  const dataChannel = {
+    attach(sock) {
+      if (stopping) { try { sock.close(4002, 'Sessão encerrando'); } catch { /* já fechado */ } return false; }
+      // Um Worker novo (troca de resolução 4K → 1080p) substitui o anterior da mesma sessão.
+      const old = dataSocket; dataSocket = sock; if (old) { try { old.close(1000, 'Substituído'); } catch { /* já fechado */ } }
+      sock.on('message', (data, binary) => { if (binary) onMedia(data, () => {}); });
+      sock.on('close', () => { if (dataSocket === sock) dataSocket = null; });
+      sock.on('error', () => {});
+      return true;
+    },
+  };
+  shared.dataChannels ||= new Map(); shared.dataChannels.set(dataKey, dataChannel);
+  const dropDataChannel = () => { shared.dataChannels?.delete(dataKey); try { dataSocket?.close(1000, 'Sessão encerrada'); } catch { /* já fechado */ } dataSocket = null; };
+
+  function onMedia(data, ack) {
+    if (stopping || !runners.size) return;
+    lastInput = Date.now();
+    let id = [...runners.keys()][0], chunk = data;
+    if (dual) { id = data[0] === 1 ? 'v' : 'h'; chunk = data.subarray(1); }
+    const r = runners.get(id);
+    if (!r || !r.ready || r.closed || r.failed) { ack(data.length); return; }
+    if (!r.receivedMedia && chunk.length) {
+      r.receivedMedia = receivedMedia = true;
+      audit.info('transmissao', 'primeiro-pacote', 'Primeiro pacote recebido da mesa', { formato: r.group.aspect, bytes: chunk.length, esperaMs: Date.now() - startedAt });
     }
+    if (r.awaitHeader) {
+      // O Chrome costuma dividir o começo do WebM em pedaços pequenos (o 1º pode ter 1 byte): procura a assinatura do cabeçalho
+      // (1A 45 DF A3) na sequência, inclusive entre dois pedaços, e só então começa a entregar dados ao codificador.
+      const joined = r.headTail ? Buffer.concat([r.headTail, chunk]) : chunk, at = joined.indexOf(EBML);
+      if (at < 0) { r.headTail = joined.subarray(Math.max(0, joined.length - 3)); ack(data.length); return; }
+      r.awaitHeader = false; r.headTail = null; chunk = joined.subarray(at);
+    }
+    const maxQueue = r.group.size === '3840:2160' ? 32 * 1024 * 1024 : MAX_QUEUE;
+    if (r.child.stdin.writableLength + chunk.length > maxQueue) { groupFailed(r, 'O codificador ' + r.group.aspect + ' não está acompanhando o sinal. Reduza a resolução e tente novamente.'); ack(data.length); return; }
+    r.child.stdin.write(chunk, err => { if (err && !stopping) died(r, 'O codificador encerrou a entrada de vídeo.'); else if (!err) ack(data.length); });
+  }
+
+  ws.on('message', (data, binary) => {
+    if (binary) { onMedia(data, bytes => send({ type: 'ack', bytes })); return; }
     let msg; try { msg = JSON.parse(data.toString()); } catch { fail('Comando inválido.'); return; }
     if (msg.type === 'stop') { stop(); return; }
     // O navegador baixou a resolução (regulador de carga): o codificador de cada formato reinicia, abrindo outro FFmpeg e uma gravação nova (_p2…).
@@ -502,7 +522,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
   }
 
   ws.on('error', () => stop());
-  ws.on('close', () => { stop(); if (!alive().length && shared.active === ws) shared.active = null; });
+  ws.on('close', () => { stop(); dropDataChannel(); if (!alive().length && shared.active === ws) shared.active = null; });
 }
 
 module.exports = { handlePublish };

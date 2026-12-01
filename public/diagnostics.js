@@ -61,8 +61,9 @@
     fps = Math.round((frames-previousFrames)*1000/Math.max(1,now-previousAt));
     previousFrames=frames; previousAt=now;
     if (document.hidden) { slow = 0; return; }
-    slow = fps < 20 ? slow + 1 : 0;
-    if (slow >= 5 && Date.now() - lastWarn > 60000) { lastWarn = Date.now(); audit('warn', 'fps-baixo', 'A mesa está desenhando a ' + fps + ' quadros por segundo', { enviando: busyTx() }); }
+    const floor = window.andromedaLight && busyTx() ? 12 : 20; // modo leve: a mesa compõe 15 por segundo de propósito
+    slow = fps < floor ? slow + 1 : 0;
+    if (slow >= 5 && Date.now() - lastWarn > 60000) { lastWarn = Date.now(); audit('warn', 'fps-baixo', 'A mesa está desenhando a ' + fps + ' quadros por segundo', { enviando: busyTx(), modoLeve: !!window.andromedaLight }); }
   }, 1000);
 
   /* ---------- página ---------- */
