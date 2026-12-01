@@ -1,0 +1,47 @@
+# Andrômeda Live 0.37 — visual profissional: mesa inteira numa tela, Central de transmissão e estado da live sempre à vista
+
+A mesa ganhou o acabamento das mesas de corte e dos programas de transmissão profissionais. As funções não mudaram de lugar no código: atalhos, botões, layouts salvos e a segunda tela continuam funcionando.
+
+## Operação: a mesa de corte inteira numa tela (layout Estúdio)
+- **Sem rolagem, mesmo num notebook de 1366×768.** Na mesma tela ficam:
+  - PREVIEW e PGM;
+  - o áudio master;
+  - as câmeras;
+  - os Comandos;
+  - CUT/AUTO/T-bar.
+
+  Antes, o corte ficava cortado embaixo, e o mixer, o VT e a trilha exigiam rolar a página.
+- **Gaveta de abas embaixo da tela:** VT · Playlist, Controle de câmera, Trilha, Intercom e Mixer de áudio.
+  - Um clique abre o painel por cima da mesa; outro clique (ou **Esc**) recolhe.
+  - A mesa lembra qual aba estava aberta.
+- **Quem usava um modelo pronto** (Broadcast ou Padrão) passa ao Estúdio uma única vez. Um layout personalizado ou salvo com nome fica como está.
+- Os outros modelos continuam em **Personalizar → Modelo**, e a coluna Página tem a opção **Gaveta**.
+
+## Barra do topo: o estado da live sempre à vista
+- **NO AR** vira a lâmpada vermelha de estúdio, com o tempo no ar.
+- **SAÍDA** mostra a taxa real medida pelo serviço em cada destino, somada.
+- **DESTINOS** mostra quantos estão no ar: verde com todos, âmbar com algum reconectando, vermelho se nenhum.
+- Saiu o "LATÊNCIA 3ms": era um valor fixo, que nunca mediu nada.
+
+## Transmissão: Central de transmissão
+- **No topo da página:** TRANSMITIR/PARAR, o modo (transmitir e gravar, só transmitir, só gravar) e o estado da live em letras grandes:
+  - Pronto;
+  - Falta servidor ou chave;
+  - Conectando;
+  - NO AR · 00:12:34.
+- **Resumo do que vai ao ar:** saída, destinos prontos ou no ar, programa e plataformas.
+- **Ordem da página:** destinos primeiro. O **Avançado** (codificador, sincronismo de som e imagem, teste do computador) fica recolhido; um clique abre.
+
+## Acabamento
+- **Superfícies grafite neutras e cor só para estado:** vermelho = no ar, verde = preview, âmbar = transição/atenção, azul = foco.
+- **Tipografia Inter**, com números alinhados, embutida no programa (licença livre SIL OFL).
+- **Câmeras com moldura de tally:** nome na faixa de baixo, tecla de corte e mosaico discretos.
+- Áudio master, monitores e corte mais compactos, sem textos cortados ("HABILITAR ÁUDIO", "FADE OUT").
+
+## Testes
+- **Ensaio novo** (`test/estudio-layout-e2e.cjs`), em 1366×768 e 1920×1080:
+  - rolagem 0;
+  - nenhum painel ou controle passa da tela;
+  - a gaveta abre e recolhe (clique e Esc);
+  - a Central de transmissão aparece na ordem certa, com o Avançado recolhido.
+- **Ensaio da tela travada** (`test/tela-travada-e2e.cjs`), rodado em 1366×768 com o visual novo: live no ar sem buraco, 1080p a 30 q/s.

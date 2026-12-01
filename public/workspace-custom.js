@@ -16,9 +16,31 @@
  const secondHolder=make('div','second-holder');secondHolder.hidden=true;document.body.append(secondHolder);
  const pages={operation:grid,configuration,transmission,effects:effectsPage,second:secondHolder};
  const pageNames={operation:'Operação',second:'Segunda tela',configuration:'Câmera',transmission:'Transmissão',effects:'GC e efeitos'};
+ // Gaveta da Operação (layout Estúdio): os painéis de apoio (mixer, VT, trilha, controle de câmera, intercom) ficam em abas
+ // presas embaixo da tela. Um clique abre o painel por cima da mesa; outro clique (ou Esc) recolhe. A superfície de corte
+ // (monitores, câmeras, comandos, CUT/AUTO/T-bar) cabe inteira numa tela, sem rolagem, como numa mesa de corte física.
+ const DRAWER_KEY='andromeda.drawer.v1';
+ const drawer=make('div','op-drawer'),drawerBody=make('div','op-drawer-body'),drawerTabs=make('div','op-drawer-tabs');
+ drawer.setAttribute('aria-label','Painéis de apoio da Operação');drawerTabs.setAttribute('role','tablist');drawer.append(drawerBody,drawerTabs);operation.append(drawer);drawer.hidden=true;
+ pages.drawer=drawerBody;pageNames.drawer='Gaveta · abas da Operação';
+ let drawerOpen=null;try{drawerOpen=localStorage.getItem(DRAWER_KEY)||null}catch{/* sem armazenamento */}
+ function paintDrawer(){const list=items.filter(i=>i.page==='drawer'&&!i.operatorHidden).sort((a,b)=>a.order-b.order);drawer.hidden=!list.length||!operationVisible();
+  if(drawerOpen&&!list.some(i=>i.id===drawerOpen))drawerOpen=null;
+  const foot=$('.sim-footer'),ft=foot?foot.getBoundingClientRect().top:window.innerHeight;drawer.style.bottom=Math.max(0,Math.round(window.innerHeight-ft))+'px';
+  drawerTabs.replaceChildren(...list.map(item=>{const b=make('button','op-drawer-tab',item.title);b.type='button';b.setAttribute('role','tab');b.setAttribute('aria-selected',String(item.id===drawerOpen));b.dataset.tool=item.id;
+   b.onclick=()=>{drawerOpen=drawerOpen===item.id?null:item.id;try{localStorage.setItem(DRAWER_KEY,drawerOpen||'')}catch{/* sem armazenamento */}paintDrawer();requestAnimationFrame?.(()=>fitContents())};return b}));
+  const close=make('button','op-drawer-close','Recolher ▾');close.type='button';close.hidden=!drawerOpen;close.onclick=()=>{drawerOpen=null;try{localStorage.setItem(DRAWER_KEY,'')}catch{/* sem armazenamento */}paintDrawer()};drawerTabs.append(close);
+  for(const item of items)item.shell.classList.toggle('drawer-active',item.page==='drawer'&&item.id===drawerOpen);
+  drawer.classList.toggle('open',!!drawerOpen)}
+ const operationVisible=()=>!operation.hidden&&getComputedStyle(operation).display!=='none';
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drawerOpen&&!e.target?.closest?.('input,select,textarea')){drawerOpen=null;try{localStorage.setItem(DRAWER_KEY,'')}catch{/* sem armazenamento */}paintDrawer()}});
+ setInterval(()=>{const hide=!items.some(i=>i.page==='drawer'&&!i.operatorHidden)||!operationVisible();if(drawer.hidden!==hide)paintDrawer()},500);
  const definitions=[['preview','Preview',$('#monPreview'),'operation','half'],['program','PGM / AR',programCard,'operation','half'],['cameras','Câmeras',multiview,'operation','full'],['cut','Corte e transições',controls,'operation','full'],['bus','Comandos',bus,'operation','full'],['layers','Áudio master',fxQuick,'operation','full'],['vt','VT · Playlist',typeof vtPanel!=='undefined'?vtPanel:null,'operation','full'],['camctl','Controle de câmera',typeof camCtlPanel!=='undefined'?camCtlPanel:null,'operation','full'],['trilha','Trilha · Música de fundo',window.trilhaPanel||null,'operation','full'],['intercom','Intercom',intercom,'operation','full'],['audio','Mixer de áudio',audioPanel,'operation','full'],['camera-links','Convites Andromeda Cam',camSettings,'configuration','full'],['blackmagic','Entradas Blackmagic',bmPanel,'configuration','full'],['transport','Codificador',transportPanel,'transmission','full'],['destinations','Destinos',$('.stream-panel'),'transmission','full'],['events','Eventos',$('.events'),'configuration','full'],['fx-editor','Ajustes GC / PiP',$('.effects-editor'),'effects','half'],['fx-preview','Prévia dos efeitos',$('.effects-preview'),'effects','half'],['remote','Mesa na nuvem',$('.remote-panel'),'configuration','full']];
  // [coluna, linha, largura, altura] na grade de 48 × 48 (uma tela).
  const PRESETS={
+  // Estúdio (padrão 0.37): uma tela só, como uma mesa de corte. PREVIEW e PGM grandes, áudio master ao lado; câmeras e corte
+  // embaixo; Comandos à direita. Mixer, VT, Trilha, Controle de câmera e Intercom vão para a gaveta de abas.
+  estudio:{name:'Estúdio · tudo numa tela (recomendado)',rects:{preview:[0,0,17,22],program:[17,0,17,22],layers:[34,0,14,22],cameras:[0,22,34,15],cut:[0,37,34,11],bus:[34,22,14,26]},drawer:['audio','vt','trilha','camctl','intercom']},
   piano:{name:'Broadcast',rects:{preview:[0,0,20,22],program:[20,0,20,22],layers:[40,0,8,22],cut:[0,42,48,6],cameras:[0,22,32,20],bus:[32,22,16,20],audio:[0,48,28,18],intercom:[28,48,20,18],vt:[0,66,20,22],camctl:[20,66,28,22],trilha:[0,88,48,28]}},
   // Padrão: comandos à esquerda, PREVIEW e PGM no meio, áudio master à direita.
   padrao:{name:'Padrão · monitores menores',rects:{bus:[0,0,13,18],preview:[13,0,12,18],program:[25,0,12,18],layers:[37,0,11,18],cameras:[0,18,48,21],cut:[0,39,48,9],audio:[0,48,28,18],intercom:[28,48,20,18],vt:[0,66,20,22],camctl:[20,66,28,22],trilha:[0,88,48,28]}},
@@ -46,7 +68,7 @@
  const GRID_PAGES=['operation','second'],onGrid=item=>GRID_PAGES.includes(item.page);
  const opItems=(page='operation')=>items.filter(i=>i.page===page);
  const bottomRow=(except,page=except?.page==='second'?'second':'operation')=>Math.max(0,...opItems(page).filter(i=>i!==except&&i.rect).map(i=>i.rect.y+i.rect.h));
- function applyPreset(name){const preset=PRESETS[name];for(const item of items){if(item.scaleOut)item.scale=SCALE_MAX;item.operatorHidden=false;const r=preset.rects[item.id],r2=preset.second?.[item.id];if(r){item.page='operation';item.rect={x:r[0],y:r[1],w:r[2],h:r[3]};}else if(r2){item.page='second';item.rect={x:r2[0],y:r2[1],w:r2[2],h:r2[3]};}else{item.page=item.defaultPage;item.width=item.defaultWidth;if(item.page==='operation')item.rect={x:0,y:bottomRow(item),w:COLS,h:12};}item.order=definitions.findIndex(d=>d[0]===item.id);}}
+ function applyPreset(name){const preset=PRESETS[name];for(const item of items){if(item.scaleOut)item.scale=SCALE_MAX;item.operatorHidden=false;const r=preset.rects[item.id],r2=preset.second?.[item.id];if(r){item.page='operation';item.rect={x:r[0],y:r[1],w:r[2],h:r[3]};}else if(r2){item.page='second';item.rect={x:r2[0],y:r2[1],w:r2[2],h:r2[3]};}else if(preset.drawer?.includes(item.id)){item.page='drawer';item.rect=null;}else{item.page=item.defaultPage;item.width=item.defaultWidth;if(item.page==='operation')item.rect={x:0,y:bottomRow(item),w:COLS,h:12};}item.order=definitions.findIndex(d=>d[0]===item.id);}}
  const panel=make('section','layout-settings');
  panel.innerHTML='<h2>Personalizar a mesa</h2><p>Na Operação, cada painel tem o tamanho e o lugar que você quiser. Toque em <b>Personalizar</b> no topo: arraste o painel pelo título para mover e pelo canto inferior direito para mudar o tamanho. Com o título selecionado, as setas movem e Shift + setas mudam o tamanho. A grade tem 48 colunas e 48 linhas por tela. <b>Dois monitores:</b> escolha <b>Segunda tela</b> na coluna Página de um painel (ou o modelo <b>Duas telas</b>) e toque em <b>Abrir segunda tela</b>; no programa instalado ela abre sozinha no outro monitor, e lá também dá para arrastar os painéis. Os ajustes ficam salvos neste computador e não mudam o sinal do AR.</p><div class="layout-actions"><button id="layoutEdit">Editar posições</button><label>Modelo <select id="layoutPreset"></select></label><span class="layout-save"><input id="layoutName" maxlength="40" placeholder="Nome do layout" aria-label="Nome do layout para salvar"><button id="layoutSave">Salvar layout</button><button id="layoutDelete">Excluir</button></span><button id="layoutSecond">Abrir segunda tela</button><button id="layoutPack">Juntar painéis</button><button id="layoutRestore">Restaurar padrão</button><button id="layoutExport">Exportar layout</button><label>Importar layout <input id="layoutImport" type="file" accept="application/json,.json"></label></div><div class="layout-head" aria-hidden="true"><span>Painel</span><span>Página</span><span>Coluna · Linha</span><span>Largura · Altura</span><span>Ordem · imagem</span></div><div id="layoutRows"></div><p id="layoutMessage" role="status"></p>';
  configuration.prepend(panel);
@@ -77,7 +99,7 @@
  // Layouts gravados pelo operador: um nome por arrumação (ex.: "Culto domingo", "Entrevista"), até 20.
  const SAVED_KEY='andromeda.layouts.v1',SAVED_MAX=20;
  let savedLayouts=[];try{const list=JSON.parse(localStorage.getItem(SAVED_KEY)||'[]');if(Array.isArray(list))savedLayouts=list.filter(l=>l&&typeof l.name==='string'&&l.data).slice(0,SAVED_MAX)}catch{/* sem armazenamento */}
- let currentModel='piano';
+ let currentModel='estudio';
  function paintModels(){for(const id of ['layoutPreset','freePreset']){const sel=$('#'+id);sel.replaceChildren();const ready=document.createElement('optgroup');ready.label='Prontos';for(const [key,p] of Object.entries(PRESETS))ready.append(new Option(p.name,key));sel.append(ready);
    if(savedLayouts.length){const mine=document.createElement('optgroup');mine.label='Meus layouts';savedLayouts.forEach((l,i)=>mine.append(new Option(l.name,'meu:'+i)));sel.append(mine)}
    if(!currentModel.startsWith('meu:')&&!PRESETS[currentModel]){const custom=new Option('Personalizado (não salvo)','');custom.disabled=true;sel.prepend(custom)}
@@ -109,7 +131,7 @@
  function settle(moved){for(const pg of moved?[moved.page]:GRID_PAGES){const placed=moved?[moved]:[];const rest=opItems(pg).filter(i=>i!==moved&&i.rect).sort((a,b)=>a.rect.y-b.rect.y||a.rect.x-b.rect.x);for(const item of rest){let hit;while((hit=placed.find(p=>overlap(item.rect,p.rect))))item.rect.y=hit.rect.y+hit.rect.h;placed.push(item)}}}
  // Sobe cada painel até encostar no de cima: remove buracos sem trocar a ordem.
  function pack(){for(const pg of GRID_PAGES){const done=[];for(const item of opItems(pg).filter(i=>i.rect).sort((a,b)=>a.rect.y-b.rect.y||a.rect.x-b.rect.x)){while(item.rect.y>0&&!done.some(p=>overlap({...item.rect,y:item.rect.y-1},p.rect)))item.rect.y--;done.push(item)}}}
- function fitRows(){const top=grid.getBoundingClientRect().top+(window.scrollY||0),footer=$('.sim-footer')?.getBoundingClientRect().height||32,available=window.innerHeight-top-footer-12;rowPx=Math.max(currentModel==="piano"?11:18,Math.floor(available/ROWS*100)/100);grid.style.setProperty('--free-row',rowPx+'px')}
+ function fitRows(){const top=grid.getBoundingClientRect().top+(window.scrollY||0),footer=$('.sim-footer')?.getBoundingClientRect().height||32,tabs=drawer.hidden?0:drawerTabs.getBoundingClientRect().height,available=window.innerHeight-top-footer-tabs-12;rowPx=Math.max(currentModel==="piano"||currentModel==="estudio"?11:18,Math.floor(available/ROWS*100)/100);grid.style.setProperty('--free-row',rowPx+'px')}
  function place(item){let r=item.rect;
   if(item.page==='operation' && !editing && currentModel==='piano'){
    const visible=opItems().filter(i=>!i.operatorHidden&&i.rect);
@@ -120,7 +142,7 @@
  item.shell.style.gridArea=(r.y+1)+' / '+(r.x+1)+' / span '+r.h+' / span '+r.w;item.size.textContent=r.w+' × '+r.h}
  function render(){grid.classList.toggle('piano-desk',currentModel==='piano');fitRows();items.sort((a,b)=>a.order-b.order);
   for(const item of items){item.shell.hidden=!!item.operatorHidden;item.shell.dataset.width=item.width;item.shell.dataset.page=item.page;if(item.page==='operation'){if(!item.rect)item.rect={x:0,y:bottomRow(item),w:COLS,h:12};place(item);item.header.tabIndex=editing?0:-1;grid.append(item.shell)}else if(item.page==='second'){if(!item.rect)item.rect={x:0,y:bottomRow(item),w:COLS,h:12};place(item);item.header.tabIndex=editing?0:-1;(second?second.grid:secondHolder).append(item.shell)}else{item.shell.style.gridArea='';item.header.removeAttribute('tabindex');pages[item.page].append(item.shell)}}
-  for(const item of items)paintScale(item);paintRows();paintSecond();requestAnimationFrame?.(()=>{fitRows();fitSecond();fitContents()})}
+  for(const item of items)paintScale(item);paintRows();paintSecond();paintDrawer();requestAnimationFrame?.(()=>{fitRows();fitSecond();fitContents()})}
  function numberInput(label,value,min,max,onchange){const input=make('input');input.type='number';input.min=min;input.max=max;input.step=1;input.value=value;input.setAttribute('aria-label',label);input.onchange=()=>{const v=Math.round(Number(input.value));if(Number.isFinite(v))onchange(Math.min(max,Math.max(min,v)))};return input}
  function paintRows(){const rows=$('#layoutRows');rows.replaceChildren();
   for(const item of items){const row=make('div','layout-row'),label=make('strong','',item.title),page=make('select'),where=make('div','layout-pair'),size=make('div','layout-pair'),order=make('div','layout-pair');
@@ -146,7 +168,7 @@
   const [a,b]=boxes,same=a.item?.page==='operation'&&b.item?.page==='operation'&&a.item.rect&&b.item.rect&&a.item.rect.y===b.item.rect.y&&a.item.rect.h===b.item.rect.h&&a.w>0&&b.w>0;
   for(const box of boxes)box.fit?.style.setProperty('--mon-max',same?Math.floor(Math.min(a.w,b.w))+'px':'100000px');fitCameras()}catch{/* DOM emulado */}}
  if(typeof ResizeObserver==='function'){const ro=new ResizeObserver(()=>fitContents());for(const id of ['preview','program','cameras'])ro.observe(byId(id).shell)}
- window.addEventListener('resize',()=>{fitRows();fitContents()});
+ window.addEventListener('resize',()=>{paintDrawer();fitRows();fitContents()});
  let lastCount=-1;setInterval(()=>{const n=$$('.mv-cell').filter(c=>!c.hidden).length;if(n!==lastCount){lastCount=n;fitContents()}},1000);
  // Arrastar: título move, canto redimensiona. A grade mostra o encaixe enquanto arrasta.
  function cell(item){const g=item?.page==='second'&&second?second.grid:grid,r=g.getBoundingClientRect();return {cw:(r.width+GAP)/COLS,rh:item?.page==='second'&&second?second.rowPx:rowPx}}
@@ -202,7 +224,7 @@
  document.addEventListener('keydown',e=>{if(editing&&e.key==='Escape')setEditing(false)});
  $('#layoutExport').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot(),null,2)],{type:'application/json'}));const a=make('a');a.href=url;a.download='andromeda-layout.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
  $('#layoutImport').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>50000)throw Error('Arquivo muito grande');load(JSON.parse(await f.text()));render();save()}catch(err){$('#layoutMessage').textContent='Não importado: '+err.message}finally{e.target.value=''}};
- applyPreset('piano');
+ applyPreset('estudio');let currentDefault='estudio';
  try{const saved=localStorage.getItem(key);if(saved){const d=JSON.parse(saved);load(d);currentModel=typeof d.model==='string'?d.model:'';
   if(currentModel==='piano'&&byId('cut')?.rect?.y===22&&byId('cameras')?.rect?.y===28){
     for(const id of ['cut','cameras','bus']){const [x,y,w,h]=PRESETS.piano.rects[id];byId(id).rect={x,y,w,h}}
@@ -211,11 +233,14 @@
   const OLD={preview:[0,0,16,22],program:[16,0,16,22],bus:[32,0,16,11],layers:[32,11,16,11]},same=(id,r)=>{const x=byId(id)?.rect;return !!x&&x.x===r[0]&&x.y===r[1]&&x.w===r[2]&&x.h===r[3]};
   if(Object.entries(OLD).every(([id,r])=>same(id,r))){const novo=PRESETS.padrao.rects;for(const id of ['bus','preview','program','layers',...(same('cameras',[0,22,48,17])?['cameras']:[])]){const r=novo[id];byId(id).rect={x:r[0],y:r[1],w:r[2],h:r[3]}}}
   // Controle de câmera maior (preview ao lado): quem ainda tem o tamanho antigo do VT e do controle passa ao novo.
-  const OLD2={vt:[0,66,30,16],camctl:[30,66,18,16]};if(Object.entries(OLD2).every(([id,r])=>same(id,r))){const novo=PRESETS.padrao.rects;for(const id of ['vt','camctl']){const r=novo[id];byId(id).rect={x:r[0],y:r[1],w:r[2],h:r[3]}}}}}catch{applyPreset('piano');currentModel='piano'}
+  const OLD2={vt:[0,66,30,16],camctl:[30,66,18,16]};if(Object.entries(OLD2).every(([id,r])=>same(id,r))){const novo=PRESETS.padrao.rects;for(const id of ['vt','camctl']){const r=novo[id];byId(id).rect={x:r[0],y:r[1],w:r[2],h:r[3]}}}
+  // 0.37: quem usava um modelo pronto sem mexer (Broadcast ou Padrão) passa ao Estúdio uma vez; layout personalizado fica como está.
+  try{if(!localStorage.getItem('andromeda.layout.estudio.v1')){localStorage.setItem('andromeda.layout.estudio.v1','1');if(currentModel==='piano'||currentModel==='padrao'){applyPreset('estudio');currentModel='estudio'}}}catch{/* sem armazenamento */}
+ }else{try{localStorage.setItem('andromeda.layout.estudio.v1','1')}catch{/* sem armazenamento */}}}catch{applyPreset('estudio');currentModel='estudio'}
  if(currentModel.startsWith('meu:')&&!savedLayouts[Number(currentModel.slice(4))])currentModel='';
  settle(null);render();paintModels();
  // A barra do topo termina de se montar depois deste script: medir de novo quando a página assenta.
- window.addEventListener('load',()=>{fitRows();fitContents()});setTimeout(()=>{fitRows();fitContents()},400);
+ window.addEventListener('load',()=>{paintDrawer();fitRows();fitContents()});setTimeout(()=>{paintDrawer();fitRows();fitContents()},400);
 
  // T-bar horizontal: o arrasto é relativo (clicar no trilho não corta) e os extremos se alternam.
  const wrap=$('.tbar-wrap'),track=$('.tbar-track'),native=$('#tbar');wrap.classList.add('lever-wrap');track.hidden=true;

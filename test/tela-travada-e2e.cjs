@@ -38,7 +38,7 @@ function probe(file) {
   const report = [], errors = [];
   try {
     await until(async () => { try { return (await fetch('http://localhost:3180/api/session')).ok; } catch { return false; } }, 20000, 'serviço');
-    const p = await (await browser.newContext({ viewport: { width: 1500, height: 1100 } })).newPage();
+    const p = await (await browser.newContext({ viewport: { width: Number(process.env.VW || 1500), height: Number(process.env.VH || 1100) } })).newPage();
     p.on('pageerror', e => errors.push(e.message));
     await p.goto('http://localhost:3180/'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(1500);
     await p.click('[data-page="transmission"]'); await p.waitForTimeout(400);
@@ -64,6 +64,7 @@ function probe(file) {
     await wait(8000);
     const after = await p.evaluate(() => ({ phase: liveTx.phase, state: document.querySelector('.dest .dest-state')?.textContent.trim() }));
     report.push('depois da trava: envio ' + after.phase + ' · YouTube ' + after.state);
+    if (process.env.SHOT) { await p.click('[data-page="operation"]'); await p.waitForTimeout(800); await p.screenshot({ path: path.join(process.env.SHOT, 'no-ar-operacao.png') }); await p.click('[data-page="transmission"]'); await p.waitForTimeout(1200); await p.screenshot({ path: path.join(process.env.SHOT, 'no-ar-transmissao.png') }); }
     const svc = fs.readFileSync(path.join(work, 'servico.log'), 'utf8');
     if (motor.engine === 'native') assert(motor.direct, 'o vídeo vai do Worker direto ao serviço');
     assert.equal(after.phase, 'sending', 'a live seguiu no ar depois de a tela travar');
