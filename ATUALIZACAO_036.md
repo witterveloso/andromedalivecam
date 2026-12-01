@@ -1,5 +1,22 @@
 # Andrômeda Live 0.36 — câmeras no 4G/5G direto na mesa (100% Andrômeda), transmissão multiplataforma auditada e artes de intervalo
 
+## 0.36.1 — a live não cai mais quando a mesa trava
+Registro de 01/12 (notebook i5-8265U com vídeo integrado Intel UHD 620, 1080p30 para o YouTube): 10 a 25 s depois de entrar no ar, a tela da mesa ficou **14 a 20 s sem responder**. O vídeo passava por ela antes de ir ao serviço; sem pacotes por 10 s, o serviço encerrava a live.
+
+- **O vídeo não passa mais pela tela da mesa.** O processo de vídeo (onde o H.264 é codificado) abre a própria conexão com o serviço e manda o vídeo direto. Se a tela travar, a live continua no ar: o codificador repete a última imagem e o som segue normal. Quando a tela volta, a imagem volta junto.
+- **Modo leve de verdade.** A mesa já avisava "mesa em modo leve", mas o modo não mudava nada. Agora, com o computador no limite:
+  - a mesa monta 15 imagens novas por segundo (metade do trabalho da placa de vídeo);
+  - a saída continua em **1080p a 30 quadros/s**, porque o codificador repete cada imagem;
+  - o PREVIEW e as miniaturas ficam mais lentos durante a live.
+- **Fim do desenho forçado.** Com a placa de vídeo atrasada, a mesa forçava mais desenhos e empilhava trabalho até a tela travar. Agora só força o desenho com a janela minimizada.
+- **Diagnóstico:**
+  - a ficha do computador mostra se a placa de vídeo acelera o desenho da mesa;
+  - o registro diz se o vídeo está indo pelo canal direto.
+- **Ensaio que reproduz o problema** (`test/tela-travada-e2e.cjs`): tela da mesa travada por 15 s com a live no ar.
+  - **Na 0.36.0:** a live caiu.
+  - **Na 0.36.1:** a live seguiu no ar. O YouTube de teste recebeu 1920×1080 a 30 q/s, com áudio e sem buraco na imagem (maior intervalo: 33 ms).
+
+
 ## Câmeras no Wi-Fi, 4G e 5G: conexão direta Andrômeda, sem terceiros
 A mesa recebe as câmeras do Andrômeda Cam em qualquer conexão: Wi-Fi, 4G ou 5G. A imagem vai do celular **direto para a mesa**. Nada passa por serviços de terceiros: sem Cloudflare, sem Google, sem Tailscale, sem servidores MQTT públicos.
 

@@ -78,3 +78,33 @@ test('native engine: if the browser cannot keep it, the service switches to the 
     assert(c.audit.since(0).some(e => e.code === 'motor-padrao'), 'the switch is in the audit log');
   } finally { c.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
+
+test('canal direto do Worker (0.36.1): o vídeo chega por /publish-data e a live não depende da tela da mesa; chave errada é recusada', async t => {
+  if (!exe) return t.skip('FFmpeg ausente');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'andromeda-native-')), port = 3312, c = await open(port);
+  try {
+    const { token } = await (await fetch('http://localhost:' + port + '/api/session')).json();
+    const src = nativeStream(dir, 8);
+    c.ws.send(JSON.stringify({ type: 'start', resolution: '720p', bitrate: 3, destinations: [], record: { dir: path.join(dir, 'rec'), formats: '16:9' }, channels: 1, engine: 'native', resync: true }));
+    const ready = await c.waitFor(() => c.seen.find(m => m.type === 'ready'));
+    assert.match(ready.data || '', /^[a-f0-9]{36}$/, 'o serviço entrega a chave do canal de dados junto com o "ready"');
+    const dataSocket = async (key, protocol = 'andromeda.' + token) => {
+      const d = new WebSocket('ws://localhost:' + port + '/publish-data', protocol, { origin: 'http://localhost:' + port });
+      const reply = await new Promise(resolve => { d.on('open', () => d.send(key)); d.on('message', raw => resolve(String(raw))); d.on('close', code => resolve('fechado ' + code)); d.on('error', () => resolve('erro')); });
+      return { d, reply };
+    };
+    assert.match((await dataSocket('chave-errada')).reply, /fechado 4001/, 'chave de outra sessão é recusada');
+    assert.match((await dataSocket(ready.data, 'andromeda.token-errado')).reply, /erro|fechado/, 'sem o token da mesa não conecta');
+    const { d, reply } = await dataSocket(ready.data); assert.equal(reply, 'ok');
+    // Todo o vídeo vai pelo canal de dados; o socket principal fica só com os comandos (como a mesa travada, que não manda nada).
+    const mux = src.mk(); d.send(mux.header());
+    const t0 = Date.now(); for (const p of src.packets) { const wait = p.ms - (Date.now() - t0); if (wait > 0) await new Promise(r => setTimeout(r, wait)); const out = src.send(mux, p); if (out.length) d.send(out); }
+    await c.waitFor(() => c.seen.some(m => m.type === 'sending' && m.frames > 100));
+    assert(!c.seen.some(m => m.type === 'ack'), 'nenhum "ack" volta pela tela da mesa para o vídeo do canal direto');
+    c.ws.send(JSON.stringify({ type: 'stop' })); await c.waitFor(() => c.seen.some(m => m.type === 'stopped'));
+    assert(!c.seen.some(m => m.type === 'error'), JSON.stringify(c.seen.filter(m => m.type === 'error')));
+    const rec = c.seen.find(m => m.type === 'recorded'); assert(rec, 'gravação feita pelo canal direto'); const info = streams(rec.file);
+    assert.equal(info.video, 'h264'); assert.equal(info.audio, 'aac'); assert(info.frames > 200, 'quadros: ' + info.frames);
+    await new Promise(r => setTimeout(r, 300)); assert.notEqual(d.readyState, WebSocket.OPEN, 'o canal de dados fecha com a sessão');
+  } finally { c.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+});

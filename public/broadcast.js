@@ -415,7 +415,7 @@
     const captureTypes = ['video/x-matroska;codecs=avc1,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus'].filter(t => MediaRecorder.isTypeSupported(t));
     if (!captureTypes.length) { txStatus('Este navegador não oferece o formato de captura necessário. Use Chrome ou Edge.'); return; }
     liveTx.vertical = wantsVertical(); // formato desta live (fixo até ela terminar)
-    const epoch = ++liveTx.epoch; liveTx.phase = 'preparing'; live.states.clear(); live.recording = null; live.recorded = null; sync(); txStatus('Preparando saída PROGRAM…');
+    const epoch = ++liveTx.epoch; liveTx.phase = 'preparing'; liveTx.dataKey = null; liveTx.direct = false; window.andromedaLight = false; /* modo leve: só volta se esta live também precisar */ live.states.clear(); live.recording = null; live.recorded = null; sync(); txStatus('Preparando saída PROGRAM…');
     try {
       const session = await checkBridge(); if (epoch !== liveTx.epoch) return; liveTx.apiToken = session?.token;
       if (!session?.ffmpegReady) throw Error('Codificador indisponível. Execute INSTALAR.bat e INICIAR.bat.');
@@ -637,6 +637,9 @@
         if (needV && groups.includes('v')) { const c = vOut(); outputs.push({ id: 'v', canvas: c, width: c.width, height: c.height, bitrate: vRate() * 1e6, onChunk: sendNative(1) }); }
         nativeSession = (fixed ? AndromedaEngine.createDedicated : AndromedaEngine.create)({
           audioTrack: destination.stream.getAudioTracks()[0], outputs, avSyncMs: liveTx.calibrating ? 0 : avSyncFor('native'), capture: liveTx.capture || 'stream',
+          // Vídeo codificado vai do Worker direto ao serviço (canal de dados): a live não depende da tela da mesa estar respondendo.
+          data: fixed && liveTx.dataKey ? { url: 'ws://' + location.host + '/publish-data', protocol: 'andromeda.' + session.token, key: liveTx.dataKey, dual, limit: (outRes === '2160p' ? 32 : 6) * 1024 * 1024 } : null,
+          onData: (ok, lost) => { liveTx.direct = ok; if (lost) { log('Canal direto do vídeo caiu: o envio continua pelo caminho da mesa.'); window.andromedaAudit?.('warn', 'canal-direto', 'Canal direto do vídeo caiu; envio continua pela mesa'); } else window.andromedaAudit?.(ok ? 'info' : 'warn', 'canal-direto', ok ? 'Vídeo vai do processo de vídeo direto ao serviço (independe da tela da mesa)' : 'Canal direto indisponível: vídeo passa pela tela da mesa'); },
           onError: e => fallbackToStandard(e.message),
           onStats: s => { liveTx.nativeStats = s;
             if (Date.now() - (liveTx.workerAuditAt || 0) > 15000) {
@@ -662,7 +665,7 @@
       socket.onopen = () => { if (epoch !== liveTx.epoch) return; socket.send(JSON.stringify({ type: 'start', resolution: outRes, bitrate: outBitrate, encoder: selectedEncoder, destinations: serverTargets.map(payload), whip: { h: whipTargets.filter(d => d.aspect !== '9:16').length, v: whipTargets.filter(d => d.aspect === '9:16').length }, record: model.record ? { dir: model.dir, formats: recFormats } : null, vertical: { resolution: '1080p', bitrate: vRate(), mode: window.andromedaVertical?.settings.mode, pos: window.andromedaVertical?.settings.pos }, derive: !!liveTx.serverVertical, channels: dual ? 2 : 1, avSyncMs: liveTx.calibrating ? 0 : avSyncFor(engine), engine, preset: planBPreset || model.preset || 'veryfast', resync: true, calibrate: !!liveTx.calibrating })); };
       socket.onmessage = event => {
         if (epoch !== liveTx.epoch) return; let msg; try { msg = JSON.parse(event.data); } catch { return; }
-        if (msg.type === 'ready') { try { const groups = msg.groups || ['h']; groupsReady = groups; if (engine === 'native') startNative(groups); else { if (groups.includes('h') || !dual) { if (recorder.state === 'inactive') recorder.start(100); } else liveTx.recorder = null; if (recorderV && groups.includes('v') && recorderV.state === 'inactive') recorderV.start(100); } navigator.wakeLock?.request('screen').then(lock => { if (epoch === liveTx.epoch) liveTx.wakeLock = lock; else lock.release(); }).catch(() => {}); txStatus('Enviando PROGRAM ao codificador…');
+        if (msg.type === 'ready') { try { const groups = msg.groups || ['h']; groupsReady = groups; liveTx.dataKey = msg.data || null; if (engine === 'native') startNative(groups); else { if (groups.includes('h') || !dual) { if (recorder.state === 'inactive') recorder.start(100); } else liveTx.recorder = null; if (recorderV && groups.includes('v') && recorderV.state === 'inactive') recorderV.start(100); } navigator.wakeLock?.request('screen').then(lock => { if (epoch === liveTx.epoch) liveTx.wakeLock = lock; else lock.release(); }).catch(() => {}); txStatus('Enviando PROGRAM ao codificador…');
           window.andromedaAudit?.('info','captura-pronta','Captura iniciada', { motor: engine, formato: recorder?.mimeType || engine, grupos: groups.join(',') });
         } catch (e) { finishTransport('Falha ao iniciar a captura do PGM: ' + e.message); } }
         else if (msg.type === 'ack') liveTx.pending = Math.max(0, liveTx.pending - msg.bytes);

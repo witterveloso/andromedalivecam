@@ -238,7 +238,7 @@
 
   function createDedicated(options) {
     const outputs = options.outputs;
-    let worker, ready = false, closed = false;
+    let worker, ready = false, closed = false, direct = false;
     let rejectStart, resolveStart, resolveStop, abortTimer, lastStats = {}, pgmAt = performance.now(), pgmFrames = window.andromedaProgramFrames || 0;
     const received = new Map(outputs.map(o => [o.id, o]));
     const videoTracks = [];
@@ -250,7 +250,22 @@
     const capture = options.capture === 'frame' ? 'frame' : 'stream', inflight = new Map();
     const script = `
       importScripts(${JSON.stringify(location.origin + '/mkvmux.js')}, ${JSON.stringify(location.origin + '/engine.js')});
-      let session, outstanding = 0, readers = [], reading = [];
+      let session, outstanding = 0, readers = [], reading = [], data = null, ending = false;
+      // Canal de dados direto (0.36.1): o vídeo codificado vai daqui ao serviço sem passar pela tela da mesa. Se a tela travar
+      // (vídeo integrado no limite), a live continua: o codificador repete o último quadro e o som segue. Sem o canal, usa o caminho antigo.
+      const openData = d => new Promise(done => {
+        let ws; try { ws = new WebSocket(d.url, d.protocol); } catch { done(null); return; }
+        ws.binaryType = 'arraybuffer';
+        const t = setTimeout(() => { try { ws.close(); } catch {} done(null); }, 4000);
+        ws.onopen = () => ws.send(d.key);
+        ws.onmessage = e => { if (e.data === 'ok') { clearTimeout(t); ws.onmessage = null; done(ws); } };
+        ws.onerror = ws.onclose = () => { clearTimeout(t); done(null); };
+      });
+      const closeData = async wait => {
+        const ws = data; data = null; if (!ws) return;
+        for (let i = 0; wait && i < 40 && ws.readyState === 1 && ws.bufferedAmount > 0; i++) await new Promise(r => setTimeout(r, 50));
+        try { ws.close(1000); } catch {}
+      };
       // Encerramento sem quadros esquecidos: a mesa para as trilhas antes de pedir stop/abort, então cada leitura recebe o que ainda estava na fila
       // (e fecha, porque a sessão já não aceita quadros) até o fim do fluxo. Cancelar direto descartaria esses quadros sem close().
       const settle = () => Promise.race([Promise.all(reading), new Promise(r => setTimeout(r, 800))]).then(() => Promise.all(readers.map(r => r.cancel().catch(() => {}))));
@@ -269,9 +284,19 @@
       onmessage = async ({ data: m }) => {
         try {
           if (m.type === 'init') {
+            if (m.data) {
+              data = await openData(m.data);
+              if (data) data.onclose = () => { if (!ending && data) { data = null; postMessage({type:'data-lost'}); } };
+              postMessage({type:'data', direct: !!data});
+            }
             session = AndromedaEngine.create({
               audioReadable: m.audio, dedicated: true, outputs: m.outputs.map(o => ({...o, canvas: null,
                 onChunk(bytes) {
+                  if (data && data.readyState === 1) {
+                    if (data.bufferedAmount > m.data.limit) throw Error('o envio ao serviço local acumulou');
+                    if (m.data.dual) { const out = new Uint8Array(bytes.length + 1); out[0] = o.id === 'v' ? 1 : 0; out.set(bytes, 1); data.send(out); } else data.send(bytes);
+                    return;
+                  }
                   outstanding += bytes.byteLength;
                   if (outstanding > 6 * 1024 * 1024) throw Error('Fila de saída excedeu 6 MB');
                   postMessage({type:'chunk',id:o.id,bytes}, [bytes.buffer]);
@@ -292,8 +317,8 @@
           }
           else if (m.type === 'restart') session.restart(m.id);
           else if (m.type === 'key') session.requestKeyframe(m.id);
-          else if (m.type === 'stop') { await session.stop(); await settle(); postMessage({type:'stopped'}); }
-          else if (m.type === 'abort') { session?.abort(); await settle(); postMessage({type:'aborted'}); }
+          else if (m.type === 'stop') { ending = true; await session.stop(); await settle(); await closeData(true); postMessage({type:'stopped'}); }
+          else if (m.type === 'abort') { ending = true; session?.abort(); await closeData(false); await settle(); postMessage({type:'aborted'}); }
         } catch(e) { postMessage({type:'error',message:e.message}); }
       };
     `;
@@ -325,6 +350,7 @@
           if (m.type === 'aborted') { clearTimeout(abortTimer); worker.terminate(); return; }
           if (closed) return;
           if (m.type === 'fack') { inflight.set(m.id, Math.max(0, (inflight.get(m.id) || 0) - 1)); return; }
+          if (m.type === 'data' || m.type === 'data-lost') { direct = m.type === 'data' && m.direct; options.onData?.(direct, m.type === 'data-lost'); return; }
           if (m.type === 'ready') { ready = true; resolveStart(); }
           else if (m.type === 'chunk') {
             try { received.get(m.id).onChunk(m.bytes); worker.postMessage({type:'ack',bytes:m.bytes.byteLength}); }
@@ -342,7 +368,7 @@
         // The browser captures finished canvas frames. The transferable streams let
         // the Worker read them without a full-size VideoFrame copy on the UI thread.
         if (capture === 'frame') {
-          worker.postMessage({type:'init',audio,videos:[],outputs:outputs.map(({id,width,height,bitrate})=>({id,width,height,bitrate})),avSyncMs:options.avSyncMs || 0},[audio]);
+          worker.postMessage({type:'init',audio,videos:[],data:options.data || null,outputs:outputs.map(({id,width,height,bitrate})=>({id,width,height,bitrate})),avSyncMs:options.avSyncMs || 0},[audio]);
           for (const o of outputs) {
             inflight.set(o.id, 0);
             const sink = () => {
@@ -367,7 +393,7 @@
           sink(); // Primeiro quadro, antes do próximo desenho da mesa.
           return {id:o.id,readable:new MediaStreamTrackProcessor({track}).readable};
         });
-        worker.postMessage({type:'init',audio,videos,outputs:outputs.map(({id,width,height,bitrate})=>({id,width,height,bitrate})),avSyncMs:options.avSyncMs || 0},[audio,...videos.map(v=>v.readable)]);
+        worker.postMessage({type:'init',audio,videos,data:options.data || null,outputs:outputs.map(({id,width,height,bitrate})=>({id,width,height,bitrate})),avSyncMs:options.avSyncMs || 0},[audio,...videos.map(v=>v.readable)]);
         const timeout = setTimeout(() => fail(Error('Inicialização da saída excedeu 8 segundos')),8000);
         try { await started; } finally { clearTimeout(timeout); }
         if (closed) return;
@@ -375,6 +401,7 @@
       restart(id) { if (ready) worker.postMessage({type:'restart',id}); },
       requestKeyframe(id) { if (ready) worker.postMessage({type:'key',id}); },
       stats() { return lastStats; },
+      get direct() { return direct; },
       abort,
       async stop() {
         if (closed) return;
