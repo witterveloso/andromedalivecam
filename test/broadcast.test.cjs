@@ -16,8 +16,10 @@ test('several platforms validate together; keys stay out of the server URL',()=>
 });
 
 test('bad destinations are refused with a reason; a wrong host only warns',()=>{
- for(const destinations of [[],[{...yt,server:'https://youtube.com'}],[{...yt,server:'rtmps://a.rtmps.youtube.com/live2/key'}],[{...yt,server:'rtmp://evil.test/live2'}],[{...fb,key:'a b'}],[{...fb,key:"x'|[y]"}],[{...fb,server:'rtmp://user:pw@host/app'}],[{...fb,server:'rtmp://host/app?x=1'}],[yt,yt],Array(7).fill(0).map((_,i)=>({platform:'custom',server:'rtmp://h'+i+'/live',key:'kkkk'}))])
+ for(const destinations of [[],[{...yt,server:'https://youtube.com'}],[{...yt,server:'rtmps://a.rtmps.youtube.com/live2/key'}],[{...yt,server:'rtmp://evil.test/live2'}],[{...fb,key:'a b'}],[{...fb,key:"x'|[y]"}],[{...fb,server:'rtmp://user:pw@host/app'}],[{...fb,server:'rtmp://host/app?x=1'}],[yt,yt],Array(13).fill(0).map((_,i)=>({platform:'custom',server:'rtmp://h'+i+'/live',key:'kkkk'}))])
   assert.throws(()=>validateBroadcast({...base,destinations}));
+ // Até 12 destinos ao mesmo tempo (cada um recebe uma cópia da mesma codificação); o 13º é recusado.
+ assert.equal(validateBroadcast({...base,destinations:Array(12).fill(0).map((_,i)=>({platform:'custom',server:'rtmp://h'+i+'/live',key:'kkkk'}))}).destinations.length,12);
  assert.throws(()=>validateBroadcast({...base,destinations:[yt],bitrate:50}));
  assert.throws(()=>validateBroadcast({...base,destinations:[yt],record:{dir:'relative/dir'}}));
  const odd=validateBroadcast({...base,destinations:[{...fb,server:'rtmps://elsewhere.example/rtmp'}]});
