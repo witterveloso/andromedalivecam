@@ -32,6 +32,8 @@ jobs:
         run: npm ci
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Garantir o FFmpeg (o download do npm ci às vezes falha na máquina do CI)
+        run: node tools/garantir-ffmpeg.cjs
       - name: Testes do serviço (codificador, destinos, gravação, câmeras, licença)
         run: npm test
       - name: Teste da mesa (DOM)
