@@ -32,6 +32,8 @@ jobs:
         run: npm ci
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Garantir o FFmpeg (o download do npm ci às vezes falha na máquina do CI)
+        run: node tools/garantir-ffmpeg.cjs
       - name: Testes do serviço (codificador, destinos, gravação, câmeras, licença)
         run: npm test
       - name: Teste da mesa (DOM)
@@ -72,6 +74,8 @@ jobs:
           cache: npm
       - name: Instalar dependências
         run: npm ci
+      - name: Garantir o FFmpeg (o download do npm ci às vezes falha na máquina do CI)
+        run: node tools/garantir-ffmpeg.cjs
       - name: Transmissão real local e gravação simultânea (1080p30)
         run: npx electron test/transmission-electron.cjs
       - name: Guardar diagnóstico do teste de transmissão
@@ -96,6 +100,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Garantir o FFmpeg (o download do npm ci às vezes falha na máquina do CI)
+        run: node tools/garantir-ffmpeg.cjs
       - name: Envio local 1080p30 com o codificador do navegador indisponível
         env:
           ANDROMEDA_TEST_NO_NATIVE: '1'
@@ -122,6 +128,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Garantir o FFmpeg (o download do npm ci às vezes falha na máquina do CI)
+        run: node tools/garantir-ffmpeg.cjs
       - name: Envio local 1080p30 com captura por quadro
         env:
           ANDROMEDA_TEST_CAPTURE: frame
@@ -149,6 +157,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Garantir o FFmpeg (o download do npm ci às vezes falha na máquina do CI)
+        run: node tools/garantir-ffmpeg.cjs
       - name: Envio local 4K30 e gravação no mesmo fluxo
         env:
           ANDROMEDA_TEST_4K: '1'
@@ -178,6 +188,8 @@ jobs:
           cache: npm
       - name: Instalar dependências
         run: npm ci
+      - name: Garantir o FFmpeg (o download do npm ci às vezes falha na máquina do CI)
+        run: node tools/garantir-ffmpeg.cjs
       - name: Proteger o código que vai no instalador (compactado, sem comentários, aviso de direitos)
         run: node tools/proteger.cjs
       - name: Gerar instalador (assina se houver certificado configurado)
