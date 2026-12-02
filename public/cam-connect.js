@@ -48,10 +48,12 @@
   let rede = null, keyOpen = false;
   function paintRede() {
     const on = !!rede?.configured, direct = !on && !!state?.direct?.public && state?.mode === 'internet';
-    simple.dataset.tone = on || direct ? 'ok' : 'warn';
+    const v6 = state?.turn?.v6 && state.direct?.public?.includes('[') ? state.turn.v6 : null; // convite pelo IPv6 da mesa
+    simple.dataset.tone = on || (direct && !(v6 && !v6.open)) ? 'ok' : 'warn';
     // Sem servidor nenhum: o roteador abriu as portas (UPnP) e o celular no 4G/5G chega direto nesta mesa.
     simpleState.textContent = on ? 'Pronto. As câmeras conectam de qualquer lugar: Wi-Fi, 4G ou 5G, na mesma rede ou não. Nada para configurar.'
-      : direct ? 'Pronto, direto nesta mesa (sem servidor): Wi-Fi, 4G e 5G. Na 1ª vez, o celular avisa que o certificado é da própria mesa: toque em Avançado → Continuar (iPhone: Mostrar detalhes → visitar este site).'
+      : direct && v6 && !v6.open ? 'Direto nesta mesa pelo IPv6 (sem servidor). O roteador não confirmou a liberação: teste uma vez com o celular no 4G/5G. Se não chegar, ligue o UPnP do roteador ou use a Rede Andrômeda.'
+      : direct ? 'Pronto, direto nesta mesa (sem servidor): Wi-Fi, 4G e 5G' + (v6 ? ' pelo IPv6' : '') + '. Na 1ª vez, o celular avisa que o certificado é da própria mesa: toque em Avançado → Continuar (iPhone: Mostrar detalhes → visitar este site).'
       : 'Pronto no Wi-Fi desta mesa. Para o 4G/5G direto, sem servidor: ligue o UPnP no roteador (ou no modem, se houver dois) e veja "Rede móvel" nas opções avançadas. Ou ligue a Rede Andrômeda com a chave.';
     keyRow.hidden = (on || direct) && !keyOpen; keyToggle.hidden = !(on || direct) || keyOpen; keyToggle.textContent = on ? (rede.source === 'padrao' ? 'Usar outro servidor (chave)' : 'Trocar a chave') : 'Usar a Rede Andrômeda (chave)';
     keyNote.textContent = rede?.error ? rede.error : on ? 'Servidor Andrômeda ' + rede.origin.replace(/^https?:\/\//, '') + (rede.source === 'padrao' ? ' (automático)' : rede.source === 'operador' ? '' : ' (configurado pela empresa)') : direct ? 'Endereço da mesa: ' + state.direct.public.replace(/^https:\/\//, '') : 'A chave vem do responsável técnico da empresa (Servidor Andrômeda).';
