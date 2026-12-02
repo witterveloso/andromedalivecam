@@ -9,6 +9,9 @@
 const { spawnSync } = require('node:child_process');
 const { clampOffset } = require('./avsync.cjs');
 const path = require('node:path');
+// Áudio do programa para as plataformas e a gravação: AAC-LC 256 kb/s, 48 kHz, estéreo. Alta qualidade dentro do limite
+// de todas as plataformas (Facebook e Instagram aceitam até 256 kb/s em estéreo; YouTube, Twitch e Kick, mais).
+const AUDIO_KBPS = '256k';
 
 const PLATFORMS = {
   youtube:   { name: 'YouTube',      example: 'rtmps://a.rtmps.youtube.com:443/live2',      hosts: /^[ab]\.rtmps?\.youtube\.com$/, strict: true },
@@ -203,12 +206,12 @@ function argsForGroup(cfg, group) {
   // Motor próprio: o navegador já entrega H.264 e Opus (Matroska ao vivo). O vídeo é só copiado; o som vira AAC. A compensação de
   // sincronismo já está nos instantes dos pacotes (feita no navegador), então nenhum filtro de atraso entra aqui.
   if (cfg.engine === 'native') return ['-hide_banner', '-loglevel', 'warning', '-nostats', '-nostdin', ...INPUT_FLAGS, '-f', 'matroska', '-i', 'pipe:0',
-    '-map', '0:v:0', '-map', '0:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2', '-af', 'aresample=async=1', '-progress', 'pipe:3', '-stats_period', '1', ...outputArgs(group)];
+    '-map', '0:v:0', '-map', '0:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', AUDIO_KBPS, '-ar', '48000', '-ac', '2', '-af', 'aresample=async=1', '-progress', 'pipe:3', '-stats_period', '1', ...outputArgs(group)];
   const size = group.size, kb = Math.round(group.bitrate * 1000);
   return ['-hide_banner', '-loglevel', 'warning', '-nostats', '-nostdin', ...INPUT_FLAGS, '-f', 'webm', '-i', 'pipe:0',
     '-map', '0:v:0', '-map', '0:a:0', '-vf', videoFilter(size, cfg.avSync), '-r', '30', '-fps_mode:v', 'cfr',
     ...ENCODERS[cfg.encoder || 'libx264'](kb, cfg.preset), '-pix_fmt', 'yuv420p', '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-    '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2', '-af', audioFilter(cfg.avSync), '-progress', 'pipe:3', '-stats_period', '1',
+    '-c:a', 'aac', '-b:a', AUDIO_KBPS, '-ar', '48000', '-ac', '2', '-af', audioFilter(cfg.avSync), '-progress', 'pipe:3', '-stats_period', '1',
     ...outputArgs(group)];
 }
 // Compatibilidade: o grupo principal (16:9, ou o único que houver).
@@ -219,7 +222,7 @@ function argsFor(c) {
   const size = c.resolution === '540p' ? '960:540' : c.resolution === '720p' ? '1280:720' : '1920:1080', kb = Math.round(c.bitrate * 1000);
   return ['-hide_banner', '-loglevel', 'warning', '-nostats', '-nostdin', ...INPUT_FLAGS, '-f', 'webm', '-i', 'pipe:0',
     '-map', '0:v:0', '-map', '0:a:0', '-vf', `scale=${size}:flags=bilinear,setsar=1`, '-r', '30', '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-b:v', kb + 'k', '-minrate', kb + 'k', '-maxrate', kb + 'k', '-bufsize', (kb * 2) + 'k', '-x264-params', 'nal-hrd=cbr:force-cfr=1', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-    '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2', '-af', 'aresample=async=1:first_pts=0', '-progress', 'pipe:3', '-stats_period', '1', '-f', 'flv', '-flvflags', 'no_duration_filesize', '-rw_timeout', '15000000', c.target];
+    '-c:a', 'aac', '-b:a', AUDIO_KBPS, '-ar', '48000', '-ac', '2', '-af', 'aresample=async=1:first_pts=0', '-progress', 'pipe:3', '-stats_period', '1', '-f', 'flv', '-flvflags', 'no_duration_filesize', '-rw_timeout', '15000000', c.target];
 }
 
 function findFFmpeg() {

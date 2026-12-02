@@ -1,5 +1,25 @@
 # Andrômeda Live 0.37 — visual profissional: mesa inteira numa tela, Central de transmissão e estado da live sempre à vista
 
+## 0.37.3 — Posições de câmera, áudio master prático e áudio em alta qualidade
+- **Caixa nova na Operação: Posições de câmera (1 a 4).** Feita para câmeras paradas, sem operador:
+  - **programar antes:** ponha a câmera no PREVIEW, enquadre, toque em **GRAVAR** e no número (1 a 4);
+  - **durante o programa:** ponha a câmera no PREVIEW e toque na posição; a câmera vai para aquele enquadramento antes de entrar no ar;
+  - cada botão mostra a miniatura do enquadramento gravado e o zoom;
+  - se o Controle de câmera estiver desligado, ele liga sozinho ao tocar numa posição;
+  - se a câmera já estiver no AR, a mesa avisa que o movimento aparece ao vivo.
+- **Controle de câmera com 4 posições** (antes 6): são as mesmas 1 a 4 da caixa Posições e das MARCAÇÕES.
+- **Áudio master mais prático e compacto:**
+  - estado e Remoto numa linha;
+  - ÁUDIO e RETORNO lado a lado;
+  - medidores L/R em neon gel;
+  - volume, FADE OUT e o tempo do fade numa linha só.
+- **Áudio do programa em alta qualidade:**
+  - plataformas e gravação: AAC-LC **256 kb/s** (antes 160), 48 kHz, estéreo, dentro do limite de todas as plataformas;
+  - trecho entre a mesa e o serviço: Opus 256 kb/s (antes 160), para o AAC final não herdar perdas;
+  - **limitador de pico no master** em −1 dBFS: somar várias fontes nunca estoura nem distorce; abaixo disso, o som passa intacto;
+  - conferido numa live de teste: a plataforma recebeu AAC-LC 48 kHz estéreo a 256 kb/s.
+- **Modelo pronto sem mexer acompanha a versão nova:** quem usa o Estúdio sem ter mudado nada recebe a caixa Posições no lugar certo. Os itens ocultos são mantidos.
+
 ## 0.37.2 — acabamento pedido pelo operador
 - **Câmeras:** a moldura é sempre linha contínua, também sem sinal. Antes era tracejada.
 - **Comandos:** só o nome no botão, sem a linha de subtítulo. Os nomes aparecem inteiros: REGRESSIVA, MARCAÇÕES.

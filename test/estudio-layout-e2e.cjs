@@ -28,6 +28,8 @@ const { createBridge } = require('../server.cjs'), { createAudit } = require('..
       for (const x of m.panels) assert(x.bottom <= m.limit + 1, w + '×' + h + ': ' + x.id + ' passa da tela (' + x.bottom + ' > ' + m.limit + ')');
       for (const x of m.inner) assert(x.bottom > 0 && x.bottom <= m.limit + 1, w + '×' + h + ': ' + x.s + ' cortado (' + x.bottom + ')');
       assert.deepEqual([...m.drawer].sort(), ['audio', 'camctl', 'intercom', 'trilha', 'vt'], 'painéis de apoio na gaveta');
+      assert(m.panels.some(x => x.id === 'marks'), 'caixa Posições de câmera na tela da Operação');
+      assert.equal(await p.evaluate(() => document.querySelectorAll('.marks-dock .pos-btn').length), 4, 'quatro posições');
       // Gaveta: abre o VT por cima da mesa; o mesmo botão recolhe; Esc também.
       await p.click('.op-drawer-tab[data-tool="vt"]'); await p.waitForTimeout(200);
       assert(await p.evaluate(() => { const s = document.querySelector('.dock-panel[data-tool="vt"]'); return document.querySelector('.op-drawer').classList.contains('open') && s.getBoundingClientRect().height > 80 && getComputedStyle(s).display !== 'none'; }), 'VT abre na gaveta');

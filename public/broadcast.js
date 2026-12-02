@@ -363,7 +363,7 @@
     const rows = [
       ['ok', 'Vídeo', res + ' · 30 fps constantes (regra Andrômeda: nunca abaixo de 1080p30)'],
       ['ok', 'Codificação', 'H.264 High@' + (model.resolution === '2160p' ? '5.1' : '4.1') + ' · bitrate constante (CBR) · quadro-chave a cada 2 s'],
-      ['ok', 'Áudio', 'AAC-LC · 48 kHz · estéreo · 160 kbps'],
+      ['ok', 'Áudio', 'AAC-LC · 48 kHz · estéreo · 256 kbps · limitador de pico −1 dBFS'],
     ];
     // Uma codificação por formato: todos os destinos 16:9 recebem o mesmo vídeo (e o mesmo bitrate), idem os 9:16.
     const capList = ds => Math.min(Infinity, ...ds.map(d => PLATFORM_CAP_MBPS[d.platform] || Infinity));
@@ -556,7 +556,7 @@
       function makeRecorder(media, bits) {
         let error;
         for (const mimeType of captureTypes) {
-          try { return new MediaRecorder(media, { mimeType, videoBitsPerSecond: bits, audioBitsPerSecond: 160000 }); }
+          try { return new MediaRecorder(media, { mimeType, videoBitsPerSecond: bits, audioBitsPerSecond: 256000 }); }
           catch (e) { error = e; }
         }
         throw error;
