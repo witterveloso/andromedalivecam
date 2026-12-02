@@ -50,7 +50,7 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
     assert.equal(await cam.evaluate(() => q('#micSource').textContent), 'MIC DO CELULAR');
     // Retorno do DTV sempre ligado: sem botão para liberar; quando o DTV fala, o celular mostra "DTV FALANDO" e apaga quando ele para.
     assert(await cam.evaluate(() => q('#hear').hidden), 'sem botão de liberar o retorno');
-    await desk.click('#dtvEnable'); await until(() => desk.evaluate(() => !$('#dtvTalk').disabled), 15000, 'intercom do DTV habilitado');
+    await desk.click('.op-drawer-tab[data-tool="intercom"]'); await desk.click('#dtvEnable'); await until(() => desk.evaluate(() => !$('#dtvTalk').disabled), 15000, 'intercom do DTV habilitado');
     await until(() => cam.evaluate(() => { const a = q('#returnAudio'); return !!a.srcObject && !a.paused; }), 15000, 'retorno do DTV tocando sozinho no celular');
     assert(await cam.evaluate(() => q('#dtvTalking').hidden), 'sem aviso enquanto o DTV não fala');
     await desk.evaluate(() => setDtvTalk(true));

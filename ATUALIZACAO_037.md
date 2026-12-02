@@ -1,5 +1,14 @@
 # Andrômeda Live 0.37 — visual profissional: mesa inteira numa tela, Central de transmissão e estado da live sempre à vista
 
+## 0.37.5 — Andrômeda Cam rodando liso
+- **Causa encontrada:** a estabilização digital vinha **ligada por padrão**. Em celulares sem estabilização própria (a maioria dos iPhones no Safari e muitos Androids), toda a imagem passava pelo processador gráfico do celular antes de ir ao codificador: cópia de cada quadro, análise de movimento e redesenho. Isso tirava quadros e deixava o vídeo travando.
+- **Agora a imagem vai direto da câmera ao codificador** (caminho mais curto possível). A estabilização continua no menu de ajustes; só vale se o operador escolher.
+- **Quem já usava o app com o padrão antigo** passa ao caminho direto sozinho. Só a escolha explícita de estabilização é mantida.
+- **Guarda de fluidez:** se o operador ligou a estabilização e o aparelho não segura 25 quadros por segundo por 4 s seguidos, ela é desligada sozinha, com aviso na tela, e a imagem volta ao caminho direto. Zoom, brilho e cor manuais continuam: são leves.
+- **Mesa recebendo com buffer curto e estável (150 ms):** absorve as oscilações da rede móvel sem os pequenos engasgos da imagem.
+- **O que já protegia a fluidez e continua:** prioridade de quadros sobre nitidez (se a rede apertar, reduz a nitidez e mantém os 30 quadros), codificador H.264 do próprio chip do celular, 30 quadros fixos e dica de conteúdo de movimento.
+- **Ensaios:** `test/cam-fluido-e2e.cjs` (por padrão, sem processamento digital) e a verificação de que a mesa recebe com o buffer certo. O ensaio `test/camera-live-e2e.cjs` voltou a passar: ele não abria a gaveta do intercom do layout Estúdio.
+
 ## 0.37.4 — várias plataformas em computadores fracos (YouTube + Instagram sem travar)
 Relato do operador: com o YouTube no ar, ligar mais um destino como o Instagram derrubava o rendimento e o vídeo do Instagram travava demais.
 

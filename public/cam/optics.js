@@ -36,7 +36,9 @@
     zoom: num(saved.zoom, 1),
     wb: saved.wb === 'manual' ? 'manual' : 'auto', kelvin: num(saved.kelvin, 5600), tint: num(saved.tint, 0),
     exp: saved.exp === 'manual' ? 'manual' : 'auto', ev: num(saved.ev, 0),
-    stab: STAB[saved.stab] ? saved.stab : 'standard',
+    // Estabilização digital começa DESLIGADA (0.37.5): ligada, toda a imagem passa pelo processador gráfico do celular antes de ir ao
+    // codificador, o que em aparelhos sem estabilização própria tirava quadros e deixava o vídeo travando. Só vale a escolha feita pelo operador.
+    stab: saved.stabChosen === true && STAB[saved.stab] ? saved.stab : 'off', stabChosen: saved.stabChosen === true,
     // Enquadramento: posição do recorte (−1…1 em cada eixo), usado quando há zoom; a mesa ajusta à distância.
     pan: { x: clamp(num(saved.pan?.x, 0), -1, 1), y: clamp(num(saved.pan?.y, 0), -1, 1) },
   };
@@ -223,10 +225,19 @@
     // A saída processada também respeita o limite de 30 fps.
     const track = canvas.captureStream(30).getVideoTracks()[0];
     canvas.hidden = false; document.body.dataset.optics = 'digital'; schedule();
+    // Guarda de fluidez: só existe enquanto há processamento digital. Se ele não segura 25 quadros por segundo por 4 s seguidos, a
+    // estabilização é desligada sozinha (a imagem volta a ir direto da câmera ao codificador). Zoom, brilho e cor manuais são leves e ficam.
+    let slowSecs = 0, lastFrames = 0;
+    const guard = setInterval(() => {
+      const fps = frames - lastFrames; lastFrames = frames;
+      if (document.hidden) { slowSecs = 0; return; }
+      slowSecs = fps < 25 ? slowSecs + 1 : 0;
+      if (slowSecs >= 4 && st.stab !== 'off' && digitalStab()) { slowSecs = 0; st.stab = 'off'; st.stabChosen = true; changed(); try { say('Estabilização desligada: o aparelho não segurava 30 quadros por segundo com ela. A imagem segue fluida.', 'warn'); } catch { /* sem aviso */ } }
+    }, 1000);
     return {
       track, frames: () => frames, shake: () => shake,
       update(next) { if (next.stab !== p.stab) stabilizer.reset(); p = next; },
-      stop() { stopped = true; track.stop(); canvas.hidden = true; delete document.body.dataset.optics; },
+      stop() { stopped = true; clearInterval(guard); track.stop(); canvas.hidden = true; delete document.body.dataset.optics; },
     };
   }
 
@@ -370,7 +381,7 @@
       if (caps.torch) { const t = make('button', 'chip-auto', raw.getSettings().torch ? 'Desligar lanterna' : 'Ligar lanterna'); t.type = 'button'; t.onclick = () => raw.applyConstraints({ advanced: [{ torch: !raw.getSettings().torch }] }).then(paintDrawer, () => {}); dBody.append(t); }
     } else if (open === 'stab') {
       dTitle.textContent = 'Estabilização'; dSource.textContent = n.stab ? 'do aparelho' : 'Andrômeda · análise de imagem';
-      dBody.append(segmented('Estabilização', Object.entries(STAB), st.stab, v => { st.stab = v; changed(); }));
+      dBody.append(segmented('Estabilização', Object.entries(STAB), st.stab, v => { st.stab = v; st.stabChosen = true; changed(); }));
       dBody.append(make('p', 'drawer-hint', n.stab
         ? 'Usando a estabilização do próprio aparelho.'
         : 'O navegador não dá acesso à estabilização do aparelho; esta é a do Andrômeda Cam: mede o movimento da imagem a cada quadro, mantém panorâmicas e inclinações intencionais e cancela só o tremor. Ela recorta ' + Math.round(STAB_TUNE.standard.margin * 200) + '% (Padrão) ou ' + Math.round(STAB_TUNE.strong.margin * 200) + '% (Forte) da borda para ter folga. Funciona melhor com a câmera na mão ou em bastão; em tripé, desligue.'));
