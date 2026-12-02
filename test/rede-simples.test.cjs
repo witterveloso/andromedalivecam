@@ -82,7 +82,11 @@ test('Servidor Andrômeda padrão (como o vMix Call): mesa sem chave nem segredo
     const st = await (await fetch('http://localhost:3334/api/rede')).json(); assert.equal(st.configured, false); assert.equal(st.padrao, true);
     const s = await (await fetch('http://localhost:3334/api/session')).json();
     const inv = await (await fetch('http://localhost:3334/api/cam/invite', { method: 'POST', headers: { 'X-Andromeda-Token': s.token, 'Content-Type': 'application/json', origin: 'http://localhost:3334' }, body: JSON.stringify({ slot: 0, name: 'CAM 1' }) })).json();
-    assert(!String(inv.url || '').startsWith('http://127.0.0.1:9'), 'servidor fora do ar não entra no convite: ' + inv.url);
+    // Fora do ar, o servidor não passa na frente de um caminho direto (Wi-Fi da mesa / roteador aberto). Sem nenhum outro caminho
+    // (computador sem rede local, como na máquina do CI), ele fica como último recurso: o convite volta a valer quando o servidor voltar.
+    const direct = (await (await fetch('http://localhost:3334/api/cam/status')).json()).direct || {};
+    if (direct.lan || direct.public) assert(!String(inv.url || '').startsWith('http://127.0.0.1:9'), 'servidor fora do ar não passa na frente do caminho direto: ' + inv.url);
+    else assert(String(inv.url || '').startsWith('http://127.0.0.1:9/cam/'), 'sem caminho direto, último recurso é o servidor: ' + inv.url);
   } finally { b2.shutdown(); if (prev === undefined) delete process.env.ANDROMEDA_REDE_URL; else process.env.ANDROMEDA_REDE_URL = prev; fs.rmSync(dir2, { recursive: true, force: true }); }
 });
 
