@@ -201,7 +201,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
     if (vGroup.record) addRecorder(vGroup, false);
     outputs.add({ id: DERIVED, name: 'Saída 9:16', protocol: 'derive', aspect: '16:9', internal: true, lowPriority: true,
       // Degraus automáticos quando o computador não acompanha o 9:16: 1º codificação mais leve; 2º um tamanho menor (1080→720→540). O 16:9 não é tocado.
-      onSlow: speed => {
+      onLag: speed => {
         if (stopping || !derived) return;
         const next = { '1080p': '720p', '720p': '540p' };
         let what;
@@ -233,10 +233,19 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
       .finally(() => { cleanup(); next(); });
   }
 
+  let stalledAt = 0, stalledSince = 0, pendingRestarts = 0; // reinícios agendados (com espera): a sessão não termina enquanto houver um
   const watchdog = setInterval(() => {
     if (stopping || !alive().length) return;
-    if (Date.now() - lastInput > (receivedMedia ? 10000 : 25000)) { fail(receivedMedia ? 'A captura parou de entregar pacotes ao codificador por 10 segundos.' : 'A captura do PGM não entregou o primeiro pacote ao codificador em 25 segundos.'); return; }
-    for (const r of alive()) if (Date.now() - r.lastProgress > 30000) groupFailed(r, 'Sem progresso do codificador por 30 segundos. Confira a conexão e reinicie.');
+    // No ar por tempo indeterminado: só o operador encerra. Se a captura da mesa fica em silêncio, o serviço NÃO derruba a live: avisa a mesa,
+    // pede a retomada da captura a cada 10 s e mantém as conexões com as plataformas até a imagem voltar. (Só a abertura, antes do 1º pacote, tem limite.)
+    if (!receivedMedia && Date.now() - lastInput > 45000) { fail('A captura do PGM não entregou o primeiro pacote ao codificador em 45 segundos.'); return; }
+    if (receivedMedia && Date.now() - lastInput > 10000 && Date.now() - (stalledAt || 0) > 10000) {
+      stalledAt = Date.now();
+      if (!stalledSince) { stalledSince = Date.now(); audit.warn('transmissao', 'captura-parada', 'A captura da mesa parou de entregar pacotes; a transmissão fica no ar e a mesa foi chamada a retomar a captura.'); }
+      send({ type: 'notice', message: 'A imagem da mesa parou por alguns segundos. A transmissão continua no ar e a captura está sendo retomada sozinha.', overload: true });
+      for (const r of alive()) send({ type: 'restart', group: r.group.id, attempt: 0, message: 'Captura retomada.' });
+    }
+    for (const r of alive()) if (Date.now() - r.lastProgress > 30000) { r.lastProgress = Date.now(); died(r, 'Sem progresso do codificador por 30 segundos.'); }
   }, 1000);
   watchdog.unref?.();
 
@@ -291,11 +300,14 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
   function tryRestart(r) {
     if (!canRestart || !broadcast || stopping || r.failed) return false;
     const now = Date.now(), recent = (restarts.get(r.group.id) || []).filter(t => now - t < 120000);
-    if (recent.length >= 3) { audit.error('transmissao', 'reinicio-esgotado', 'O codificador ' + r.group.aspect + ' caiu 3 vezes em 2 minutos: sem novas tentativas.'); return false; }
+    // No ar por tempo indeterminado: o codificador é reiniciado quantas vezes for preciso. Depois de 3 quedas em 2 minutos, a espera entre as
+    // tentativas cresce (2 s, 4 s… até 20 s) para não girar em falso; quem encerra a live é só o operador.
     recent.push(now); restarts.set(r.group.id, recent);
-    audit.warn('transmissao', 'reinicio', 'Codificador ' + r.group.aspect + ' reiniciado (tentativa ' + recent.length + ' de 3)', { formato: r.group.aspect });
-    const message = 'O codificador ' + r.group.aspect + ' foi reiniciado sozinho (tentativa ' + recent.length + ' de 3). A transmissão volta em instantes.';
-    relaunch(r); send({ type: 'restart', group: r.group.id, attempt: recent.length, message }); send({ type: 'notice', message });
+    const delay = recent.length > 3 ? Math.min(20000, 2000 * (recent.length - 3)) : 0;
+    audit.warn('transmissao', 'reinicio', 'Codificador ' + r.group.aspect + ' reiniciado (' + recent.length + 'ª vez em 2 minutos' + (delay ? ', nova tentativa em ' + delay / 1000 + ' s' : '') + ')', { formato: r.group.aspect });
+    const message = 'O codificador ' + r.group.aspect + ' foi reiniciado sozinho' + (delay ? ' (nova tentativa em ' + delay / 1000 + ' s)' : '') + '. A transmissão volta em instantes.';
+    const go = () => { if (delay) pendingRestarts = Math.max(0, pendingRestarts - 1); if (stopping || r.failed) { if (!alive().length && !pendingRestarts) finish(); return; } relaunch(r); send({ type: 'restart', group: r.group.id, attempt: recent.length, message }); send({ type: 'notice', message }); };
+    if (delay) { pendingRestarts++; const t = setTimeout(go, delay); t.unref?.(); } else go();
     return true;
   }
 
@@ -398,7 +410,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
         died(r, message);
       }
       r.child = null;
-      if (!alive().length) finish();
+      if (!alive().length && !pendingRestarts) finish();
     });
   }
 
@@ -423,7 +435,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
 
   function onMedia(data, ack) {
     if (stopping || !runners.size) return;
-    lastInput = Date.now();
+    lastInput = Date.now(); if (stalledSince) { audit.info('transmissao', 'captura-retomada', 'A captura voltou a entregar pacotes depois de ' + Math.round((Date.now() - stalledSince) / 1000) + ' s.'); stalledSince = 0; }
     let id = [...runners.keys()][0], chunk = data;
     if (dual) { id = data[0] === 1 ? 'v' : 'h'; chunk = data.subarray(1); }
     const r = runners.get(id);
@@ -492,7 +504,8 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
       for (const g of groups) if (g.record) send({ type: 'recording', file: g.record.file, format: g.aspect, free: cfg.record.space.free });
       for (const g of groups) if (!g.derived) { launch(g, argsForGroup(cfg, g)); addRecorder(g); }
       const vg = groups.find(g => g.derived); if (vg) startDerived(vg);
-      for (const d of cfg.destinations) if (d.on) outputs.start(d.id);
+      // Uma conexão por vez, com 150 ms entre elas: abrir 12 processos juntos pesa no computador e na rede no pior momento (a abertura).
+      cfg.destinations.filter(d => d.on).forEach((d, i) => { const t = setTimeout(() => { if (!stopping) outputs.start(d.id); }, i * 150); t.unref?.(); });
     } else {
       launch({ id: 'h', aspect: '16:9', destinations: [], record: null }, argsFor(cfg));
       cfg.target = ''; msg.key = '';

@@ -121,7 +121,8 @@ test('prioridade do AR: enquanto transmite, PREVIEW e miniaturas só usam a folg
   const h = read('public/index.html');
   assert.match(h, /const monitorBudget = \(\) => onAirNow\(\) \? 13 : 22;/); assert.match(h, /if \(performance\.now\(\) - renderAt >= monitorBudget\(\)\) break;/);
   assert.match(h, /cams\[i\]\?\.conn \? \(onAirNow\(\) \? \(window\.andromedaLight \? 500 : 200\) : 95\) : 995/, 'miniaturas a 5 q/s no ar (2 q/s no modo leve)'); assert.match(h, /nextPreview = t \+ \(light \? 250 : onAirNow\(\) \? 100 : 64\)/, 'PREVIEW a 10 q/s no ar (4 q/s no modo leve)');
-  assert.match(h, /const light=!!window\.andromedaLight&&onAirNow\(\),step=1000\/\(light\?15:30\)/, 'modo leve: a mesa compõe 15 imagens/s no ar (a saída segue 30 q/s)');
+  assert.match(h, /light=\(!!window\.andromedaLight\|\|startup\)&&onAirNow\(\),step=1000\/\(light\?15:30\)/, 'modo leve: a mesa compõe 15 imagens/s no ar (a saída segue 30 q/s)');
+  assert.match(h, /startup=typeof liveTx!=='undefined'&&\(liveTx\.phase==='connecting'\|\|\(liveTx\.phase==='sending'&&Date\.now\(\)-\(liveTx\.startedAt\|\|0\)<10000\)\)/, '0.37.6: enquanto conecta com as plataformas (e 10 s depois) a mesa compõe leve para não travar');
   assert.match(h, /if\(document\.hidden\?now-rafAt>120:now-rafAt>1000\)/, 'com a janela à vista, rAF lento não vira desenho forçado (placa de vídeo atrasada)');
   assert.match(h, /\[w, h\] = \(window\.andromedaOrient\|\|\(x=>x\)\)\(onAirNow\(\) \? \[640, 360\] : \[960, 540\]\)/, 'no formato da produção (em pé na vertical)');
 });

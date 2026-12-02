@@ -31,10 +31,12 @@ function probe(file) {
     await p.goto('http://localhost:3180/'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(1500);
     await p.click('[data-page="transmission"]'); await p.waitForTimeout(400);
     await p.evaluate(() => { for (const c of [...document.querySelectorAll('.dest')]) c.querySelector('.dest-remove').click(); });
-    for (const [i, [name, port, aspect]] of [['YouTube', 19641, '16:9'], ['Instagram', 19642, '9:16']].entries()) {
+    for (const [i, [name, port, aspect]] of [['YouTube', 19641, '16:9'], ['Instagram', 19642, '9:16']].slice(0, process.env.ONLY_YT ? 1 : 2).entries()) {
       await p.evaluate(() => { const s = document.querySelector('#destPlatform'); s.value = 'custom'; s.dispatchEvent(new Event('change')); }); await p.click('#destAdd');
       await p.evaluate(([i, name, port, aspect]) => { const c = document.querySelectorAll('.dest')[i], set = (el, v) => { el.value = v; el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input')); }, ins = c.querySelectorAll('.dest-fields input'); set(c.querySelector('.dest-name'), name); set(ins[0], 'rtmp://127.0.0.1:' + port + '/live2'); set(ins[1], 'chave'); set(c.querySelector('.dest-aspect select'), aspect); }, [i, name, port, aspect]);
     }
+    const REC = path.join(work, 'gravacao');
+    if (process.env.REC_BOTH) { await p.click('.tx-mode button[data-mode=both]'); await p.fill('#recDir', REC); await p.dispatchEvent('#recDir', 'change'); await p.click('#recCheck'); await p.selectOption('#recFormats', 'both'); await p.waitForTimeout(600); }
     await p.click('#transmitYouTube');
     await until(() => p.evaluate(() => liveTx.phase === 'sending'), 120000, 'live no ar');
     await until(() => p.evaluate(() => [...document.querySelectorAll('.dest .dest-state')].every(s => /no ar/i.test(s.textContent))), 90000, 'as duas plataformas no ar');
@@ -42,10 +44,19 @@ function probe(file) {
     const notices = await p.evaluate(() => [...document.querySelectorAll('#log li, .log-line, .events li')].map(l => l.textContent).filter(t => /9:16|leve|computador/i.test(t)).slice(-4));
     await p.click('#transmitYouTube'); await until(() => p.evaluate(() => liveTx.phase === 'idle'), 60000, 'encerrada'); await wait(2500);
     for (const x of Object.values(P)) { x.ended = true; x.child.kill('SIGINT'); } await wait(1200);
-    const res = {}; for (const [name, x] of Object.entries(P)) { const parts = x.files.map(probe).filter(Boolean).filter(q => q.seconds > 5); res[name] = parts[0]; console.log(name.padEnd(10), parts.length ? parts.map(q => q.codec + ' ' + q.w + '×' + q.h + ' ' + q.fps + ' q/s · ' + q.seconds + ' s · maior buraco ' + q.gapMs + ' ms · áudio ' + q.audio).join(' | ') : 'NADA RECEBIDO'); }
+    const res = {}; for (const [name, x] of Object.entries(P).filter(([n]) => !(process.env.ONLY_YT && n === 'Instagram'))) { const parts = x.files.map(probe).filter(Boolean).filter(q => q.seconds > 5); res[name] = parts[0]; console.log(name.padEnd(10), parts.length ? parts.map(q => q.codec + ' ' + q.w + '×' + q.h + ' ' + q.fps + ' q/s · ' + q.seconds + ' s · maior buraco ' + q.gapMs + ' ms · áudio ' + q.audio).join(' | ') : 'NADA RECEBIDO'); }
     if (notices.length) console.log('avisos da mesa:', notices.join(' || ').slice(0, 300));
     for (const [name, q] of Object.entries(res)) { assert(q, name + ' recebeu a live'); assert.equal(q.codec, 'h264'); assert(/aac/.test(q.audio || ''), name + ': áudio AAC'); assert(q.fps >= 28, name + ': ao menos 28 q/s (' + q.fps + ')'); assert(q.gapMs <= 400, name + ': sem buraco longo (' + q.gapMs + ' ms)'); }
-    assert.equal(res.YouTube.w, 1920); assert.equal(res.Instagram.h > res.Instagram.w, true);
+    assert.equal(res.YouTube.w, 1920); if (!process.env.ONLY_YT) assert.equal(res.Instagram.h > res.Instagram.w, true);
+    if (process.env.REC_BOTH) {
+      const recs = fs.existsSync(REC) ? fs.readdirSync(REC).filter(f => /\.(mp4|mkv)$/.test(f)) : [];
+      const info = recs.map(f => ({ f, q: probe(path.join(REC, f)) }));
+      for (const { f, q } of info) console.log('Gravação ', f, q ? q.w + '×' + q.h + ' ' + q.fps + ' q/s ' + q.seconds + ' s · maior buraco ' + q.gapMs + ' ms · áudio ' + q.audio : 'ilegível');
+      const h = info.find(x => x.q && x.q.w > x.q.h), v = info.find(x => x.q && x.q.h > x.q.w);
+      assert(h && v, 'gravou os dois formatos ao mesmo tempo: ' + recs.join(', '));
+      assert(Math.abs(h.q.seconds - v.q.seconds) < 4, 'as duas gravações cobrem a live inteira, juntas (' + h.q.seconds + ' s e ' + v.q.seconds + ' s)');
+      assert(v.q.fps >= 28 && /aac/.test(v.q.audio || ''), 'gravação 9:16 a 30 q/s com som');
+    }
     console.log('PASS: YouTube e Instagram juntos, fluidos' + (process.env.CPU_LIMIT ? ' com o computador limitado a ' + process.env.CPU_LIMIT.split(',').length + ' núcleos' : ''));
   } finally { for (const x of Object.values(P)) { x.ended = true; x.child?.kill('SIGINT'); } await browser.close(); server.kill(); fs.rmSync(work, { recursive: true, force: true }); }
 })().then(() => process.exit(0), e => { console.error(e); process.exit(1); });

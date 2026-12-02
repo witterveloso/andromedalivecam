@@ -45,7 +45,7 @@
   const MAX_DEST = 12;
   const gb = bytes => bytes == null ? '—' : bytes >= 1e12 ? (bytes / 1e12).toFixed(2) + ' TB' : bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(bytes / 1e6)) + ' MB';
 
-  const model = { recordFormats: '16:9', formatsVersion: 3, destinations: [{ id: uid(), platform: 'youtube', name: 'YouTube', server: PRESETS.youtube.server, key: '', enabled: true, aspect: '16:9' }], resolution: '1080p', policy: 'fixed', bitrate: 6, encoder: 'auto', record: false, dir: '', remember: false };
+  const model = { recordFormats: 'both', formatsVersion: 4, destinations: [{ id: uid(), platform: 'youtube', name: 'YouTube', server: PRESETS.youtube.server, key: '', enabled: true, aspect: '16:9' }], resolution: '1080p', policy: 'fixed', bitrate: 6, encoder: 'auto', record: false, dir: '', remember: false };
   try {
     const saved = JSON.parse(localStorage.getItem(STORE));
     if (saved && Array.isArray(saved.destinations)) Object.assign(model, saved, { destinations: saved.destinations.filter(d => PRESETS[d.platform]).slice(0, MAX_DEST).map(d => {
@@ -54,9 +54,11 @@
     }) });
   } catch { /* primeiro uso */ }
   // O padrão antigo habilitava duas capturas sem exigir uma escolha explícita.
-  if (model.formatsVersion !== 3) {
-    if (!['16:9', '9:16', 'both'].includes(model.recordFormats)) model.recordFormats = '16:9';
-    model.formatsVersion = 3;
+  // 0.37.6: a gravação sai em 16:9 e 9:16 ao mesmo tempo por padrão. Quem ainda estava no
+  // antigo padrão "Só 16:9" passa para os dois arquivos; quem escolheu "Só 9:16" continua.
+  if (model.formatsVersion !== 4) {
+    if (!['9:16', 'both'].includes(model.recordFormats)) model.recordFormats = 'both';
+    model.formatsVersion = 4;
   }
   // Modo de saída escolhido pelo operador: transmitir e gravar, só transmitir ou só gravar.
   const MODES = { both: 'Transmitir e gravar', stream: 'Só transmitir', record: 'Só gravar' };
@@ -288,7 +290,7 @@
   const recEnable = $('#recEnable'), recDir = $('#recDir'), recStatus = $('#recStatus');
   const recFormats = make('select'); recFormats.id = 'recFormats';
   for (const [v, t] of [['both', '16:9 e 9:16 · dois arquivos'], ['16:9', 'Só 16:9 · horizontal'], ['9:16', 'Só 9:16 · vertical']]) recFormats.add(new Option(t, v));
-  recFormats.value = ['16:9', '9:16', 'both'].includes(model.recordFormats) ? model.recordFormats : '16:9';
+  recFormats.value = ['16:9', '9:16', 'both'].includes(model.recordFormats) ? model.recordFormats : 'both';
   const recFormatsLabel = make('label', 'rec-formats', 'Formato da gravação'); recFormatsLabel.append(recFormats);
   rec.querySelector('.rec-body').prepend(recFormatsLabel);
   recFormats.onchange = () => { model.recordFormats = recFormats.value; save(); summary(); };
@@ -453,7 +455,7 @@
       const capOf = list => Math.min(Infinity, ...list.map(d => PLATFORM_CAP_MBPS[d.platform] || Infinity));
       const capH = capOf(hTargets); if (outRes === '1080p' && capH < outBitrate) { log('Bitrate 16:9 ajustado para ' + capH + ' Mbps: limite de ' + hTargets.filter(d => PLATFORM_CAP_MBPS[d.platform] === capH).map(d => d.name).join(', ') + ' em 1080p30.'); outBitrate = capH; }
       liveTx.vCap = capOf(vTargets);
-      let recFormats = model.recordFormats || '16:9'; const recordH = !vprod && model.record && recFormats !== '9:16', recordV = model.record && (vprod || recFormats !== '16:9');
+      let recFormats = model.recordFormats || 'both'; const recordH = !vprod && model.record && recFormats !== '9:16', recordV = model.record && (vprod || recFormats !== '16:9');
       if (vprod && model.record && recFormats !== '9:16') log('Produção vertical: a gravação sai em 9:16 (um arquivo, a mesma imagem do ar).');
       if (vprod) recFormats = '9:16';
       // Tecnologia Andrômeda Multiplataforma: a mesa desenha e codifica UMA imagem (16:9). O serviço cria o 9:16 dela (destinos
@@ -613,9 +615,24 @@
       };
       // Qualquer falha do motor próprio passa a sessão, sem encerrá-la, para o codificador padrão (o serviço troca o FFmpeg e abre outra gravação, _p2).
       let groupsReady = ['h'];
+      let lastDedicatedRestart = 0, dedicatedRestarts = 0;
+      const restartDedicated = reason => {
+        if (engine !== 'native' || epoch !== liveTx.epoch || liveTx.phase === 'stopping') return;
+        const wait = Math.max(0, 3000 - (Date.now() - lastDedicatedRestart));
+        if (liveTx.restartPending) return; liveTx.restartPending = true;
+        setTimeout(async () => {
+          liveTx.restartPending = false; if (engine !== 'native' || epoch !== liveTx.epoch || liveTx.phase === 'stopping') return;
+          lastDedicatedRestart = Date.now(); dedicatedRestarts++;
+          const m = 'Saída dedicada reiniciada sozinha (' + reason + '). A transmissão segue no ar.'; log(m); liveTx.notice = m; window.andromedaAudit?.('warn', 'saida-dedicada-reiniciada', m, { vez: dedicatedRestarts });
+          const old = nativeSession; nativeSession = null; liveTx.native = null; try { old?.abort(); } catch { /* já parado */ }
+          if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resync', reason: 'saída dedicada reiniciada' }));
+          await startNative(groupsReady);
+        }, wait);
+      };
       const fallbackToStandard = reason => {
         if (engine !== 'native' || epoch !== liveTx.epoch) return;
-        if (fixed) { finishTransport('Saída dedicada interrompida: ' + reason + '. Consulte o Diagnóstico.'); return; }
+        // No ar por tempo indeterminado: a saída dedicada que falha é reiniciada (no máximo a cada 3 s), sem encerrar a transmissão.
+        if (fixed) { restartDedicated(reason); return; }
         engine = 'webm'; liveTx.engine = 'webm'; model.engineUsed = 'webm';
         const dead = nativeSession; nativeSession = null; liveTx.native = null; try { dead?.abort(); } catch { /* já parado */ }
         log('Motor Andrômeda desligado (' + reason + '). Continuando com o codificador padrão.'); window.andromedaAudit?.('warn', 'motor-padrao', 'Motor Andrômeda desligado: ' + reason);

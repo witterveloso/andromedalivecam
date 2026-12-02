@@ -142,7 +142,10 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
       const queued = o.child.stdin.writableLength, limit = o.dest.limit || f.limit;
       if (o.mode === 'live') {
         if (queued > limit) {
-          o.mode = 'key'; o.dropped++;
+          o.mode = 'key'; o.dropped++; o.lagAt = now();
+          // Vários destinos atrasados ao mesmo tempo = a internet de ENVIO não comporta tudo (cada destino usa o bitrate inteiro): avisa a mesa uma vez por minuto.
+          const lagging = [...outputs.values()].filter(x => x.lagAt && now() - x.lagAt < 20000 && !x.dest.internal);
+          if (lagging.length >= 2 && now() - (feeds.get(groupId).uplinkWarnAt || 0) > 60000) { feeds.get(groupId).uplinkWarnAt = now(); const m = lagging.length + ' destinos estão atrasados ao mesmo tempo: a internet de envio deste computador não comporta todas as saídas. Reduza o bitrate em Transmissão ou desligue um destino; as outras continuam no ar.'; audit.warn('saidas', 'envio-no-limite', m, { destinos: lagging.map(x => x.dest.name) }); send({ type: 'notice', message: m }); }
           if (now() - o.slowAt > 30000 && o.dest.onSlow) { o.slowAt = now(); o.dest.onSlow(); }
           else if (now() - o.slowAt > 30000) { o.slowAt = now(); const m = o.dest.name + ': a conexão não está acompanhando. Este destino pula alguns segundos; os outros seguem normais.'; audit.warn('saidas', 'destino-lento', m, { destino: o.dest.name }); send({ type: 'notice', message: m }); }
           continue;
@@ -179,7 +182,7 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
         // total_size=N/A. Sem isto, o vigia achava que ela tinha travado e a reiniciava a cada 20 s (buraco no Instagram/TikTok).
         if (line.startsWith('frame=')) { const fr = Number(line.slice(6)); if (fr > o.framesOut) { o.framesOut = fr; o.frameMoved = true; } continue; }
         // Velocidade do processo (1,00x = acompanha o tempo real). Abaixo de 0,92x por 6 s seguidos: o computador não dá conta, e quem criou a saída decide o que fazer.
-        if (line.startsWith('speed=')) { const sp = parseFloat(line.slice(6)); if (o.dest.onSlow && o.state === 'sending' && now() - o.launchedAt > 15000 && Number.isFinite(sp)) { o.slowCount = sp < 0.92 ? (o.slowCount || 0) + 1 : 0; if (o.slowCount >= 6) { o.slowCount = 0; o.dest.onSlow(sp); } } continue; }
+        if (line.startsWith('speed=')) { const sp = parseFloat(line.slice(6)); if (o.dest.onLag && o.state === 'sending' && now() - o.launchedAt > 15000 && Number.isFinite(sp)) { o.slowCount = sp < 0.92 ? (o.slowCount || 0) + 1 : 0; if (o.slowCount >= 6) { o.slowCount = 0; o.dest.onLag(sp); } } continue; }
         if (!line.startsWith('total_size=')) continue;
         if (o.ending || !o.want || o.child !== child) continue; // saindo do ar: o último relatório do processo não conta como "no ar"
 

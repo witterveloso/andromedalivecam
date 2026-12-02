@@ -322,3 +322,12 @@ body.layout-editing .pro-collapsible.collapsed > :not(.dock-handle) { display: r
 .fx-quick .cd-row .cd-size { display: inline-flex; align-items: center; gap: 6px; font: 600 10.5px var(--d-sans); color: var(--d-muted); }
 .fx-quick .cd-row .cd-size input { width: 90px; }
 .fx-quick .cd-row .cd-size output { min-width: 34px; font: 600 11px var(--d-mono); color: var(--d-text); }
+
+/* ---------- Rede móvel: passo a passo para roteador sem UPnP ---------- */
+.turn-manual { display: grid; gap: 8px; margin: 10px 0; padding: 12px 14px; background: var(--d-inset); border: 1px solid var(--d-line); border-radius: var(--d-r); }
+.turn-manual[hidden] { display: none; }
+.turn-manual > strong { font: 700 12px var(--d-sans); }
+.turn-steps { margin: 0; padding-left: 18px; display: grid; gap: 6px; font: 500 12px/1.5 var(--d-sans); color: var(--d-muted); }
+.turn-steps b { color: var(--d-text); font-weight: 600; }
+.turn-manual-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.turn-manual-row input { flex: 1 1 260px; min-width: 0; }

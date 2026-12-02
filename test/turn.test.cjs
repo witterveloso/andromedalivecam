@@ -89,3 +89,30 @@ test('API da mesa: mostra o estado, recusa terceiros e só aceita mudanças com 
     assert(!THIRD.test(JSON.stringify(status)));
   } finally { bridge.shutdown(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('roteador sem UPnP (0.37.6): o operador informa o endereço público (IP ou DDNS), a mesa confere a porta e convida o celular no 4G/5G', async () => {
+  const dir = tmp('manual'), probes = []; let answers = false;
+  const opts = { dataDir: dir, port: 34795, directPort: 3443, lan: () => '192.168.1.50', closePorts: async () => {},
+    openPorts: async () => ({ ok: false, reachable: false, error: 'o roteador não respondeu ao UPnP', mapped: [] }),
+    tcpReach: async (host, port) => { probes.push(host + ':' + port); return answers; } };
+  let turn = createTurn(opts);
+  try {
+    await turn.start(); await new Promise(r => setTimeout(r, 30));
+    assert.equal(turn.publicAddress(), ''); assert.equal(turn.status().mobile, false);
+    await assert.rejects(turn.save({ provider: 'andromeda', publicHost: '192.168.1.50' }), /endereço/i, 'IP da rede local não serve');
+    await assert.rejects(turn.save({ provider: 'andromeda', publicHost: '100.64.3.2' }), /endereço/i, 'IP de CGNAT não serve');
+    let st = await turn.save({ provider: 'andromeda', publicHost: ' Estudio.Exemplo.net ' });
+    assert.equal(turn.publicAddress(), 'estudio.exemplo.net', 'nome DDNS aceito');
+    assert.equal(st.mobile, true, 'o celular recebe o caminho pelo endereço informado');
+    assert.deepEqual(probes, ['estudio.exemplo.net:3443'], 'a mesa testou a porta do app da câmera');
+    assert.equal(st.manual.check.ok, false);
+    answers = true; st = await turn.save({ provider: 'andromeda', publicHost: '203.0.113.9' });
+    assert.equal(turn.publicAddress(), '203.0.113.9'); assert.equal(st.manual.check.ok, true, 'a porta respondeu');
+    assert(turn.servers().flatMap(s => s.urls).some(u => u.includes('203.0.113.9')), 'a retransmissão anuncia o endereço público');
+    assert.match(fs.readFileSync(path.join(dir, 'turn.json'), 'utf8'), /203\.0\.113\.9/, 'fica salvo');
+    turn.stop(); turn = createTurn(opts); await turn.start(); await new Promise(r => setTimeout(r, 30));
+    assert.equal(turn.publicAddress(), '203.0.113.9', 'continua depois de reabrir a mesa');
+    await turn.save({ provider: 'andromeda', publicHost: '' });
+    assert.equal(turn.publicAddress(), ''); assert.doesNotMatch(fs.readFileSync(path.join(dir, 'turn.json'), 'utf8'), /203\.0\.113\.9/, 'remover apaga');
+  } finally { turn.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

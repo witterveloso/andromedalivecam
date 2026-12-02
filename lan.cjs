@@ -1,4 +1,5 @@
 'use strict';
+const net = require('node:net');
 /*
  * Modo Rede local e conexão direta Andrômeda: a mesa abre um endereço HTTPS no IP do computador (porta 3443),
  * com certificado próprio gerado na primeira vez. O celular no mesmo Wi-Fi abre
@@ -26,11 +27,11 @@ async function certificateFor(dataDir, addresses) {
   try {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
     const x509 = new crypto.X509Certificate(saved.cert);
-    const covers = addresses.every(ip => x509.subjectAltName?.includes('IP Address:' + ip));
+    const covers = addresses.every(a => x509.subjectAltName?.includes((net.isIP(a) ? 'IP Address:' : 'DNS:') + a));
     if (covers && Date.parse(x509.validTo) - Date.now() > 30 * 86400000) return saved;
   } catch { /* gera um novo */ }
   const selfsigned = require('selfsigned');
-  const altNames = [{ type: 2, value: 'localhost' }, { type: 7, ip: '127.0.0.1' }, ...addresses.map(ip => ({ type: 7, ip }))];
+  const altNames = [{ type: 2, value: 'localhost' }, { type: 7, ip: '127.0.0.1' }, ...addresses.map(a => net.isIP(a) ? { type: 7, ip: a } : { type: 2, value: a })];
   const pem = await selfsigned.generate([{ name: 'commonName', value: 'Andromeda Live (conexao direta)' }, { name: 'organizationName', value: 'Andromeda Live' }], { keySize: 2048, algorithm: 'sha256', extensions: [{ name: 'subjectAltName', altNames }] });
   const saved = { key: pem.private, cert: pem.cert, fingerprint: pem.fingerprint };
   fs.mkdirSync(dataDir, { recursive: true });

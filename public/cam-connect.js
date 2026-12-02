@@ -95,6 +95,12 @@
     '<p class="link-note turn-paths" id="turnPaths" role="status"></p>' +
     '<div class="turn-andromeda"><p class="link-note" id="turnOwnInfo"></p></div>' +
     '<div class="turn-fw" hidden><p class="link-note" id="turnFirewall" role="status"></p><button type="button" id="fwFix">Liberar no firewall do Windows</button></div>' +
+    '<div class="turn-manual" id="turnManual"><strong>Roteador sem UPnP? Faça em 3 passos (uma vez só)</strong>' +
+    '<ol class="turn-steps"><li>No painel do roteador (em geral 192.168.0.1 ou 192.168.1.1), abra <b>Redirecionamento de portas</b> (Port Forwarding) e encaminhe para o IP <b id="turnLanIp">deste computador</b>: <b id="turnPortList">as portas</b>.</li>' +
+    '<li>Descubra o <b>IP público</b> da sua internet (aparece no painel do roteador, na tela de status/WAN) ou use o nome fixo do seu endereço, se tiver. IP começando em 100.64 a 100.127 é de operadora (CGNAT) e não serve.</li>' +
+    '<li>Digite abaixo e toque em <b>Salvar e verificar</b>. Os convites passam a apontar para esse endereço, no 4G, no 5G e no Wi-Fi.</li></ol>' +
+    '<div class="turn-manual-row"><input id="turnHost" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="IP público ou nome fixo (ex.: 189.12.34.56)" aria-label="Endereço público da mesa"><button type="button" id="turnHostSave">Salvar e verificar</button><button type="button" id="turnHostClear" hidden>Remover</button></div>' +
+    '<p class="link-note" id="turnHostNote" role="status"></p></div>' +
     '<div class="turn-actions"><button type="button" id="turnSave">Testar o roteador de novo</button><span id="turnMessage" class="link-note" role="status"></span></div>';
   step.append(box);
   const q = s => box.querySelector(s);
@@ -114,6 +120,14 @@
       : r.direct || /CGNAT/i.test(r.error || '') || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(r.externalIP || '') ? 'A internet desta mesa usa endereço compartilhado da operadora (CGNAT): de fora não há caminho até ela. Peça à operadora um IP público (IP fixo/IP real) ou use o servidor da Rede Andrômeda da empresa.'
       : r.levels === 2 || /dois roteadores/.test(r.error || '') ? 'Há dois roteadores (Mesh + modem): ative o UPnP no modem ou ponha o Mesh em modo ponte. A mesa tenta de novo sozinha a cada minuto.'
       : 'O roteador não abriu as portas (UPnP/NAT-PMP desligado). Ligue o UPnP no roteador, ou encaminhe as portas ' + ports + ' para ' + (o.lan || 'este computador') + '. A mesa tenta de novo sozinha a cada minuto.';
+    // Passo a passo manual: só aparece quando o roteador não abriu as portas sozinho (e o computador está atrás de um roteador).
+    const man = o.manual, needsManual = !!o.ready && !(r?.reachable && !man?.active) && !(r?.direct), manualWrap = q('#turnManual');
+    manualWrap.hidden = !(needsManual || man);
+    q('#turnLanIp').textContent = o.lan || 'deste computador'; q('#turnPortList').textContent = ports;
+    if (document.activeElement !== q('#turnHost')) q('#turnHost').value = man?.host || ''; q('#turnHostClear').hidden = !man;
+    q('#turnHostNote').textContent = !man ? '' : man.check?.ok ? 'Pronto: a porta responde em ' + man.host + '. Gere os convites e teste com o celular no 4G/5G.'
+      : 'Salvo: ' + man.host + '. A porta ainda não foi confirmada: alguns roteadores não deixam a própria rede testar o endereço público. Teste com o celular no 4G/5G; se não abrir, confira o redirecionamento das portas ' + ports + '.';
+    q('#turnHostNote').dataset.tone = man?.check?.ok ? 'ok' : 'warn';
     if (!mobile && r && !box.dataset.opened) { box.open = true; box.dataset.opened = '1'; }
   }
   async function refresh() { try { const r = await fetch('/api/turn', { cache: 'no-store' }); if (r.ok) paint(await r.json()); else box.hidden = true; } catch { box.hidden = true; } paintFirewall(); }
@@ -146,6 +160,17 @@
     } catch (e) { q('#turnMessage').textContent = e.message; }
     finally { button.disabled = false; }
   };
+  async function saveHost(value) {
+    const btn = q('#turnHostSave'); btn.disabled = true; q('#turnHostNote').textContent = 'Verificando…';
+    try {
+      const session = liveTx.session || await (await fetch('/api/session')).json();
+      const r = await fetch('/api/turn', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Andromeda-Token': session.token }, body: JSON.stringify({ provider: 'andromeda', publicHost: value }) });
+      const out = await r.json(); if (!r.ok) throw Error(out.error || 'Não foi possível salvar.'); paint(out);
+    } catch (e) { q('#turnHostNote').textContent = e.message; q('#turnHostNote').dataset.tone = 'warn'; } finally { btn.disabled = false; }
+  }
+  q('#turnHostSave').onclick = () => saveHost(q('#turnHost').value);
+  q('#turnHostClear').onclick = () => { q('#turnHost').value = ''; saveHost(''); };
+  q('#turnHost').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') saveHost(q('#turnHost').value); });
   setInterval(() => { if (!document.hidden && !flow.closest('[hidden]')) refresh(); }, 15000);
   refresh();
 })();
