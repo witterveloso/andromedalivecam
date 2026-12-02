@@ -65,3 +65,19 @@ test('certificado da mesa cobre o IPv6 (comparação normalizada: não gera um c
     assert.match(new (require('node:crypto').X509Certificate)(a.cert).subjectAltName, /IP Address:2001:DB8:1/i);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('0.41.1: Windows com vários IPv6 (temporários): a mesa fica no mesmo endereço e não reinicia a conexão das câmeras a cada conferência', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'andromeda-v6d-')), events = [];
+  const avail = ['2001:db8:1::aaaa', '2001:db8:1::bbbb'];
+  const ipv6 = prefer => prefer && avail.includes(prefer) ? prefer : avail[Math.floor(Date.now() / 70) % 2]; // sem "prefer", a ordem da lista muda com o tempo (Windows)
+  const turn = createTurn({ dataDir: dir, port: 34799, directPort: 3443, lan: () => '192.168.1.63', closePorts: async () => {}, watchMs: 30, onEvent: (...e) => events.push(e),
+    openPorts: async () => ({ ok: false, reachable: false, mapped: [], error: 'sem UPnP' }), ipv6, openPinhole: async () => ({ ok: false, firewall: 'unknown', error: 'sem IGDv2' }) });
+  try {
+    await turn.start(); await new Promise(r => setTimeout(r, 400));
+    const first = turn.status().v6.address;
+    await new Promise(r => setTimeout(r, 400));
+    assert.equal(turn.status().v6.address, first, 'continua no mesmo IPv6');
+    assert.equal(events.filter(e => e[1] === 'rede-pronta').length, 1, 'a rede só foi refeita uma vez');
+    assert.equal(turn.directConfirmed(), false, 'sem confirmação do roteador');
+  } finally { turn.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

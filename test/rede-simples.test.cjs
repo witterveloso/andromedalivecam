@@ -44,11 +44,13 @@ test('mesa com a chave: convite pelo Servidor Andrômeda quando não há direto 
     const on = await (await fetch(base + '/api/rede', { method: 'POST', headers: H, body: JSON.stringify({ key }) })).json();
     assert.equal(on.configured, true); assert.equal(on.origin, 'https://cam.exemplo.com.br'); assert.equal(on.source, 'operador');
     assert(fs.existsSync(path.join(dir, 'rede-andromeda.json')), 'fica salva: vale nas próximas aberturas');
+    // Ordem (0.41): direto confirmado primeiro; senão, pelo servidor. A confirmação do direto chega a qualquer momento
+    // (o roteador responde depois), então o teste compara com o estado de antes e de depois do convite.
+    const d0 = (await (await fetch(base + '/api/cam/status')).json()).direct || {};
     const inv = await (await fetch(base + '/api/cam/invite', { method: 'POST', headers: H, body: JSON.stringify({ slot: 0, name: 'CAM 1' }) })).json();
-    // Ordem (0.41): direto confirmado primeiro; senão, pelo servidor.
     const d1 = (await (await fetch(base + '/api/cam/status')).json()).direct || {};
-    if (d1.confirmed && d1.public) assert(inv.url.startsWith(d1.public + '/cam/'), 'direto confirmado vem primeiro: ' + inv.url);
-    else assert.match(inv.url, /^https:\/\/cam\.exemplo\.com\.br\/cam\/#r=[0-9a-f]{48}&p=wss%3A%2F%2Fcam\.exemplo\.com\.br%2Fmqtt$/, 'convite pelo servidor: ' + inv.url);
+    if (inv.url.startsWith('https://cam.exemplo.com.br/')) { assert.match(inv.url, /^https:\/\/cam\.exemplo\.com\.br\/cam\/#r=[0-9a-f]{48}&p=wss%3A%2F%2Fcam\.exemplo\.com\.br%2Fmqtt$/); assert(!(d0.confirmed && d0.public), 'servidor só quando o direto não estava pronto'); }
+    else assert(d1.confirmed && d1.public && inv.url.startsWith(d1.public + '/cam/'), 'direto confirmado vem primeiro: ' + inv.url);
     const ice = (await (await fetch(base + '/api/ice', { headers: H })).json()).iceServers.flatMap(x => x.urls);
     assert(ice.includes('turn:cam.exemplo.com.br:3478?transport=udp') && ice.includes('stun:cam.exemplo.com.br:3478'), 'retransmissão do servidor: ' + ice.join(' '));
     const st = await (await fetch(base + '/api/cam/status')).json(); assert.equal(st.rede.configured, true);
@@ -71,10 +73,11 @@ test('Servidor Andrômeda padrão (como o vMix Call): mesa sem chave nem segredo
     let st; for (let i = 0; i < 40; i++) { st = await (await fetch(base + '/api/rede')).json(); if (st.configured) break; await new Promise(r => setTimeout(r, 100)); }
     assert.equal(st.configured, true, 'ligou sozinha, sem chave'); assert.equal(st.padrao, true); assert.equal(st.source, 'padrao');
     const s = await (await fetch(base + '/api/session')).json(), H = { 'X-Andromeda-Token': s.token, 'Content-Type': 'application/json', ...origin };
+    const e0 = (await (await fetch(base + '/api/cam/status')).json()).direct || {};
     const inv = await (await fetch(base + '/api/cam/invite', { method: 'POST', headers: H, body: JSON.stringify({ slot: 0, name: 'CAM 1' }) })).json();
     const d2 = (await (await fetch(base + '/api/cam/status')).json()).direct || {};
-    if (d2.confirmed && d2.public) assert(inv.url.startsWith(d2.public + '/cam/'), 'direto confirmado vem primeiro, servidor de reserva: ' + inv.url);
-    else assert(inv.url.startsWith(url + '/cam/#r='), 'convite pelo servidor padrão: ' + inv.url);
+    if (inv.url.startsWith(url + '/')) { assert(inv.url.startsWith(url + '/cam/#r='), 'convite pelo servidor padrão: ' + inv.url); assert(!(e0.confirmed && e0.public), 'servidor só quando o direto não estava pronto'); }
+    else assert(d2.confirmed && d2.public && inv.url.startsWith(d2.public + '/cam/'), 'direto confirmado vem primeiro, servidor de reserva: ' + inv.url);
     const ice = (await (await fetch(base + '/api/ice', { headers: H })).json()).iceServers;
     assert(ice.some(x => x.username && [].concat(x.urls).some(u => u.startsWith('turn:127.0.0.1:'))), 'retransmissão do servidor com credencial temporária');
     assert(!fs.readdirSync(dir).some(f => fs.readFileSync(path.join(dir, f), 'utf8').includes(SECRET)), 'nenhum segredo do servidor no computador da mesa');

@@ -44,11 +44,12 @@ function createBridge({dataDir=process.env.ANDROMEDA_DATA_DIR||path.join(__dirna
   // indo direto do celular para a mesa quando a rede deixa (mesmo Wi-Fi ou NAT aberto); a retransmissão do servidor é a reserva.
   const viaCompany=()=>{routes.set(key,{route:'empresa',lanUrl});return camPageNow+page+'#r='+key+'&p='+encodeURIComponent(company)};
   // Ordem (decisão do operador: "direto pelo 5G, servidor de reserva"): 1) direto confirmado (porta aberta / IP público / IPv6 liberado);
-  // 2) Servidor Andrômeda no ar; 3) direto sem confirmação; 4) servidor como último recurso; 5) Wi-Fi da mesa.
-  const direct=lanServer&&pub&&directCover.split(',').includes(pub),viaDirect=()=>{routes.set(key,{route:'direta',lanUrl});return directOrigin(pub)+'/cam/'+page+'#'+(page?'r=':'')+key};
+  // 2) Servidor Andrômeda no ar; 3) direto pelo IPv4 sem confirmação (porta informada à mão); 4) servidor como último recurso;
+  // 5) Wi-Fi da mesa. IPv6 sem confirmação do roteador NUNCA passa na frente do Wi-Fi: celular sem IPv6 não abriria o link (0.41.1).
+  const direct=lanServer&&pub&&directCover.split(',').includes(pub),pubV6=pub.includes(':'),viaDirect=()=>{routes.set(key,{route:'direta',lanUrl});return directOrigin(pub)+'/cam/'+page+'#'+(page?'r=':'')+key};
   if(direct&&turn.directConfirmed?.())return viaDirect();
   if(company&&(rede?(!rede.padrao||redeUp):relay?.status().brokersUp!==0))return viaCompany();
-  if(direct)return viaDirect();
+  if(direct&&!pubV6)return viaDirect();
   if(company)return viaCompany();
   if(lanUrl){routes.set(key,{route:'rede-local',lanUrl});return lanUrl}
   return null}
