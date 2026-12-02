@@ -346,3 +346,8 @@ body.layout-editing .pro-collapsible.collapsed > :not(.dock-handle) { display: r
 .net-advanced { margin-top: 12px; }
 .net-advanced > summary { cursor: pointer; color: var(--d-muted); font: 600 12px var(--d-sans); padding: 6px 0; }
 .net-advanced[open] > summary { margin-bottom: 8px; }
+
+/* ---------- GC e efeitos: Aplicar ao lado da prévia (sem rolar a página) ---------- */
+.fx-side-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#fxApplySide.fx-apply-side, #fxApplySide.fx-apply-side:disabled { background: var(--d-accent) !important; color: var(--d-accent-ink) !important; border-color: transparent !important; font-weight: 700; opacity: 1 !important; }
+.fx-side-actions .fx-apply-side:hover { filter: brightness(1.08); }

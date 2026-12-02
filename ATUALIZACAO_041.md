@@ -2,6 +2,14 @@
 
 Decisão do operador: **o caminho principal é direto pelo 5G até a mesa; o servidor na Oracle fica em espera (stand by)**.
 
+## 0.41.2 — convite com o IP certo do Wi-Fi; Aplicar ao lado da prévia
+
+- **Câmera não conectava nem pelo Wi-Fi (registro do operador, 02/12):** o computador tinha, além do Wi-Fi (192.168.68.107), uma placa de rede com IP público (54.232.189.113: VPN ou adaptador virtual). O convite pegava a primeira placa da lista e apontava para 54.232…, que o celular não alcança.
+  - Agora o convite usa o mesmo endereço que a mesa usa para sair para a internet: o Wi-Fi ou o cabo de verdade.
+  - Na lista de endereços, os de rede local (192.168…, 10…, 172.16–31…) vêm antes de placas com IP público, e as VPNs ficam por último.
+  - Ensaio novo com esse mesmo cenário: falha no código antigo e passa no novo.
+- **GC e efeitos:** botão **Aplicar ajustes ao programa** também na coluna da prévia, ao lado de "Voltar à operação". Não é mais preciso subir a página para aplicar.
+
 ## 0.41.1 — correção: câmera não conectava nem pelo Wi-Fi
 
 Relato do operador: "não está reconhecendo o Andrômeda Cam nem pelo Wi-Fi". Duas falhas da 0.40 (IPv6) corrigidas:
