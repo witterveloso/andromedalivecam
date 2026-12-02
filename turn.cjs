@@ -32,7 +32,17 @@ const THIRD_PARTY_KEYS = ['cloudflare', 'custom', 'keyId', 'token', 'urls', 'use
 function tcpReachDefault(host, port, ms) {
   return new Promise(resolve => { const sock = require('node:net').connect({ host, port }); const end = ok => { sock.destroy(); resolve(ok); }; sock.setTimeout(ms, () => end(false)); sock.once('connect', () => end(true)); sock.once('error', () => end(false)); });
 }
-function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, port = Number(process.env.ANDROMEDA_TURN_PORT || 3478), openPorts = upnp.openPorts, closePorts = upnp.closePorts, lan = null, watchMs = 10000,
+// IPv6 global desta mesa (2000::/3), fora de placas virtuais/VPN. No IPv6 não existe CGNAT: o celular no 4G/5G (as operadoras do
+// Brasil entregam IPv6) pode chegar direto na mesa, sem servidor — só o firewall do roteador decide.
+function globalIPv6() {
+  for (const [name, items] of Object.entries(require('node:os').networkInterfaces())) {
+    if (/tailscale|zerotier|vpn|vethernet|virtualbox|vmware|docker|wsl|teredo|isatap/i.test(name)) continue;
+    for (const it of items || []) if ((it.family === 'IPv6' || it.family === 6) && !it.internal && /^[23][0-9a-f]{3}:/i.test(it.address) && !/^2001:0?:/i.test(it.address) && !/^2002:/i.test(it.address)) return it.address;
+  }
+  return '';
+}
+
+function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, port = Number(process.env.ANDROMEDA_TURN_PORT || 3478), openPorts = upnp.openPorts, openPinhole = upnp.openPinhole, closePorts = upnp.closePorts, ipv6 = globalIPv6, lan = null, watchMs = 10000,
   directPort = 0, // porta TCP da conexão direta Andrômeda (HTTPS do app da câmera), aberta no roteador junto com a retransmissão
   network = process.env.ANDROMEDA_TURN_URLS && process.env.ANDROMEDA_TURN_SECRET ? { urls: cleanUrls(process.env.ANDROMEDA_TURN_URLS.split(',')), secret: process.env.ANDROMEDA_TURN_SECRET } : null } = {}) {
   // Servidor da Rede Andrômeda da empresa (mesa-cloud.env): soma-se à retransmissão desta mesa como reserva
@@ -92,6 +102,7 @@ function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, p
   function probeRouter(changed = false, after = () => {}) {
     const lanIp = own.lan, done = r => {
       if (own.lan !== lanIp || !own.server) { after(); return; } own.router = r; after();
+      if (!r.reachable) probeV6();
       // Só depois de saber como o celular de fora chega (porta aberta, IP público) é que as câmeras são chamadas a reconectar.
       if (changed) setTimeout(() => onEvent('info', 'rede-pronta', 'Rede nova pronta: ' + describeLan() + (r.reachable ? ' · 4G/5G alcança a mesa' : ' · 4G/5G só pelo servidor da Rede Andrômeda')), 0);
       onEvent(r.reachable ? 'info' : 'warn', 'rede-andromeda-roteador', r.reachable
@@ -103,7 +114,23 @@ function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, p
     own.probedAt = Date.now();
     openPorts({ internalClient: lanIp, ports: routerPorts() }).then(done).catch(e => done({ ok: false, reachable: false, error: e.message, mapped: [] }));
   }
+  // IPv4 fechado (roteador sem UPnP, CGNAT): tenta o caminho IPv6 direto. Pede ao roteador a liberação da porta do app da câmera.
+  let v6Busy = false;
+  function probeV6() {
+    const address = ipv6(); if (!address || v6Busy || !directPort) { if (!address) own.v6 = null; return; }
+    v6Busy = true;
+    openPinhole({ internalClient: address, ports: [{ port: directPort, protocol: 'TCP' }] }).catch(e => ({ ok: false, firewall: 'unknown', error: e.message })).then(r => {
+      v6Busy = false; const before = own.v6;
+      own.v6 = { address, open: !!r.ok, firewall: r.firewall, error: r.error || '' };
+      if (!before || before.address !== address || before.open !== own.v6.open) {
+        onEvent(own.v6.open ? 'info' : 'warn', 'rede-ipv6', own.v6.open ? 'IPv6 direto: câmeras no 4G/5G chegam direto nesta mesa pelo endereço ' + address + ' (sem servidor)' + (r.firewall === 'off' ? '' : '; o roteador liberou a entrada')
+          : 'IPv6 ' + address + ': o roteador não confirmou a liberação (' + (r.error || 'sem resposta') + '). O convite usa o IPv6 mesmo assim; muitos roteadores já deixam entrar.');
+        if (!before || before.address !== address) setTimeout(() => onEvent('info', 'rede-pronta', 'Endereço IPv6 da mesa: ' + address), 0);
+      }
+    });
+  }
   async function recheck() {
+    if (own.server && !own.router?.reachable && directPort && (ipv6() || '') !== (own.v6?.address || '')) probeV6();
     if (!own.server) return;
     const now = await addresses();
     // 4G/5G ainda fechado: tenta o roteador de novo a cada minuto (o operador pode ter ligado o UPnP/NAT-PMP agora).
@@ -132,11 +159,12 @@ function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, p
     const list = [];
     if (own.server && !own.router?.reachable && manualHost) list.push('Endereço público informado (portas liberadas no roteador à mão)');
     if (own.server && own.router?.reachable) list.push(own.router.direct ? 'Rede Andrômeda (IP público da mesa)' : 'Rede Andrômeda (portas abertas no roteador)');
+    else if (own.server && own.v6?.address) list.push('IPv6 direto' + (own.v6.open ? '' : ' (liberação não confirmada pelo roteador)'));
     if (network) list.push('servidor da Rede Andrômeda da empresa');
     return list;
   }
   // Endereço público desta mesa, quando o celular de fora consegue chegar (porta aberta ou IP público direto).
-  const publicAddress = () => (own.server && own.router?.reachable && own.router.externalIP) || (own.server && manualHost) || '';
+  const publicAddress = () => (own.server && own.router?.reachable && own.router.externalIP) || (own.server && manualHost) || (own.server && directPort && own.v6?.address) || '';
   // Confere se a porta da conexão direta responde pelo endereço público informado. Alguns roteadores não deixam a rede de dentro testar o
   // próprio endereço público: nesse caso o resultado é "não confirmado" (não quer dizer que falhou; teste com o celular no 4G/5G).
   async function verifyManual() {
@@ -155,6 +183,7 @@ function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, p
     status() {
       const ownState = { ready: !!own.server || !!network, network: network ? network.urls : null, error: own.server ? '' : own.error, port: own.port, directPort, lan: own.lan, lans: own.lans,
         manual: manualHost ? { host: manualHost, active: !(own.router?.reachable), check: manualCheck } : null,
+        v6: own.v6 ? { ...own.v6 } : null,
         router: own.router ? { ok: own.router.ok, reachable: own.router.reachable, direct: !!own.router.direct, via: own.router.via || '', levels: own.router.levels || 0, externalIP: own.router.externalIP, error: own.router.error, mapped: own.router.mapped } : null };
       const ways = paths();
       return { provider: 'andromeda', ...ownState, own: ownState, publicAddress: publicAddress(), paths: ways, mobile: ways.length > 0 };

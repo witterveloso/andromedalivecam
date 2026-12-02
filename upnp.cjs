@@ -72,10 +72,10 @@ function discover({ timeout = 2500, targets = [], addresses = interfaces() } = {
 const tag = (xml, name) => { const m = new RegExp('<(?:\\w+:)?' + name + '>([^<]*)</(?:\\w+:)?' + name + '>', 'i').exec(xml); return m ? m[1].trim() : null; };
 
 // Lê a descrição do roteador e acha o serviço de conexão WAN e seu endereço de controle.
-async function controlOf(location, fetchImpl = globalThis.fetch) {
+async function controlOf(location, fetchImpl = globalThis.fetch, services = SERVICES) {
   const r = await fetchImpl(location, { signal: AbortSignal.timeout?.(4000) }); if (!r.ok) throw Error('descrição do roteador: HTTP ' + r.status);
   const xml = await r.text(), base = tag(xml, 'URLBase') || location;
-  for (const service of SERVICES) {
+  for (const service of services) {
     const blocks = xml.split(/<service>/i).slice(1);
     for (const b of blocks) if (tag(b, 'serviceType') === service) { const control = tag(b, 'controlURL'); if (control) return { service, url: new URL(control, base).toString() }; }
   }
@@ -174,6 +174,33 @@ async function openPorts({ internalClient, ports, description = 'Andromeda Live'
   return out;
 }
 
+/**
+ * IPv6 (conexão direta sem servidor): no IPv6 não há NAT — a mesa tem endereço próprio na internet. O que pode barrar é o firewall
+ * do roteador. openPinhole pede a ele (UPnP IGDv2, WANIPv6FirewallControl) que deixe entrar na porta do app da câmera.
+ * → { ok, firewall: 'off' | 'pinhole' | 'closed' | 'unknown', error }
+ */
+const V6_SERVICE = 'urn:schemas-upnp-org:service:WANIPv6FirewallControl:1';
+async function openPinhole({ internalClient, ports, lease = 3600, fetchImpl = globalThis.fetch, discoverImpl = discover, gatewaysImpl = gateways } = {}) {
+  const out = { ok: false, firewall: 'unknown', error: '', ids: [] };
+  try {
+    const gws = await gatewaysImpl().catch(() => []), locations = await discoverImpl({ targets: gws });
+    if (!locations.length) throw Error('nenhum roteador com UPnP respondeu na rede local');
+    let ctrl = null; for (const loc of locations) { try { ctrl = await controlOf(loc, fetchImpl, [V6_SERVICE]); break; } catch { /* próximo */ } }
+    if (!ctrl) throw Error('o roteador não oferece controle do firewall IPv6 por UPnP');
+    try {
+      const st = await soap(ctrl, 'GetFirewallStatus', {}, fetchImpl);
+      if (tag(st, 'FirewallEnabled') === '0') { Object.assign(out, { ok: true, firewall: 'off' }); return out; }
+      if (tag(st, 'InboundPinholeAllowed') === '0') throw Error('o roteador não permite liberar entrada no IPv6');
+    } catch (e) { if (/não permite/.test(e.message)) throw e; /* sem GetFirewallStatus: tenta a liberação mesmo assim */ }
+    for (const { port, protocol } of ports) {
+      const r = await soap(ctrl, 'AddPinhole', { RemoteHost: '', RemotePort: 0, InternalClient: internalClient, InternalPort: port, Protocol: protocol === 'UDP' ? 17 : 6, LeaseTime: lease }, fetchImpl);
+      out.ids.push(tag(r, 'UniqueID'));
+    }
+    Object.assign(out, { ok: true, firewall: 'pinhole', control: ctrl });
+  } catch (e) { out.error = e.message; out.firewall = /não permite/.test(e.message) ? 'closed' : 'unknown'; }
+  return out;
+}
+
 async function closePorts({ control, upstream, ports, fetchImpl = globalThis.fetch }) {
   for (const c of [control, upstream?.control]) {
     if (!c) continue;
@@ -181,4 +208,4 @@ async function closePorts({ control, upstream, ports, fetchImpl = globalThis.fet
   }
 }
 
-module.exports = { discover, gateways, openPorts, closePorts, natpmpOpen, isCgnat, isPrivate, _internal: { controlOf, soap, tag, interfaces, natpmpRequest } };
+module.exports = { discover, gateways, openPorts, openPinhole, closePorts, natpmpOpen, isCgnat, isPrivate, _internal: { controlOf, soap, tag, interfaces, natpmpRequest } };
