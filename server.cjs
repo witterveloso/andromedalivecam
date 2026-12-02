@@ -22,7 +22,7 @@ function createBridge({dataDir=process.env.ANDROMEDA_DATA_DIR||path.join(__dirna
  const modeFile=path.join(dataDir,'conexao-cameras.json');let link={mode:'internet',address:null};try{Object.assign(link,JSON.parse(fs.readFileSync(modeFile,'utf8')))}catch{}
  let lanServer=null,relay=null,brokers=relayBrokers,camPageNow=camPage;
  // Ponto de encontro só da empresa (servidor da Rede Andrômeda, ANDROMEDA_RELAY_URLS). Sem ele, a conexão é direta com esta mesa.
- let company=brokers.length&&/^wss?:\/\//.test(brokers[0])?brokers[0]:'';const noRelay={watch(){},unwatch(){},status:()=>({invites:0,brokersUp:0,brokers:0}),reconnect:async()=>0,close(){}};
+ let company=brokers.length&&/^wss:\/\//.test(brokers[0])?brokers[0]:'';const noRelay={watch(){},unwatch(){},status:()=>({invites:0,brokersUp:0,brokers:0}),reconnect:async()=>0,close(){}};
  // Rede Andrômeda (0.38): UMA chave liga esta mesa ao Servidor Andrômeda da empresa. Com ela, a câmera chega de qualquer rede
  // (Wi-Fi, 4G, 5G, mesma rede ou não) sem abrir portas no roteador e sem aviso de certificado. Ordem: chave colada pelo operador
  // (pasta de dados) → ANDROMEDA_REDE_KEY → chave embutida no instalador (ANDROMEDA_REDE_KEY_FILE, posta pelo programa).
@@ -59,7 +59,7 @@ function createBridge({dataDir=process.env.ANDROMEDA_DATA_DIR||path.join(__dirna
   else{try{fs.unlinkSync(redeFile)}catch{}const r=readRede();if(r){next=r.cfg}}
   const keys=cameraHub.keys(),pkeys=pontoHub.keys?.()||[];relay.close();pontoRelay.close();
   rede=next;redeSource=text?'operador':next?readRede()?.source||'':'';redeError='';
-  brokers=rede?[rede.broker]:relayBrokers;company=rede?rede.broker:(relayBrokers.length&&/^wss?:\/\//.test(relayBrokers[0])?relayBrokers[0]:'');camPageNow=rede?rede.camPage:camPage;
+  brokers=rede?[rede.broker]:relayBrokers;company=rede?rede.broker:(relayBrokers.length&&/^wss:\/\//.test(relayBrokers[0])?relayBrokers[0]:'');camPageNow=rede?rede.camPage:camPage;
   turn.setNetwork(rede?{urls:rede.turnUrls,secret:rede.secret}:null);
   relay=makeRelay();pontoRelay=makePontoRelay();if(link.mode==='internet'){for(const k of keys)relay.watch(k);for(const k of pkeys)pontoRelay.watch(k)}
   audit.info('cameras','rede-andromeda',rede?'Rede Andrômeda ligada: '+rede.origin+' · câmeras de qualquer rede':'Rede Andrômeda desligada nesta mesa');

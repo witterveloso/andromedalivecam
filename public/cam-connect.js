@@ -47,12 +47,14 @@
   step.replaceChildren(title, simple, advanced);
   let rede = null, keyOpen = false;
   function paintRede() {
-    const on = !!rede?.configured;
-    simple.dataset.tone = on ? 'ok' : 'warn';
+    const on = !!rede?.configured, direct = !on && !!state?.direct?.public && state?.mode === 'internet';
+    simple.dataset.tone = on || direct ? 'ok' : 'warn';
+    // Sem servidor nenhum: o roteador abriu as portas (UPnP) e o celular no 4G/5G chega direto nesta mesa.
     simpleState.textContent = on ? 'Pronto. As câmeras conectam de qualquer lugar: Wi-Fi, 4G ou 5G, na mesma rede ou não. Nada para configurar.'
-      : 'Pronto no Wi-Fi desta mesa. Para câmeras no 4G/5G ou em outra rede, ligue a Rede Andrômeda: cole a chave uma vez só.';
-    keyRow.hidden = on && !keyOpen; keyToggle.hidden = !on || keyOpen;
-    keyNote.textContent = rede?.error ? rede.error : on ? 'Servidor ' + rede.origin.replace(/^https?:\/\//, '') + (rede.source === 'operador' ? '' : ' (configurado pela empresa)') : 'A chave vem do responsável técnico da empresa (Servidor Andrômeda).';
+      : direct ? 'Pronto, direto nesta mesa (sem servidor): Wi-Fi, 4G e 5G. Na 1ª vez, o celular avisa que o certificado é da própria mesa: toque em Avançado → Continuar (iPhone: Mostrar detalhes → visitar este site).'
+      : 'Pronto no Wi-Fi desta mesa. Para o 4G/5G direto, sem servidor: ligue o UPnP no roteador (ou no modem, se houver dois) e veja "Rede móvel" nas opções avançadas. Ou ligue a Rede Andrômeda com a chave.';
+    keyRow.hidden = (on || direct) && !keyOpen; keyToggle.hidden = !(on || direct) || keyOpen; keyToggle.textContent = on ? 'Trocar a chave' : 'Usar a Rede Andrômeda (chave)';
+    keyNote.textContent = rede?.error ? rede.error : on ? 'Servidor ' + rede.origin.replace(/^https?:\/\//, '') + (rede.source === 'operador' ? '' : ' (configurado pela empresa)') : direct ? 'Endereço da mesa: ' + state.direct.public.replace(/^https:\/\//, '') : 'A chave vem do responsável técnico da empresa (Servidor Andrômeda).';
     keyNote.dataset.tone = rede?.error ? 'warn' : '';
   }
   keyToggle.onclick = () => { keyOpen = true; paintRede(); keyInput.focus(); };
