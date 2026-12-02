@@ -331,3 +331,18 @@ body.layout-editing .pro-collapsible.collapsed > :not(.dock-handle) { display: r
 .turn-steps b { color: var(--d-text); font-weight: 600; }
 .turn-manual-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .turn-manual-row input { flex: 1 1 260px; min-width: 0; }
+
+/* ---------- Conexão das câmeras: Rede Andrômeda (caminho simples) ---------- */
+.net-simple { display: grid; gap: 10px; padding: 14px 16px; border-radius: var(--d-r); border: 1px solid var(--d-line); background: var(--d-inset); }
+.net-simple[data-tone="ok"] { border-color: color-mix(in srgb, var(--d-pvw) 55%, var(--d-line)); }
+.net-simple[data-tone="warn"] { border-color: color-mix(in srgb, var(--d-amber) 55%, var(--d-line)); }
+.net-simple-state { margin: 0; font: 600 13px/1.5 var(--d-sans); color: var(--d-text); }
+.net-simple[data-tone="ok"] .net-simple-state::before { content: "● "; color: var(--d-pvw); }
+.net-simple[data-tone="warn"] .net-simple-state::before { content: "● "; color: var(--d-amber); }
+.net-key { display: flex; gap: 8px; flex-wrap: wrap; }
+.net-key[hidden], .net-key-toggle[hidden] { display: none; }
+.net-key input { flex: 1 1 240px; min-width: 0; }
+.net-key-toggle { justify-self: start; background: none; border: 0; padding: 0; color: var(--d-muted); font: 500 12px var(--d-sans); text-decoration: underline; cursor: pointer; }
+.net-advanced { margin-top: 12px; }
+.net-advanced > summary { cursor: pointer; color: var(--d-muted); font: 600 12px var(--d-sans); padding: 6px 0; }
+.net-advanced[open] > summary { margin-bottom: 8px; }
