@@ -727,19 +727,24 @@ body[data-tally="program"] #elapsed::before { content: ""; display: inline-block
 #micSource[data-kind="wired"]::before { background: var(--amber); }
 #micSource[data-kind="bluetooth"]::before { background: var(--warn); }
 
-/* ---------- aba AJUSTES: parâmetros escondidos até o operador pedir ---------- */
+/* ---------- aba de ajustes: seta discreta no canto; os parâmetros ficam escondidos até o operador pedir ---------- */
 .params-tab {
-  pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 12px;
-  border-radius: var(--tile-r); background: var(--tile); border: 1px solid var(--tile-line); color: var(--text);
-  font: 700 11px/1 var(--sans); letter-spacing: .12em; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  pointer-events: auto; display: inline-grid; place-items: center; width: 30px; height: 44px; min-height: 0; padding: 0;
+  border: 0; border-radius: 0 8px 8px 0; background: rgba(0, 0, 0, .22); color: rgba(255, 255, 255, .72);
+  cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background .15s, color .15s;
 }
-.params-tab svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.params-tab[aria-expanded="true"] { border-color: var(--amber); color: var(--amber); }
+.params-tab svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .18s; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .6)); }
+.params-tab:active { background: rgba(0, 0, 0, .4); color: #fff; }
+.params-tab[aria-expanded="true"] { color: #fff; background: rgba(0, 0, 0, .35); }
+.params-tab[aria-expanded="true"] svg { transform: rotate(180deg); }
 body[data-params="closed"] .params-row { display: none !important; }
 .params { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+/* A seta fica colada na borda esquerda da tela. */
+.params-tab { margin-left: calc(-1 * var(--params-tab-shift, 12px)); }
 @media (orientation: landscape) {
   .params { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; }
-  .params-tab { width: var(--params-w); padding: 0 6px; }
-  .params-row { max-height: calc(100% - 42px); }
+  .params-tab { --params-tab-shift: var(--params-l); }
+  .params-row { max-height: calc(100% - 50px); }
   body[data-params="closed"][data-run="live"] .hud, body[data-params="closed"][data-run="test"] .hud { padding-left: var(--params-l); }
 }
+@media (orientation: portrait) { .params-tab { margin-top: 6px; } }

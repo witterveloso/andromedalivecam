@@ -1,11 +1,11 @@
 # Andrômeda Live 0.37 — visual profissional: mesa inteira numa tela, Central de transmissão e estado da live sempre à vista
 
-## 0.37.1 — Andrômeda Cam: ajustes escondidos atrás da aba AJUSTES
+## 0.37.1 — Andrômeda Cam: ajustes escondidos atrás de uma seta discreta
 - Os ajustes da câmera (lente, formato, zoom, WB, exposição, estabilização e foco) **começam escondidos**, e o visor fica livre.
-- **Aba AJUSTES:** fica no canto superior esquerdo. Um toque abre os ajustes; outro toque fecha, e fecha também o ajuste que estava aberto (por exemplo, a barra de zoom).
+- **Seta discreta no canto superior esquerdo:** transparente, colada na borda da tela. Um toque na seta (›) abre os ajustes; outro toque (‹) fecha, e fecha também o ajuste que estava aberto (por exemplo, a barra de zoom).
 - **Em pé e deitado:** deitado, os ajustes abrem na coluna da esquerda, embaixo da aba; em pé, abrem em grade, embaixo da aba.
 - **A mesa continua controlando a câmera** (zoom, lente, enquadramento, exposição) com os ajustes escondidos.
-- **Ensaio novo** (`test/cam-ajustes-e2e.cjs`), em pé e deitado: escondido ao ligar, a aba abre, a aba fecha tudo.
+- **Ensaio novo** (`test/cam-ajustes-e2e.cjs`), em pé e deitado: escondido ao ligar, a seta abre, a seta fecha tudo.
 
 A mesa ganhou o acabamento das mesas de corte e dos programas de transmissão profissionais. As funções não mudaram de lugar no código: atalhos, botões, layouts salvos e a segunda tela continuam funcionando.
 
