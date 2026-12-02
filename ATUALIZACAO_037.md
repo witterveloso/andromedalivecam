@@ -1,5 +1,19 @@
 # Andrômeda Live 0.37 — visual profissional: mesa inteira numa tela, Central de transmissão e estado da live sempre à vista
 
+## 0.37.2 — acabamento pedido pelo operador
+- **Câmeras:** a moldura é sempre linha contínua, também sem sinal. Antes era tracejada.
+- **Comandos:** só o nome no botão, sem a linha de subtítulo. Os nomes aparecem inteiros: REGRESSIVA, MARCAÇÕES.
+- **Áudio master:** o botão FONES passa a se chamar **RETORNO**. Ele faz o mesmo: ouvir o PGM nos fones deste computador.
+- **Medidores de áudio finos, em neon gel:**
+  - barra fina, contínua, em degradê neon (verde → amarelo → rosa);
+  - brilho e reflexo de gel por cima;
+  - vale no áudio master (L/R) e nos canais do mixer;
+  - em 0 dBFS, o brilho fica vermelho.
+- **Controle de câmera reorganizado:**
+  - preview à esquerda;
+  - ajustes em três cartões lado a lado: **óptica** (lentes, zoom, enquadramento), **imagem** (exposição e balanço de branco) e **posições** (as 6 marcações);
+  - cabe na gaveta sem rolar para achar os controles; em telas estreitas, as colunas se reorganizam.
+
 ## 0.37.1 — Andrômeda Cam: ajustes escondidos atrás de uma seta discreta
 - Os ajustes da câmera (lente, formato, zoom, WB, exposição, estabilização e foco) **começam escondidos**, e o visor fica livre.
 - **Seta discreta no canto superior esquerdo:** transparente, colada na borda da tela. Um toque na seta (›) abre os ajustes; outro toque (‹) fecha, e fecha também o ajuste que estava aberto (por exemplo, a barra de zoom).
