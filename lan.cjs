@@ -19,7 +19,10 @@ function lanAddresses() {
     const vpn = /tailscale|zerotier|vpn|vethernet|virtualbox|vmware|docker|wsl/i.test(name);
     out.push({ name, address: item.address, vpn });
   }
-  return out.sort((a, b) => Number(a.vpn) - Number(b.vpn));
+  // Endereços de rede local de verdade primeiro (192.168…, 10…, 172.16–31…). Uma placa com IP público (VPN, adaptador virtual de nuvem,
+  // ex.: 54.232…) não é o Wi-Fi da mesa: o celular no mesmo Wi-Fi não chega por ela (0.41.2).
+  const priv = ip => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+  return out.sort((a, b) => Number(a.vpn) - Number(b.vpn) || Number(!priv(a.address)) - Number(!priv(b.address)));
 }
 
 // Forma única de um IP (IPv6 por extenso, minúsculas) para comparar com o que está no certificado.
