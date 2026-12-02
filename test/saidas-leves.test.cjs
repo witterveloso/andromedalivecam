@@ -21,7 +21,7 @@ test('processo do 9:16: no máximo 2 fios, degrau leve = ultrafast, placa de ví
 test('o serviço protege o 16:9: 9:16 com prioridade baixa, degraus automáticos e volta ao processador se a placa falhar', () => {
   const s = read('saidas.cjs'), p = read('publish.cjs');
   assert.match(s, /PRIORITY_BELOW_NORMAL/); assert.match(s, /sp < 0\.92/); assert.match(s, /o\.slowCount >= 6/);
-  assert.match(p, /lowPriority: true/); assert.match(p, /onSlow: speed =>/); assert.match(p, /derived\.fast = true; what = 'codificação do 9:16 mais leve'/);
+  assert.match(p, /lowPriority: true/); assert.match(p, /onLag: speed =>/); assert.doesNotMatch(p, /onSlow: speed =>/, 'onSlow é do aviso de fila lenta do distribuidor: o vigia do 9:16 usa onLag'); assert.match(p, /derived\.fast = true; what = 'codificação do 9:16 mais leve'/);
   assert.match(p, /'1080p': '720p', '720p': '540p'/); assert.match(p, /derived\.fast = derived\.encoder === 'libx264' && os\.cpus\(\)\.length <= 4/);
   assert.match(p, /vertical-sem-placa/);
 });

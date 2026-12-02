@@ -29,7 +29,10 @@ function normalize(iceServers) {
 // Configurações antigas de retransmissão de terceiros (Cloudflare, TURN avulso): apagadas do disco na primeira abertura.
 const THIRD_PARTY_KEYS = ['cloudflare', 'custom', 'keyId', 'token', 'urls', 'username', 'credential'];
 
-function createTurn({ dataDir, onEvent = () => {}, port = Number(process.env.ANDROMEDA_TURN_PORT || 3478), openPorts = upnp.openPorts, closePorts = upnp.closePorts, lan = null, watchMs = 10000,
+function tcpReachDefault(host, port, ms) {
+  return new Promise(resolve => { const sock = require('node:net').connect({ host, port }); const end = ok => { sock.destroy(); resolve(ok); }; sock.setTimeout(ms, () => end(false)); sock.once('connect', () => end(true)); sock.once('error', () => end(false)); });
+}
+function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, port = Number(process.env.ANDROMEDA_TURN_PORT || 3478), openPorts = upnp.openPorts, closePorts = upnp.closePorts, lan = null, watchMs = 10000,
   directPort = 0, // porta TCP da conexão direta Andrômeda (HTTPS do app da câmera), aberta no roteador junto com a retransmissão
   network = process.env.ANDROMEDA_TURN_URLS && process.env.ANDROMEDA_TURN_SECRET ? { urls: cleanUrls(process.env.ANDROMEDA_TURN_URLS.split(',')), secret: process.env.ANDROMEDA_TURN_SECRET } : null } = {}) {
   // Servidor da Rede Andrômeda da empresa (mesa-cloud.env): soma-se à retransmissão desta mesa como reserva
@@ -41,13 +44,16 @@ function createTurn({ dataDir, onEvent = () => {}, port = Number(process.env.AND
   };
   const file = path.join(dataDir, 'turn.json');
   // Segredo da retransmissão desta mesa: gerado uma vez, guardado só aqui (as câmeras recebem credenciais temporárias).
+  // Endereço público informado pelo operador (IP ou nome fixo/DDNS), para roteador sem UPnP: as portas são liberadas à mão no roteador.
+  const validHost = v => { v = String(v || '').trim().toLowerCase(); if (!v || v.length > 253 || /[\s/:@?#]/.test(v)) return ''; if (/^\d{1,3}(\.\d{1,3}){3}$/.test(v)) return v.split('.').every(n => +n <= 255) && !isLanIp(v) && !isCgnatIp(v) && v !== '0.0.0.0' ? v : ''; return /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(v) ? v : ''; };
+  let manualHost = '', manualCheck = null;
   let secret = '', purged = false;
   try {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-    secret = saved?.secret || '';
+    secret = saved?.secret || ''; manualHost = validHost(saved?.publicHost) || '';
     purged = THIRD_PARTY_KEYS.some(k => saved?.[k] != null) || !!(saved?.provider && saved.provider !== 'andromeda');
   } catch { /* primeiro uso */ }
-  const persist = () => { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(file, JSON.stringify({ provider: 'andromeda', secret }), { mode: 0o600 }); };
+  const persist = () => { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(file, JSON.stringify({ provider: 'andromeda', secret, ...(manualHost ? { publicHost: manualHost } : {}) }), { mode: 0o600 }); };
   const fresh = !/^[0-9a-f]{64}$/.test(secret);
   if (fresh) secret = crypto.randomBytes(32).toString('hex');
   if (fresh || purged) { try { persist(); } catch { /* só nesta sessão */ } }
@@ -112,6 +118,7 @@ function createTurn({ dataDir, onEvent = () => {}, port = Number(process.env.AND
     if (!own.server) return [];
     const c = credentials(secret, { ttl: 24 * 3600, id: 'camera' }), hosts = [];
     if (own.router?.reachable && own.router.externalIP) hosts.push(own.router.externalIP);
+    else if (manualHost) hosts.push(manualHost);
     hosts.push(...own.lans);
     const uniq = [...new Set(hosts)];
     return [{ urls: uniq.map(h => 'stun:' + h + ':' + own.port) },
@@ -121,12 +128,21 @@ function createTurn({ dataDir, onEvent = () => {}, port = Number(process.env.AND
   // Caminhos que levam a imagem de fora (4G/5G, outro Wi-Fi) até esta mesa, agora.
   function paths() {
     const list = [];
+    if (own.server && !own.router?.reachable && manualHost) list.push('Endereço público informado (portas liberadas no roteador à mão)');
     if (own.server && own.router?.reachable) list.push(own.router.direct ? 'Rede Andrômeda (IP público da mesa)' : 'Rede Andrômeda (portas abertas no roteador)');
     if (network) list.push('servidor da Rede Andrômeda da empresa');
     return list;
   }
   // Endereço público desta mesa, quando o celular de fora consegue chegar (porta aberta ou IP público direto).
-  const publicAddress = () => (own.server && own.router?.reachable && own.router.externalIP) || '';
+  const publicAddress = () => (own.server && own.router?.reachable && own.router.externalIP) || (own.server && manualHost) || '';
+  // Confere se a porta da conexão direta responde pelo endereço público informado. Alguns roteadores não deixam a rede de dentro testar o
+  // próprio endereço público: nesse caso o resultado é "não confirmado" (não quer dizer que falhou; teste com o celular no 4G/5G).
+  async function verifyManual() {
+    if (!manualHost) { manualCheck = null; return null; }
+    const port = directPort || own.port, ok = await tcpReach(manualHost, port, 4000);
+    manualCheck = { host: manualHost, port, ok, at: Date.now() };
+    return manualCheck;
+  }
 
   return {
     // Lista enviada a cada câmera e à mesa no início da negociação: a retransmissão desta mesa e a da empresa, se houver.
@@ -134,6 +150,7 @@ function createTurn({ dataDir, onEvent = () => {}, port = Number(process.env.AND
     publicAddress,
     status() {
       const ownState = { ready: !!own.server || !!network, network: network ? network.urls : null, error: own.server ? '' : own.error, port: own.port, directPort, lan: own.lan, lans: own.lans,
+        manual: manualHost ? { host: manualHost, active: !(own.router?.reachable), check: manualCheck } : null,
         router: own.router ? { ok: own.router.ok, reachable: own.router.reachable, direct: !!own.router.direct, via: own.router.via || '', levels: own.router.levels || 0, externalIP: own.router.externalIP, error: own.router.error, mapped: own.router.mapped } : null };
       const ways = paths();
       return { provider: 'andromeda', ...ownState, own: ownState, publicAddress: publicAddress(), paths: ways, mobile: ways.length > 0 };
@@ -141,8 +158,18 @@ function createTurn({ dataDir, onEvent = () => {}, port = Number(process.env.AND
     // Só existe a Rede Andrômeda. "Testar de novo" pede ao roteador para abrir as portas outra vez (ex.: o operador ligou o UPnP agora).
     async save(input = {}) {
       if (input.provider && input.provider !== 'andromeda') throw Error('O caminho das câmeras é só Andrômeda: não usa Cloudflare nem servidores de terceiros.');
+      if ('publicHost' in input) {
+        const raw = String(input.publicHost || '').trim(), host = validHost(raw);
+        if (raw && !host) throw Error('Endereço público inválido: informe o IP público (ex.: 189.12.34.56) ou o nome fixo do seu endereço (ex.: minhamesa.exemplo.com), sem http:// e sem porta. IP de rede local (192.168…) ou de operadora (CGNAT, 100.64…) não serve.');
+        manualHost = host; manualCheck = null; try { persist(); } catch { /* só nesta sessão */ }
+        if (!own.server) await startOwn();
+        await verifyManual();
+        setTimeout(() => onEvent('info', 'rede-pronta', manualHost ? 'Endereço público informado: ' + manualHost + (manualCheck?.ok ? ' · a porta responde' : ' · a porta ainda não foi confirmada (teste com o celular no 4G/5G)') : 'Endereço público informado removido'), 0);
+        return this.status();
+      }
       if (!own.server) await startOwn();
       else if (!own.router?.direct) await new Promise(resolve => { own.probedAt = Date.now(); probeRouter(false, resolve); });
+      if (manualHost && !own.router?.reachable) await verifyManual();
       onEvent('info', 'turn-configurado', 'Caminhos para 4G/5G: ' + (paths().join(' + ') || 'Rede Andrômeda nesta mesa (roteador ainda sem as portas abertas)'));
       return this.status();
     },

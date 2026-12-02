@@ -43,7 +43,7 @@ test('self-healing: the encoder is killed mid-session, restarts by itself, and t
   const { seen, audit, dir } = await session(3300, { killAtFrames: 45, durationMs: 9000 });
   try {
     assert(!seen.some(m => m.type === 'error'), JSON.stringify(seen.filter(m => m.type === 'error')));
-    const restart = seen.filter(m => m.type === 'restart'); assert.equal(restart.length, 1); assert.match(restart[0].message, /reiniciado sozinho \(tentativa 1 de 3\)/);
+    const restart = seen.filter(m => m.type === 'restart'); assert.equal(restart.length, 1); assert.match(restart[0].message, /reiniciado sozinho/);
     assert(audit.since(0).some(e => e.code === 'reinicio') && audit.since(0).some(e => e.code === 'codificador-encerrou'));
     // Gravação Andrômeda: a parte de antes e a de depois do reinício viram um arquivo só (nenhuma escreve por cima da outra).
     const recs = seen.filter(m => m.type === 'recorded'), files = recs.map(m => path.basename(m.file)); assert.equal(files.length, 1, JSON.stringify(files));
@@ -75,11 +75,11 @@ test('self-healing: a client that cannot reopen its recorder keeps the old behav
   try { assert(!seen.some(m => m.type === 'restart')); assert(seen.some(m => m.type === 'error'), 'ends with an error message'); } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
 
-test('self-healing: after 3 restarts in 2 minutes it gives up instead of looping', async t => {
+test('no ar por tempo indeterminado (0.37.6): o codificador cai 4 vezes seguidas e é reiniciado todas as vezes; a sessão nunca encerra sozinha', async t => {
   if (!exe) return t.skip('FFmpeg ausente');
-  const { seen, dir } = await session(3302, { kills: [1.5, 3, 4.5, 6], durationMs: 12000 });
+  const { seen, dir } = await session(3302, { kills: [1.5, 3, 4.5, 6], durationMs: 14000 });
   try {
-    assert.equal(seen.filter(m => m.type === 'restart').length, 3, 'three restarts, no more');
-    assert(seen.some(m => m.type === 'error'), 'the fourth fall ends the session with an error');
+    assert(seen.filter(m => m.type === 'restart').length >= 4, 'reiniciou a 4ª queda também (' + seen.filter(m => m.type === 'restart').length + ')');
+    assert(!seen.some(m => m.type === 'error'), 'nenhuma queda encerra a sessão com erro: ' + JSON.stringify(seen.filter(m => m.type === 'error')));
   } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });

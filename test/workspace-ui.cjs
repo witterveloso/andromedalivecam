@@ -49,8 +49,8 @@ assert(aspects.includes('youtube 16:9')&&aspects.includes('instagram 9:16')&&asp
 assert(q('.vertical-panel')&&q('#programVertical'),'vertical output card');assert.equal(vm.runInContext('andromedaVertical.size().join("x")',ctx),'720x1280','0.37.4: vertical em 720x1280 por padrão (leve)');
 assert.match(q('.vertical-uses').textContent,/Instagram/);assert.match(q('.vertical-uses').textContent,/TikTok/);
 [...q('.vertical-modes').children][1].click();assert.equal(vm.runInContext('andromedaVertical.settings.mode',ctx),'blur');
-assert.deepEqual([...q('#recFormats').options].map(o=>o.value),['both','16:9','9:16']);assert.equal(q('#recFormats').value,'16:9','new configurations record only the horizontal output to avoid an unused second encoder');
-q('#recFormats').value='both';q('#recFormats').dispatchEvent(new w.Event('change'));assert.equal(vm.runInContext('andromedaBroadcast.model.recordFormats',ctx),'both','operator can still explicitly record both formats');assert.match(q('#recFormats').selectedOptions[0].textContent,/16:9 e 9:16/);
+assert.deepEqual([...q('#recFormats').options].map(o=>o.value),['both','16:9','9:16']);assert.equal(q('#recFormats').value,'both','new configurations record 16:9 and 9:16 at the same time (0.37.6)');
+assert.match(q('#recFormats').selectedOptions[0].textContent,/16:9 e 9:16/);q('#recFormats').value='16:9';q('#recFormats').dispatchEvent(new w.Event('change'));assert.equal(vm.runInContext('andromedaBroadcast.model.recordFormats',ctx),'16:9','operator can still choose a single format');
 console.log('PASS: per-platform screen format (16:9 / 9:16) and vertical framing');
 // Formato da produção: automático (horizontal com destinos 16:9), vertical 9:16 forçado (PGM em pé, monitores em pé, aviso dos destinos 16:9), e volta.
 {const fmt=()=>vm.runInContext('andromedaFormat.vertical',ctx),mon=()=>{const c=q('#monProgram canvas');return [c.width,c.height]};

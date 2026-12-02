@@ -1,5 +1,29 @@
 # Andrômeda Live 0.37 — visual profissional: mesa inteira numa tela, Central de transmissão e estado da live sempre à vista
 
+## 0.37.6 — câmera no 4G/5G, live sem limite de tempo e gravação 16:9 + 9:16 juntas
+
+**Câmera no 4G/5G (roteador sem UPnP)**
+- Até aqui, a mesa só ficava alcançável pelo 4G/5G quando o roteador abria as portas sozinho (UPnP). Sem isso, o convite do celular saía sem endereço público e a imagem não chegava.
+- **Novo em Câmeras → conexão: "Roteador sem UPnP? Faça em 3 passos".** A mesa mostra o IP dela na rede e as portas a liberar (3443 TCP e 3478 UDP/TCP). O operador libera no roteador e informa o endereço público (IP fixo ou nome DDNS).
+- A mesa **testa a porta** e diz se respondeu. O endereço fica salvo, entra nos convites e na retransmissão Andrômeda. O certificado da mesa passa a cobrir o nome DDNS.
+- Continua 100% Andrômeda: nenhum serviço de terceiros no caminho. **Limite honesto:** internet com CGNAT (sem IP público) exige pedir IP público ao provedor ou usar o servidor da Rede Andrômeda da empresa.
+
+**Live no ar por tempo indeterminado**
+- **A live só termina quando o operador para.** Se a mesa ficar sem mandar imagem (tela travada, computador ocupado), o serviço avisa ("a live continua no ar"), pede imagem nova de 10 em 10 s e registra no log quando ela volta. Antes, 10 s de silêncio encerravam a transmissão.
+- Reinícios do codificador sem limite de quantidade, com espera crescente se repetirem. O motor dedicado se reinicia sozinho em vez de encerrar a transmissão.
+- **A mesa não trava ao conectar:** enquanto conecta com as plataformas, a mesa compõe a imagem em modo leve. Quando a imagem começa a ir para o ar, volta às 30 composições por segundo.
+
+**Motor multiplataforma reforçado**
+- Os destinos entram um a um, a cada 150 ms, em vez de todos de uma vez (menos pico de CPU e de rede na largada).
+- **Aviso de envio no limite:** se dois ou mais destinos atrasam juntos, o problema é a internet de subida, e a mesa avisa isso em vez de culpar uma plataforma.
+- **Correção de defeito da 0.37.4:** o degrau automático do 9:16 usava um nome que já existia para a fila cheia. Com a fila cheia, isso podia derrubar o processo do 9:16. Corrigido.
+
+**Gravação 16:9 e 9:16 simultâneas**
+- O padrão da gravação era **"Só 16:9"**, por isso só um arquivo saía. **Agora o padrão é "16:9 e 9:16 · dois arquivos"**, e quem estava no padrão antigo passa para os dois. Quem escolheu "Só 9:16" continua.
+- Ensaio real: YouTube no ar, gravação com dois arquivos: 16:9 1920×1080 e 9:16 720×1280, ambos a 30 q/s, com o mesmo tempo e áudio AAC. Também com YouTube + Instagram juntos.
+
+**Ensaios:** live que fica 13 s sem imagem da mesa e não cai; reinícios sem limite (selfheal); endereço público manual (aceita IP e DDNS, recusa IP local e CGNAT, salva, testa a porta); gravação com dois arquivos.
+
 ## 0.37.5 — Andrômeda Cam rodando liso
 - **Causa encontrada:** a estabilização digital vinha **ligada por padrão**. Em celulares sem estabilização própria (a maioria dos iPhones no Safari e muitos Androids), toda a imagem passava pelo processador gráfico do celular antes de ir ao codificador: cópia de cada quadro, análise de movimento e redesenho. Isso tirava quadros e deixava o vídeo travando.
 - **Agora a imagem vai direto da câmera ao codificador** (caminho mais curto possível). A estabilização continua no menu de ajustes; só vale se o operador escolher.

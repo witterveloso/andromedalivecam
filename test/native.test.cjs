@@ -108,3 +108,24 @@ test('canal direto do Worker (0.36.1): o vídeo chega por /publish-data e a live
     await new Promise(r => setTimeout(r, 300)); assert.notEqual(d.readyState, WebSocket.OPEN, 'o canal de dados fecha com a sessão');
   } finally { c.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
+
+test('no ar por tempo indeterminado (0.37.6): a mesa fica 13 s sem mandar imagem e a live NÃO cai; o serviço pede a retomada e segue quando a imagem volta', async t => {
+  if (!exe) return t.skip('FFmpeg ausente');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'andromeda-native-')), c = await open(3313);
+  try {
+    const src = nativeStream(dir, 8);
+    c.ws.send(JSON.stringify({ type: 'start', resolution: '720p', bitrate: 3, destinations: [], record: { dir: path.join(dir, 'rec'), formats: '16:9' }, channels: 1, engine: 'native', resync: true }));
+    await c.waitFor(() => c.seen.some(m => m.type === 'ready')); const mux = src.mk(); c.ws.send(mux.header());
+    const send = async (from, to) => { const t0 = Date.now() - from; for (const p of src.packets.filter(p => p.ms >= from && p.ms < to)) { const wait = p.ms - (Date.now() - t0); if (wait > 0) await new Promise(r => setTimeout(r, wait)); const out = src.send(mux, p); if (out.length) c.ws.send(out); } };
+    await send(0, 3000);
+    await new Promise(r => setTimeout(r, 13000)); // mesa travada: nada chega ao serviço
+    assert(!c.seen.some(m => m.type === 'error' || m.type === 'stopped'), 'a live continua: ' + JSON.stringify(c.seen.filter(m => m.type === 'error')));
+    assert(c.seen.some(m => m.type === 'notice' && /continua no ar/.test(m.message)), 'a mesa é avisada');
+    assert(c.seen.some(m => m.type === 'restart'), 'o serviço pede a retomada da captura');
+    assert(c.audit.since(0).some(e => e.code === 'captura-parada'));
+    await send(3000, 6000); // a imagem volta
+    assert(c.audit.since(0).some(e => e.code === 'captura-retomada'), 'registra a volta');
+    c.ws.send(JSON.stringify({ type: 'stop' })); await c.waitFor(() => c.seen.some(m => m.type === 'stopped'));
+    assert(!c.seen.some(m => m.type === 'error'));
+  } finally { c.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+});
