@@ -180,6 +180,8 @@ function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, p
     // Rede Andrômeda trocada com o programa aberto (chave colada pelo operador).
     setNetwork(next) { network = next?.iceServers?.length ? { iceServers: next.iceServers, urls: next.iceServers.flatMap(x => [].concat(x.urls)).filter(u => /^turns?:/.test(u)) } : next?.urls?.length && next.secret ? { urls: cleanUrls(next.urls), secret: next.secret } : null; },
     publicAddress,
+    // O caminho direto foi confirmado (roteador abriu as portas, IP público direto, porta informada respondeu, IPv6 liberado).
+    directConfirmed: () => !!(own.server && (own.router?.reachable || manualCheck?.ok || (!own.router?.reachable && own.v6?.open))),
     status() {
       const ownState = { ready: !!own.server || !!network, network: network ? network.urls : null, error: own.server ? '' : own.error, port: own.port, directPort, lan: own.lan, lans: own.lans,
         manual: manualHost ? { host: manualHost, active: !(own.router?.reachable), check: manualCheck } : null,

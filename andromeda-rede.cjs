@@ -136,10 +136,34 @@ async function startRede({ port = 8090, bind = '0.0.0.0', turnSecret, turnPort =
   return { server, broker, turn, close() { broker.close(); server.close(); turn?.close(); } };
 }
 
+// Modo IP (sem domínio): HTTPS direto neste programa, com o certificado do Let's Encrypt para o IP (perfil de 6 dias, renovado pelo
+// certbot do servidor). Porta 80: só o desafio do Let's Encrypt e /health; o resto vai para o HTTPS. O certificado é recarregado sozinho.
+async function startIpMode({ secret, ip, certFile, keyFile, acmeDir, httpPort = 80, httpsPort = 443, turnPort = 3478 }) {
+  const read = () => ({ cert: fs.readFileSync(certFile), key: fs.readFileSync(keyFile) });
+  const acmeServer = http.createServer((req, res) => {
+    const u = req.url.split('?')[0];
+    if (u.startsWith('/.well-known/acme-challenge/') && /^[A-Za-z0-9_-]+$/.test(u.slice(28))) {
+      try { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end(fs.readFileSync(path.join(acmeDir, '.well-known', 'acme-challenge', u.slice(28)))); } catch { res.writeHead(404).end(); }
+      return;
+    }
+    if (u === '/health') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"ok":true,"https":' + fs.existsSync(certFile) + '}'); return; }
+    res.writeHead(301, { Location: 'https://' + ip + req.url }).end();
+  }).listen(httpPort, '0.0.0.0');
+  console.log('Aguardando o certificado do Let\'s Encrypt para ' + ip + ' (porta ' + httpPort + ' pronta para o desafio)…');
+  while (!(fs.existsSync(certFile) && fs.existsSync(keyFile))) await new Promise(r => setTimeout(r, 3000));
+  let stamp = fs.statSync(certFile).mtimeMs;
+  const rede = await startRede({ port: httpsPort, bind: '0.0.0.0', tls: read(), turnSecret: secret, turnPort, publicIp: ip });
+  const reload = setInterval(() => { try { const m = fs.statSync(certFile).mtimeMs; if (m !== stamp) { rede.server.setSecureContext(read()); stamp = m; console.log('Certificado renovado e recarregado'); } } catch { /* renovação em andamento */ } }, 600000); reload.unref();
+  const close = rede.close; rede.close = () => { clearInterval(reload); acmeServer.close(); close(); };
+  return rede;
+}
+
 if (require.main === module) {
   const secret = process.env.TURN_SECRET || '';
   if (secret.length < 32) { console.error('Defina TURN_SECRET com pelo menos 32 caracteres (o mesmo configurado nas mesas).'); process.exit(1); }
-  startRede({ port: Number(process.env.REDE_PORT || 8090), bind: process.env.REDE_BIND || '0.0.0.0', turnSecret: secret, turnPort: Number(process.env.TURN_PORT || 3478), publicIp: process.env.PUBLIC_IP || null })
+  const ipMode = process.env.TLS_CERT_FILE && process.env.TLS_KEY_FILE && process.env.PUBLIC_IP;
+  (ipMode ? startIpMode({ secret, ip: process.env.PUBLIC_IP, certFile: process.env.TLS_CERT_FILE, keyFile: process.env.TLS_KEY_FILE, acmeDir: process.env.ACME_DIR || '/var/lib/andromeda-acme', turnPort: Number(process.env.TURN_PORT || 3478) })
+    : startRede({ port: Number(process.env.REDE_PORT || 8090), bind: process.env.REDE_BIND || '0.0.0.0', turnSecret: secret, turnPort: Number(process.env.TURN_PORT || 3478), publicIp: process.env.PUBLIC_IP || null }))
     .then(() => {
       // A chave que vai em cada mesa (ou embutida no instalador): uma linha só.
       if (process.env.PUBLIC_URL) try { console.log('\nChave da Rede Andrômeda (cole na mesa, em Convites → Rede Andrômeda):\n' + require('./rede-chave.cjs').encode({ url: process.env.PUBLIC_URL, secret, turn: process.env.TURN_PUBLIC || '' }) + '\n'); } catch (e) { console.error('PUBLIC_URL inválido: ' + e.message); }
@@ -147,4 +171,4 @@ if (require.main === module) {
     .catch(e => { console.error(e.message); process.exit(1); });
 }
 
-module.exports = { createBroker, startRede };
+module.exports = { createBroker, startRede, startIpMode };

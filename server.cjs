@@ -43,8 +43,12 @@ function createBridge({dataDir=process.env.ANDROMEDA_DATA_DIR||path.join(__dirna
   // Com a Rede Andrômeda, o convite vai sempre pelo servidor (funciona em qualquer rede, certificado público). A imagem continua
   // indo direto do celular para a mesa quando a rede deixa (mesmo Wi-Fi ou NAT aberto); a retransmissão do servidor é a reserva.
   const viaCompany=()=>{routes.set(key,{route:'empresa',lanUrl});return camPageNow+page+'#r='+key+'&p='+encodeURIComponent(company)};
+  // Ordem (decisão do operador: "direto pelo 5G, servidor de reserva"): 1) direto confirmado (porta aberta / IP público / IPv6 liberado);
+  // 2) Servidor Andrômeda no ar; 3) direto sem confirmação; 4) servidor como último recurso; 5) Wi-Fi da mesa.
+  const direct=lanServer&&pub&&directCover.split(',').includes(pub),viaDirect=()=>{routes.set(key,{route:'direta',lanUrl});return directOrigin(pub)+'/cam/'+page+'#'+(page?'r=':'')+key};
+  if(direct&&turn.directConfirmed?.())return viaDirect();
   if(company&&(rede?(!rede.padrao||redeUp):relay?.status().brokersUp!==0))return viaCompany();
-  if(lanServer&&pub&&directCover.split(',').includes(pub)){routes.set(key,{route:'direta',lanUrl});return directOrigin(pub)+'/cam/'+page+'#'+(page?'r=':'')+key}
+  if(direct)return viaDirect();
   if(company)return viaCompany();
   if(lanUrl){routes.set(key,{route:'rede-local',lanUrl});return lanUrl}
   return null}
@@ -111,7 +115,7 @@ function createBridge({dataDir=process.env.ANDROMEDA_DATA_DIR||path.join(__dirna
   else{link={mode,address:null};if(mode==='internet')await startDirect()}
   try{fs.mkdirSync(dataDir,{recursive:true});fs.writeFileSync(modeFile,JSON.stringify(link))}catch{}
   audit.info('cameras','modo-conexao','Conexão das câmeras: '+({internet:'internet (Wi-Fi, 4G, 5G)',lan:'rede local '+(lanServer?.origin||''),gateway:'gateway próprio'})[mode]);return linkState()}
- const linkState=()=>({...cameraHub.state(),mode:link.mode,lan:lanServer?{origin:lanServer.origin,fingerprint:lanServer.fingerprint}:null,lanAddresses:lan.lanAddresses(),relay:relay.status(),page:camPageNow,relayBrokers:brokers,company:company||null,rede:redeState(),direct:(()=>{const pub=turn.publicAddress?.()||'';return {port:lanServer?.port||lanPort,public:pub&&directCover.split(',').includes(pub)?directOrigin(pub):'',lan:lanServer&&link.mode==='internet'?directOrigin(lan.lanAddresses()[0]?.address||''):''}})(),turn:process.env.ANDROMEDA_ICE_SERVERS?{provider:'env',ready:true}:turn.status()});
+ const linkState=()=>({...cameraHub.state(),mode:link.mode,lan:lanServer?{origin:lanServer.origin,fingerprint:lanServer.fingerprint}:null,lanAddresses:lan.lanAddresses(),relay:relay.status(),page:camPageNow,relayBrokers:brokers,company:company||null,rede:redeState(),direct:(()=>{const pub=turn.publicAddress?.()||'';return {port:lanServer?.port||lanPort,public:pub&&directCover.split(',').includes(pub)?directOrigin(pub):'',confirmed:!!turn.directConfirmed?.(),lan:lanServer&&link.mode==='internet'?directOrigin(lan.lanAddresses()[0]?.address||''):''}})(),turn:process.env.ANDROMEDA_ICE_SERVERS?{provider:'env',ready:true}:turn.status()});
  const audioProxy=createAudioProxy({agent:'AndromedaLive/'+version});
  const slides=createSlidesConverter({dataDir,onEvent:(level,code,message)=>audit.event(level,'slides',code,message)});
  audit.info('servico','ffmpeg',ffmpeg?'FFmpeg pronto':'FFmpeg ausente',{versao:version});
