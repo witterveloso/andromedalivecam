@@ -319,3 +319,6 @@ body.layout-editing .pro-collapsible.collapsed > :not(.dock-handle) { display: r
 .master-panel > .master-fade-row label::after { content: "s"; font: 500 11px var(--d-sans); color: var(--d-faint); }
 .master-panel > .master-fade-row label input { width: 40px !important; padding: 0 2px !important; -moz-appearance: textfield; }
 .master-panel > .master-fade-row label input::-webkit-inner-spin-button, .master-panel > .master-fade-row label input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.fx-quick .cd-row .cd-size { display: inline-flex; align-items: center; gap: 6px; font: 600 10.5px var(--d-sans); color: var(--d-muted); }
+.fx-quick .cd-row .cd-size input { width: 90px; }
+.fx-quick .cd-row .cd-size output { min-width: 34px; font: 600 11px var(--d-mono); color: var(--d-text); }

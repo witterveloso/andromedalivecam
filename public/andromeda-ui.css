@@ -1652,7 +1652,7 @@ body.prod-vertical #monProgram::after, body.prod-vertical #monPreview::after { c
 .arte-models-tabs button[aria-checked="true"] { background: var(--brand-blue); color: #04111e; }
 .arte-models-field { display: grid; gap: 3px; font-size: 11px; color: #b9c4dc; }
 .arte-models-field input { min-width: 0; }
-.arte-models-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.arte-models-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .arte-model { display: grid; gap: 3px; padding: 4px; border-radius: 8px; border: 1.5px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .03); font-size: 11px; color: #d6deee; }
 .arte-model:hover, .arte-model:focus-visible { border-color: var(--brand-blue); }
 .arte-model canvas { width: 100%; height: auto; border-radius: 5px; background: #05060c; }

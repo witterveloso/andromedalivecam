@@ -1,4 +1,5 @@
 'use strict';
+const os = require('node:os');
 /*
  * Saídas Andrômeda — distribuidor próprio de destinos.
  *
@@ -21,8 +22,8 @@
  */
 const { FLASHVER, redact } = require('./encoder.cjs');
 
-const BACKOFF = [1000, 2000, 4000, 8000, 15000];
-const CONNECT_MS = 20000;     // sem enviar nada 20 s depois de receber imagem: tenta de novo
+const BACKOFF = [500, 1500, 3000, 6000, 12000];
+const CONNECT_MS = 12000;     // sem enviar nada 20 s depois de receber imagem: tenta de novo
 const STALL_MS = 15000;       // enviando e parou de avançar por 15 s: conexão presa, reconecta
 const CACHE_MAX = 24 * 1024 * 1024;
 
@@ -84,13 +85,13 @@ const header = feed => feed.head && feed.avc ? [feed.head, ...(feed.meta ? [feed
 // No SRT (MPEG-TS, relógio de 90 kHz) cada quadro volta para a grade exata de 1/30 s (33,333 ms), sem recodificar.
 const CFR30 = require('./encoder.cjs').CFR30;
 
-const INPUT = ['-hide_banner', '-loglevel', 'warning', '-nostdin', '-nostats', '-probesize', '2000000', '-analyzeduration', '1000000', '-f', 'flv', '-i', 'pipe:0',
+const INPUT = ['-hide_banner', '-loglevel', 'warning', '-nostdin', '-nostats', '-probesize', '500000', '-analyzeduration', '300000', '-f', 'flv', '-i', 'pipe:0',
   '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-progress', 'pipe:3', '-stats_period', '1'];
 function outputArgs(dest) {
   // Saída interna (ex.: o 9:16 criado a partir da imagem 16:9): os argumentos vêm prontos de quem a criou.
   if (dest.protocol === 'derive') return dest.args;
   if (dest.protocol === 'srt') return [...INPUT, '-bsf:v', CFR30, '-f', 'mpegts', dest.target];
-  return [...INPUT, '-f', 'flv', '-flvflags', 'no_duration_filesize', '-rtmp_flashver', FLASHVER, '-rw_timeout', '15000000', dest.target];
+  return [...INPUT, '-f', 'flv', '-flvflags', 'no_duration_filesize', '-rtmp_flashver', FLASHVER, '-rw_timeout', '10000000', dest.target];
 }
 
 // Motivo legível da queda de um destino, a partir do que o processo escreveu.
@@ -163,6 +164,8 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
     // Saída interna que produz outra imagem (o 9:16): o que ela gera vira a entrada de outro grupo do distribuidor.
     if (o.dest.onStdout) child.stdout.on('data', d => { if (o.child === child) o.dest.onStdout(d); });
     o.dest.onStart?.();
+    // Processos pesados do próprio serviço (o 9:16) rodam com prioridade abaixo do normal: se o computador apertar, quem cede é ele, nunca a mesa nem a codificação principal.
+    if (o.dest.lowPriority && child.pid) { try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* sem permissão: segue normal */ } }
     Object.assign(o, { child, ending: false, fedAt: 0, sentBytes: 0, advancedAt: 0, framesOut: 0, frameMoved: false, progress: '', stderr: '', launchedAt: now() });
     emit(o, o.everSent ? 'retrying' : 'connecting', o.everSent ? o.reason || 'reconectando' : '');
     child.stdin.on('error', () => { /* o processo saiu: o fechamento decide o que fazer */ });
@@ -175,6 +178,8 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
         // Quadros produzidos também contam como avanço: a saída que gera o 9:16 escreve pelo "tee", e aí o FFmpeg informa
         // total_size=N/A. Sem isto, o vigia achava que ela tinha travado e a reiniciava a cada 20 s (buraco no Instagram/TikTok).
         if (line.startsWith('frame=')) { const fr = Number(line.slice(6)); if (fr > o.framesOut) { o.framesOut = fr; o.frameMoved = true; } continue; }
+        // Velocidade do processo (1,00x = acompanha o tempo real). Abaixo de 0,92x por 6 s seguidos: o computador não dá conta, e quem criou a saída decide o que fazer.
+        if (line.startsWith('speed=')) { const sp = parseFloat(line.slice(6)); if (o.dest.onSlow && o.state === 'sending' && now() - o.launchedAt > 15000 && Number.isFinite(sp)) { o.slowCount = sp < 0.92 ? (o.slowCount || 0) + 1 : 0; if (o.slowCount >= 6) { o.slowCount = 0; o.dest.onSlow(sp); } } continue; }
         if (!line.startsWith('total_size=')) continue;
         if (o.ending || !o.want || o.child !== child) continue; // saindo do ar: o último relatório do processo não conta como "no ar"
 

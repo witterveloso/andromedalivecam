@@ -38,7 +38,7 @@ const { space } = require('./storage.cjs');
  *  - espaço livre vigiado durante a live, com aviso antes de acabar;
  *  - no fim, as partes viram um arquivo só (MP4 a 30 fps exatos). */
 const RECORD_QUEUE = 256 * 1024 * 1024, RECORD_QUEUE_4K = 640 * 1024 * 1024;
-const recordArgs = file => ['-hide_banner', '-loglevel', 'warning', '-nostdin', '-nostats', '-probesize', '2000000', '-analyzeduration', '1000000', '-f', 'flv', '-i', 'pipe:0',
+const recordArgs = file => ['-hide_banner', '-loglevel', 'warning', '-nostdin', '-nostats', '-probesize', '500000', '-analyzeduration', '300000', '-f', 'flv', '-i', 'pipe:0',
   '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-progress', 'pipe:3', '-stats_period', '1', '-flush_packets', '1', '-f', 'matroska', '-y', file];
 function recordReason(stderr) {
   const s = String(stderr);
@@ -191,19 +191,33 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
   function startDerived(vGroup) {
     if (derived) return true;
     const master = runners.get('h'); if (!master || master.failed || !master.group.feed) return false;
-    derived = { group: vGroup, starts: 0, encoder: pickDeriveEncoder(detectEncoders(ffmpeg)) };
+    derived = { group: vGroup, starts: 0, encoder: pickDeriveEncoder(detectEncoders(ffmpeg)), hwFails: 0 };
+    // Computador de poucos núcleos sem placa que codifique: o 9:16 já começa no degrau leve (não espera o computador apertar para descer).
+    derived.fast = derived.encoder === 'libx264' && os.cpus().length <= 4;
     outputs.group('v', { size: vGroup.size });
     // Gravação 9:16: sai do distribuidor (mesma imagem que vai às plataformas), num arquivo só, mesmo com o enquadramento
     // mudando no meio da live (a emenda mantém o arquivo contínuo).
-    const build = () => deriveArgs({ vertical: broadcast.vertical, encoder: derived.encoder, record: null });
+    const build = () => deriveArgs({ vertical: broadcast.vertical, encoder: derived.encoder, record: null, fast: !!derived.fast });
     if (vGroup.record) addRecorder(vGroup, false);
-    outputs.add({ id: DERIVED, name: 'Saída 9:16', protocol: 'derive', aspect: '16:9', internal: true,
+    outputs.add({ id: DERIVED, name: 'Saída 9:16', protocol: 'derive', aspect: '16:9', internal: true, lowPriority: true,
+      // Degraus automáticos quando o computador não acompanha o 9:16: 1º codificação mais leve; 2º um tamanho menor (1080→720→540). O 16:9 não é tocado.
+      onSlow: speed => {
+        if (stopping || !derived) return;
+        const next = { '1080p': '720p', '720p': '540p' };
+        let what;
+        if (!derived.fast) { derived.fast = true; what = 'codificação do 9:16 mais leve'; }
+        else if (next[broadcast.vertical.resolution]) { broadcast.vertical = { ...broadcast.vertical, resolution: next[broadcast.vertical.resolution], bitrate: Math.min(broadcast.vertical.bitrate || 4, broadcast.vertical.resolution === '1080p' ? 4 : 3) }; what = '9:16 reduzido para ' + (broadcast.vertical.resolution === '720p' ? '720×1280' : '540×960'); }
+        else return;
+        audit.warn('transmissao', 'vertical-degrau', 'O computador não acompanhava o 9:16 (' + speed.toFixed(2) + 'x): ' + what, { velocidade: speed });
+        send({ type: 'notice', message: 'O computador estava no limite com o 9:16: ' + what + ' para o YouTube e as outras saídas 16:9 não sentirem.', overload: true });
+        outputs.restart(DERIVED);
+      },
       get args() { return build(); },
       onStdout: d => outputs.feed('v', d),
       // 1ª vez: começa do zero. Refeito (enquadramento novo ou queda): emenda na mesma linha do tempo, sem derrubar as plataformas 9:16.
       onStart: () => { derived.launches = (derived.launches || 0) + 1; outputs.resetGroup('v', { splice: derived.launches > 1 }); },
       onEnd: () => outputs.endGroup('v'),
-      onState: (state, reason) => { if (state === 'retrying' && !stopping) { audit.warn('transmissao', 'vertical-reiniciando', 'Saída 9:16 reiniciando: ' + reason); send({ type: 'notice', message: 'A saída 9:16 reiniciou sozinha (' + reason + '). Os destinos 9:16 voltam em instantes; o 16:9 seguiu normal.' }); } } }, 'h');
+      onState: (state, reason) => { if (state === 'retrying' && !stopping) { if (derived && derived.encoder !== 'libx264' && ++derived.hwFails >= 2) { audit.warn('transmissao', 'vertical-sem-placa', 'A placa de vídeo (' + derived.encoder + ') não sustentou o 9:16: voltando para o processador, em modo leve.'); derived.encoder = 'libx264'; derived.fast = true; } audit.warn('transmissao', 'vertical-reiniciando', 'Saída 9:16 reiniciando: ' + reason); send({ type: 'notice', message: 'A saída 9:16 reiniciou sozinha (' + reason + '). Os destinos 9:16 voltam em instantes; o 16:9 seguiu normal.' }); } } }, 'h');
     outputs.start(DERIVED); if (vGroup.record) outputs.start(recorders.get('v').id);
     audit.info('transmissao', 'vertical-servico', 'Saída 9:16 criada no serviço a partir da imagem 16:9 (' + (broadcast.vertical.mode === 'crop' ? 'recorte' : broadcast.vertical.mode === 'blur' ? 'fundo desfocado' : 'barras') + ', ' + derived.encoder + ')', { codificador: derived.encoder, enquadramento: broadcast.vertical.mode });
     return true;
@@ -510,7 +524,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
       const g = [...runners.values()].find(r => r.group.aspect === d.aspect && !r.failed && (r.group.destinations.length || r.group.feed));
       if (g) { gid = g.group.id; list = g.group.destinations; }
       else if (d.aspect === '9:16' && broadcast.derive) {
-        if (!derived && !startDerived({ id: 'v', aspect: '9:16', size: broadcast.vertical.resolution === '720p' ? '720:1280' : '1080:1920', bitrate: broadcast.vertical.bitrate, destinations: [], record: null, derived: true })) { reject('A imagem principal não está pronta para criar o 9:16. Tente de novo em instantes.'); return; }
+        if (!derived && !startDerived({ id: 'v', aspect: '9:16', size: ({ '1080p': '1080:1920', '540p': '540:960' })[broadcast.vertical.resolution] || '720:1280', bitrate: broadcast.vertical.bitrate, destinations: [], record: null, derived: true })) { reject('A imagem principal não está pronta para criar o 9:16. Tente de novo em instantes.'); return; }
         gid = 'v'; list = derived.group.destinations;
         audit.info('transmissao', 'vertical-no-meio', '9:16 ligado no meio da live para ' + d.name);
       }

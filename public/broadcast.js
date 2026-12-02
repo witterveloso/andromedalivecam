@@ -240,7 +240,7 @@
   // Limite de bitrate por plataforma em 1080p30 (Mbps), das diretrizes publicadas de cada uma. Destinos sem limite conhecido: sem teto.
   const STUDIO_URL = { youtube: 'https://studio.youtube.com/channel/UC/livestreaming', facebook: 'https://www.facebook.com/live/producer', twitch: 'https://dashboard.twitch.tv/stream-manager', linkedin: 'https://www.linkedin.com/video/golive/now/', kick: 'https://dashboard.kick.com/' };
   const PLATFORM_CAP_MBPS = { facebook: 6, twitch: 6, linkedin: 6, instagram: 6, tiktok: 6, kick: 8, youtube: 14 };
-  const vRate = () => Math.min(liveTx.vCap || 12, Math.max(6, window.andromedaVertical?.settings.bitrate || 6));
+  const vRate = () => Math.min(liveTx.vCap || 12, Math.max(3, window.andromedaVertical?.settings.bitrate || 4));
   function readCap() { try { const v = JSON.parse(localStorage.getItem(CAP_KEY) || 'null'); return v && Date.now() - v.at < 14 * 864e5 ? v : null; } catch { return null; } }
   function writeCap(res) { try { localStorage.setItem(CAP_KEY, JSON.stringify({ res, at: Date.now() })); } catch { /* sem armazenamento */ } }
   function clearCap() { try { localStorage.removeItem(CAP_KEY); localStorage.removeItem(BENCH_KEY); } catch { /* sem armazenamento */ } }
@@ -426,7 +426,8 @@
       const selectedEncoder = model.encoder === 'auto'
         ? (['h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_videotoolbox'].find(id => available.includes(id)) || 'libx264')
         : (available.includes(model.encoder) ? model.encoder : 'libx264');
-      { const pf = await window.andromedaPreflight?.(targets); if (epoch !== liveTx.epoch) return; if (pf?.block) throw Error(pf.block); if (pf?.warn) { log('Pré-voo: ' + pf.warn); txStatus('Pré-voo: ' + pf.warn); } }
+      // Pré-voo (DNS e conexão com cada plataforma) roda EM PARALELO com a preparação do programa; só é cobrado antes de abrir o envio.
+      const preflight = Promise.resolve(window.andromedaPreflight?.(targets)).catch(() => null);
       if (model.record && !(await checkDir())) throw Error('Pasta de gravação indisponível: ' + (recStatus.textContent || 'confira a unidade.'));
       const ac = await window.audioMixer.enable(); liveTx.audioContext = ac; if (epoch !== liveTx.epoch) return;
       const destination = window.audioMixer.destination;
@@ -509,17 +510,24 @@
           if (needV) { const c=vOut(); outputs.push({ id:'v', canvas:c, width:c.width, height:c.height, bitrate:vRate() * 1e6 }); }
           return AndromedaEngine.qualify({ audioTrack:destination.stream.getAudioTracks()[0], outputs, avSyncMs:avSyncFor('native'), capture, cancelled:()=>epoch !== liveTx.epoch });
         };
-        let check = await testOutput();
+        // Teste do computador lembrado por 24 h (mesmo tamanho, formatos e captura): a 2ª live em diante entra no ar sem esperar os 4 s do teste.
+        const QKEY = 'andromeda.tx.qual.v1', qsig = [width, height, needH ? 1 : 0, needV ? 1 : 0, liveTx.capture, Math.round(outBitrate)].join('/');
+        const readQual = () => { try { const v = JSON.parse(localStorage.getItem(QKEY) || 'null'); return v && v.sig === qsig && Date.now() - v.at < 864e5 && !liveTx.calibrating ? v.check : null; } catch { return null; } };
+        const writeQual = c => { if (!c || c.cancelled || !(c.ok || (c.fps || 0) >= 28.5)) return; try { localStorage.setItem(QKEY, JSON.stringify({ sig: qsig, at: Date.now(), check: { ok: !!c.ok, fps: c.fps, freshFps: c.freshFps, composedFps: c.composedFps, receivedFps: c.receivedFps, reason: c.reason, capture: c.capture } })); } catch { /* sem armazenamento */ } };
+        let check = readQual(); const remembered = !!check;
+        if (remembered) { txStatus('Saída ' + outRes + '30 já verificada neste computador: abrindo o envio…'); window.andromedaAudit?.('info', 'teste-saida-dedicada', 'Teste lembrado (24 h): ' + (check.reason || 'ok'), { fps: check.fps, lembrado: true }); }
+        else check = await testOutput();
         if (epoch !== liveTx.epoch || check.cancelled) return;
+        if (!remembered) writeQual(check);
         window.andromedaAudit?.(check.ok ? 'info' : 'warn', 'teste-saida-dedicada', check.reason || 'Teste interrompido', { fps:check.fps, fpsPGM:check.freshFps });
         // A mesa desenhou bem, mas a captura do canvas ficou para trás: antes de baixar a resolução, tenta a captura por quadro na mesma resolução.
-        if (!check.ok && !check.cancelled && (check.composedFps || 0) >= 25 && (check.receivedFps || 0) < 28.5 && window.VideoFrame) {
+        if (!remembered && !check.ok && !check.cancelled && (check.composedFps || 0) >= 25 && (check.receivedFps || 0) < 28.5 && window.VideoFrame) {
           const other = liveTx.capture === 'frame' ? 'stream' : 'frame';
           txStatus('Captura em ' + outRes + ' abaixo de 30 fps. Testando o outro método de captura…');
           const alt = await testOutput(other);
           if (epoch !== liveTx.epoch || alt.cancelled) return;
           window.andromedaAudit?.(alt.ok ? 'info' : 'warn', 'teste-saida-dedicada', alt.reason || 'Teste interrompido', { fps:alt.fps, fpsPGM:alt.freshFps, captura:other });
-          if (alt.ok) { check = alt; liveTx.capture = other; try { localStorage.setItem('andromeda.tx.capture.v1', other); } catch { /* sem armazenamento */ } log('Saída em ' + outRes + '30 com captura ' + (other === 'frame' ? 'por quadro' : 'por fluxo') + ' (o outro método não sustentou 30 fps neste computador).'); }
+          if (alt.ok) { check = alt; liveTx.capture = other; writeQual({ ...alt, ok: true }); try { localStorage.setItem('andromeda.tx.capture.v1', other); } catch { /* sem armazenamento */ } log('Saída em ' + outRes + '30 com captura ' + (other === 'frame' ? 'por quadro' : 'por fluxo') + ' (o outro método não sustentou 30 fps neste computador).'); }
         }
         if (!check.ok && ['2160p','1080p'].includes(outRes) && needH && !needV) {
           const ladder=[[1920,1080,'1080p']].filter(([w])=>w<width); // só 4K → 1080p; abaixo de 1080p nunca
@@ -575,6 +583,7 @@
       };
       if (needV && !vprod) window.andromedaVertical.setLive(true);
       if (engine === 'webm') buildStandard();
+      { const pf = await preflight; if (epoch !== liveTx.epoch) return; if (pf?.block) throw Error(pf.block); if (pf?.warn) { log('Pré-voo: ' + pf.warn); txStatus('Pré-voo: ' + pf.warn); } }
       const dual = needV;
       const socket = new WebSocket('ws://' + location.host + '/publish', 'andromeda.' + session.token); liveTx.socket = socket; liveTx.pending = 0; liveTx.notice = sizeNote; liveTx.phase = 'connecting';
       // Cada destino começa no ar ou em espera. RTMP/SRT vão ao distribuidor do serviço; WHIP sai direto da mesa (WebRTC).
@@ -662,7 +671,7 @@
         if (vertical) { recorderV = fresh; liveTx.recorderV = fresh; } else { recorder = fresh; liveTx.recorder = fresh; }
         pipe(fresh, vertical ? 1 : 0); fresh.start(100);
       };
-      socket.onopen = () => { if (epoch !== liveTx.epoch) return; socket.send(JSON.stringify({ type: 'start', resolution: outRes, bitrate: outBitrate, encoder: selectedEncoder, destinations: serverTargets.map(payload), whip: { h: whipTargets.filter(d => d.aspect !== '9:16').length, v: whipTargets.filter(d => d.aspect === '9:16').length }, record: model.record ? { dir: model.dir, formats: recFormats } : null, vertical: { resolution: '1080p', bitrate: vRate(), mode: window.andromedaVertical?.settings.mode, pos: window.andromedaVertical?.settings.pos }, derive: !!liveTx.serverVertical, channels: dual ? 2 : 1, avSyncMs: liveTx.calibrating ? 0 : avSyncFor(engine), engine, preset: planBPreset || model.preset || 'veryfast', resync: true, calibrate: !!liveTx.calibrating })); };
+      socket.onopen = () => { if (epoch !== liveTx.epoch) return; socket.send(JSON.stringify({ type: 'start', resolution: outRes, bitrate: outBitrate, encoder: selectedEncoder, destinations: serverTargets.map(payload), whip: { h: whipTargets.filter(d => d.aspect !== '9:16').length, v: whipTargets.filter(d => d.aspect === '9:16').length }, record: model.record ? { dir: model.dir, formats: recFormats } : null, vertical: { resolution: window.andromedaVertical?.settings.resolution || '720p', bitrate: vRate(), mode: window.andromedaVertical?.settings.mode, pos: window.andromedaVertical?.settings.pos }, derive: !!liveTx.serverVertical, channels: dual ? 2 : 1, avSyncMs: liveTx.calibrating ? 0 : avSyncFor(engine), engine, preset: planBPreset || model.preset || 'veryfast', resync: true, calibrate: !!liveTx.calibrating })); };
       socket.onmessage = event => {
         if (epoch !== liveTx.epoch) return; let msg; try { msg = JSON.parse(event.data); } catch { return; }
         if (msg.type === 'ready') { try { const groups = msg.groups || ['h']; groupsReady = groups; liveTx.dataKey = msg.data || null; if (engine === 'native') startNative(groups); else { if (groups.includes('h') || !dual) { if (recorder.state === 'inactive') recorder.start(100); } else liveTx.recorder = null; if (recorderV && groups.includes('v') && recorderV.state === 'inactive') recorderV.start(100); } navigator.wakeLock?.request('screen').then(lock => { if (epoch === liveTx.epoch) liveTx.wakeLock = lock; else lock.release(); }).catch(() => {}); txStatus('Enviando PROGRAM ao codificador…');

@@ -50,7 +50,7 @@ test('uma imagem na mesa → YouTube em 2 contas + Instagram (9:16 criado no ser
     const a = probe(files.yt1), b = probe(files.yt2), c = probe(files.ig);
     assert.equal(a.size, '1920x1080'); assert(a.frames > 400, 'YouTube conta 1 recebeu a live inteira (' + a.frames + ')');
     assert.equal(b.size, '1920x1080'); assert(b.frames > 250, 'YouTube conta 2 (mesma plataforma, outra conta) entrou no meio (' + b.frames + ')');
-    assert.equal(c.size, '1080x1920', 'Instagram recebeu o 9:16 criado no serviço'); assert(c.frames > 150, 'Instagram no ar (' + c.frames + ')');
+    assert.equal(c.size, '1080x1920', 'Instagram recebeu o 9:16 criado no serviço (1080p pedido)'); assert(c.frames > 150, 'Instagram no ar (' + c.frames + ')');
     const recs = fs.readdirSync(rec).filter(f => f.endsWith('.mp4')).sort();
     assert(recs.some(f => /_16x9\.mp4$/.test(f)), 'gravação 16:9: ' + recs.join(', ')); assert.equal(recs.filter(f => /_9x16/.test(f)).length, 1, 'gravação 9:16 num arquivo só, mesmo com o enquadramento mudando: ' + recs.join(', '));
     const v = probe(path.join(rec, recs.find(f => /_9x16\.mp4$/.test(f)))); assert.equal(v.size, '1080x1920'); assert(v.frames > 330, 'gravação 9:16 contínua (' + v.frames + ' quadros)');
