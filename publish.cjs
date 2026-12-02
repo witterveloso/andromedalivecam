@@ -343,7 +343,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
       r.killTimer = setTimeout(() => r.child?.kill('SIGKILL'), 3500); r.killTimer.unref?.();
       relaunch(r);
     }
-    send({ type: 'notice', message: 'Resolução reduzida: ' + reason + '. A transmissão volta em instantes.' });
+    send({ type: 'notice', message: 'Codificador reiniciado (' + reason + '). A transmissão continua no ar e volta em instantes.' });
   }
 
   // Erro de escrita no pipe, fechamento do processo e entrada interrompida chegam em ordem imprevisível: o primeiro decide.
@@ -452,7 +452,13 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
       r.awaitHeader = false; r.headTail = null; chunk = joined.subarray(at);
     }
     const maxQueue = r.group.size === '3840:2160' ? 32 * 1024 * 1024 : MAX_QUEUE;
-    if (r.child.stdin.writableLength + chunk.length > maxQueue) { groupFailed(r, 'O codificador ' + r.group.aspect + ' não está acompanhando o sinal. Reduza a resolução e tente novamente.'); ack(data.length); return; }
+    if (r.child.stdin.writableLength + chunk.length > maxQueue) {
+      // Codificador atrasado: a fila é descartada e ele é reiniciado (a live continua). Só sem reinício possível o formato cai.
+      ack(data.length); if (r.dying) return;
+      const message = 'O codificador ' + r.group.aspect + ' não está acompanhando o sinal. Reduza a resolução e tente novamente.', old = r.child;
+      if (!stopping && broadcast && canRestart) { send({ type: 'notice', overload: true, message: 'O codificador ' + r.group.aspect + ' atrasou: reiniciando com fila limpa e modo leve. A live continua no ar.' }); try { old.stdin.destroy(); } catch { /* já fechado */ } const t = setTimeout(() => { try { old.kill('SIGKILL'); } catch { /* já saiu */ } }, 3000); t.unref?.(); }
+      died(r, message); return;
+    }
     r.child.stdin.write(chunk, err => { if (err && !stopping) died(r, 'O codificador encerrou a entrada de vídeo.'); else if (!err) ack(data.length); });
   }
 

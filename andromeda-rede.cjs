@@ -24,7 +24,9 @@ const pkt = (first, body) => Buffer.concat([Buffer.from([first, ...enc(body.leng
 const str = (b, o) => { const n = b.readUInt16BE(o); return { s: b.subarray(o + 2, o + 2 + n).toString(), next: o + 2 + n }; };
 
 // Ponto de encontro: MQTT 3.1.1 com QoS 0 (CONNECT, SUBSCRIBE, UNSUBSCRIBE, PUBLISH, PINGREQ, DISCONNECT).
-function createBroker({ onEvent = () => {} } = {}) {
+// trustProxy: só o servidor da empresa (atrás do Caddy) confia no X-Forwarded-For. A mesa recebe a internet direto, e lá
+// esse cabeçalho é escrito por quem conecta: usá-lo deixaria burlar o limite por endereço e encher a memória.
+function createBroker({ onEvent = () => {}, trustProxy = false } = {}) {
   const topics = new Map(); // tópico -> Set(cliente)
   const perIp = new Map();
   const stats = { connections: 0, messages: 0, refused: 0 };
@@ -64,7 +66,8 @@ function createBroker({ onEvent = () => {} } = {}) {
   }
   return {
     upgrade(req, socket, head) {
-      const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim(), now = Date.now();
+      const fwd = trustProxy && String(req.headers['x-forwarded-for'] || '').split(',').pop().trim(), ip = fwd || req.socket.remoteAddress || '', now = Date.now();
+      if (perIp.size > 10000) for (const [k, v] of perIp) if (now - v.at > 60000) perIp.delete(k);
       const rec = perIp.get(ip) || { n: 0, at: now }; if (now - rec.at > 60000) { rec.n = 0; rec.at = now; } rec.n++; perIp.set(ip, rec);
       if (rec.n > LIMITS.perIpPerMinute || stats.connections >= LIMITS.connections) { stats.refused++; socket.destroy(); return; }
       wss.handleUpgrade(req, socket, head, ws => attach(ws, ip));
@@ -75,7 +78,7 @@ function createBroker({ onEvent = () => {} } = {}) {
 }
 
 async function startRede({ port = 8090, bind = '0.0.0.0', turnSecret, turnPort = 3478, publicIp, onEvent = (l, c, m) => console.log(new Date().toISOString(), l, c, m) } = {}) {
-  const broker = createBroker({ onEvent });
+  const broker = createBroker({ onEvent, trustProxy: true });
   const server = http.createServer((req, res) => {
     if (req.url === '/health') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ ok: true, broker: broker.stats(), turn: turn?.stats() || null })); return; }
     res.writeHead(404).end();
