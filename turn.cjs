@@ -34,12 +34,16 @@ function tcpReachDefault(host, port, ms) {
 }
 // IPv6 global desta mesa (2000::/3), fora de placas virtuais/VPN. No IPv6 não existe CGNAT: o celular no 4G/5G (as operadoras do
 // Brasil entregam IPv6) pode chegar direto na mesa, sem servidor — só o firewall do roteador decide.
-function globalIPv6() {
+// O Windows tem vários IPv6 ao mesmo tempo (o fixo e os temporários, que trocam sozinhos). A mesa fica no mesmo endereço enquanto
+// ele existir (prefer) e, entre os outros, escolhe sempre o mesmo: trocar de endereço reinicia a conexão das câmeras e o certificado.
+function globalIPv6(prefer = '') {
+  const list = [];
   for (const [name, items] of Object.entries(require('node:os').networkInterfaces())) {
     if (/tailscale|zerotier|vpn|vethernet|virtualbox|vmware|docker|wsl|teredo|isatap/i.test(name)) continue;
-    for (const it of items || []) if ((it.family === 'IPv6' || it.family === 6) && !it.internal && /^[23][0-9a-f]{3}:/i.test(it.address) && !/^2001:0?:/i.test(it.address) && !/^2002:/i.test(it.address)) return it.address;
+    for (const it of items || []) if ((it.family === 'IPv6' || it.family === 6) && !it.internal && /^[23][0-9a-f]{3}:/i.test(it.address) && !/^2001:0?:/i.test(it.address) && !/^2002:/i.test(it.address)) list.push(it.address);
   }
-  return '';
+  if (prefer && list.includes(prefer)) return prefer;
+  return list.sort()[0] || '';
 }
 
 function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, port = Number(process.env.ANDROMEDA_TURN_PORT || 3478), openPorts = upnp.openPorts, openPinhole = upnp.openPinhole, closePorts = upnp.closePorts, ipv6 = globalIPv6, lan = null, watchMs = 10000,
@@ -117,7 +121,7 @@ function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, p
   // IPv4 fechado (roteador sem UPnP, CGNAT): tenta o caminho IPv6 direto. Pede ao roteador a liberação da porta do app da câmera.
   let v6Busy = false;
   function probeV6() {
-    const address = ipv6(); if (!address || v6Busy || !directPort) { if (!address) own.v6 = null; return; }
+    const address = ipv6(own.v6?.address || ''); if (!address || v6Busy || !directPort) { if (!address) own.v6 = null; return; }
     v6Busy = true;
     openPinhole({ internalClient: address, ports: [{ port: directPort, protocol: 'TCP' }] }).catch(e => ({ ok: false, firewall: 'unknown', error: e.message })).then(r => {
       v6Busy = false; const before = own.v6;
@@ -130,7 +134,7 @@ function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, p
     });
   }
   async function recheck() {
-    if (own.server && !own.router?.reachable && directPort && (ipv6() || '') !== (own.v6?.address || '')) probeV6();
+    if (own.server && !own.router?.reachable && directPort && (ipv6(own.v6?.address || '') || '') !== (own.v6?.address || '')) probeV6();
     if (!own.server) return;
     const now = await addresses();
     // 4G/5G ainda fechado: tenta o roteador de novo a cada minuto (o operador pode ter ligado o UPnP/NAT-PMP agora).

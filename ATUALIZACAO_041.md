@@ -2,6 +2,17 @@
 
 Decisão do operador: **o caminho principal é direto pelo 5G até a mesa; o servidor na Oracle fica em espera (stand by)**.
 
+## 0.41.1 — correção: câmera não conectava nem pelo Wi-Fi
+
+Relato do operador: "não está reconhecendo o Andrômeda Cam nem pelo Wi-Fi". Duas falhas da 0.40 (IPv6) corrigidas:
+
+1. **O convite (QR) passava a apontar para o IPv6 da mesa mesmo sem o roteador confirmar a liberação.** Celular sem IPv6 no Wi-Fi não abria o link. Agora o IPv6 só vira o convite quando o roteador confirma; senão, o QR volta a ser o endereço do Wi-Fi da mesa, como antes.
+2. **A mesa podia ficar trocando de endereço IPv6.** O Windows tem vários IPv6 ao mesmo tempo, e alguns são temporários e mudam sozinhos. A cada conferência (10 s), a mesa podia pegar outro, achar que a rede tinha mudado e reiniciar a conexão das câmeras e o certificado. Câmeras caíam, e o celular voltava a mostrar o aviso de certificado. Agora a mesa fica no mesmo endereço enquanto ele existir.
+
+**Por que os testes não pegaram:** a máquina de testes não tem IPv6. Agora há um ensaio que simula vários IPv6 trocando de ordem: falha no código antigo e passa no novo.
+
+**Se ainda não conectar em outro computador:** na primeira abertura, o Windows pergunta se o Andrômeda Live pode receber conexões. Clique em **Permitir**. Se clicou em Cancelar, use **Liberar no firewall** em Diagnóstico.
+
 ## Ordem que a mesa usa, sozinha
 1. **Direto confirmado:** roteador abriu as portas, IP público da mesa, porta informada respondendo, ou IPv6 liberado. O convite aponta para a própria mesa e a imagem vem direto do celular.
 2. **Servidor Andrômeda (Oracle), se estiver no ar:** quando o direto não está confirmado (roteador fechado, CGNAT). Mesmo assim, a imagem vai direto sempre que a rede deixa; o servidor só repassa quando ela bloqueia.

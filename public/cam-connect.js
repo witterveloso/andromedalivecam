@@ -47,14 +47,14 @@
   step.replaceChildren(title, simple, advanced);
   let rede = null, keyOpen = false;
   function paintRede() {
-    const on = !!rede?.configured, direct = !on && !!state?.direct?.public && state?.mode === 'internet';
-    const v6 = state?.turn?.v6 && state.direct?.public?.includes('[') ? state.turn.v6 : null; // convite pelo IPv6 da mesa
-    simple.dataset.tone = on || (direct && !(v6 && !v6.open)) ? 'ok' : 'warn';
+    const v6 = state?.turn?.v6 && state.direct?.public?.includes('[') ? state.turn.v6 : null; // endereço público da mesa é o IPv6
+    // IPv6 sem confirmação do roteador não vira o convite (o link do Wi-Fi continua valendo): a tela mostra "Pronto no Wi-Fi".
+    const on = !!rede?.configured, direct = !on && !!state?.direct?.public && state?.mode === 'internet' && !(v6 && !v6.open);
+    simple.dataset.tone = on || direct ? 'ok' : 'warn';
     // Sem servidor nenhum: o roteador abriu as portas (UPnP) e o celular no 4G/5G chega direto nesta mesa.
     const both = on && !!state?.direct?.public && state?.direct?.confirmed && state?.mode === 'internet';
     simpleState.textContent = both ? 'Pronto: direto nesta mesa (Wi-Fi, 4G e 5G), com o Servidor Andrômeda de reserva. Nada para configurar.'
       : on ? 'Pronto. As câmeras conectam de qualquer lugar: Wi-Fi, 4G ou 5G, na mesma rede ou não. Nada para configurar.'
-      : direct && v6 && !v6.open ? 'Direto nesta mesa pelo IPv6 (sem servidor). O roteador não confirmou a liberação: teste uma vez com o celular no 4G/5G. Se não chegar, ligue o UPnP do roteador ou use a Rede Andrômeda.'
       : direct ? 'Pronto, direto nesta mesa (sem servidor): Wi-Fi, 4G e 5G' + (v6 ? ' pelo IPv6' : '') + '. Na 1ª vez, o celular avisa que o certificado é da própria mesa: toque em Avançado → Continuar (iPhone: Mostrar detalhes → visitar este site).'
       : 'Pronto no Wi-Fi desta mesa. Para o 4G/5G direto, sem servidor: ligue o UPnP no roteador (ou no modem, se houver dois) e veja "Rede móvel" nas opções avançadas. Ou ligue a Rede Andrômeda com a chave.';
     keyRow.hidden = (on || direct) && !keyOpen; keyToggle.hidden = !(on || direct) || keyOpen; keyToggle.textContent = on ? (rede.source === 'padrao' ? 'Usar outro servidor (chave)' : 'Trocar a chave') : 'Usar a Rede Andrômeda (chave)';
