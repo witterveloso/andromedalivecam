@@ -1,5 +1,6 @@
 #!/bin/bash
 # Rede Andrômeda (0.38): mesa atrás de roteador SEM UPnP + celular no 5G (CGNAT). A mesa só recebe a chave da Rede Andrômeda.
+# ./rede.sh padrao: servidor padrão embutido (como o vMix Call), sem chave na mesa.
 # ./rede.sh wifi: o celular no mesmo Wi-Fi da mesa (a imagem deve ir direto, sem passar pelo servidor).
 # Esperado: o vídeo chega (pelo Servidor Andrômeda), sem abrir porta nenhuma no roteador.
 unset HTTPS_PROXY HTTP_PROXY https_proxy http_proxy ALL_PROXY all_proxy NO_PROXY no_proxy; D=$(cd $(dirname $0) && pwd); cd "$D/../.."
@@ -13,7 +14,8 @@ fi
 rm -f $D/invite.txt $D/done
 [ -f $D/cert.pem ] || openssl req -x509 -newkey rsa:2048 -nodes -keyout $D/key.pem -out $D/cert.pem -days 30 -subj "/CN=203.0.113.5" -addext "subjectAltName=IP:203.0.113.5" 2>/dev/null
 export TURN_SECRET=$(node -e "console.log(require('crypto').randomBytes(24).toString('hex'))")
-export ANDROMEDA_REDE_KEY=$(node -e "console.log(require('./rede-chave.cjs').encode({url:'https://203.0.113.5:8443',secret:process.env.TURN_SECRET,turn:'203.0.113.5:3478'}))")
+if [ "$1" = padrao ]; then export ANDROMEDA_REDE_URL=https://203.0.113.5:8443 # servidor padrão embutido: a mesa NÃO recebe chave nem segredo
+else export ANDROMEDA_REDE_KEY=$(node -e "console.log(require('./rede-chave.cjs').encode({url:'https://203.0.113.5:8443',secret:process.env.TURN_SECRET,turn:'203.0.113.5:3478'}))"); fi
 export SIM_REDE=1
 ip netns exec inet node $D/inet-rede.cjs > $D/inet.log 2>&1 & I=$!; sleep 1.5
 ip netns exec phone node $D/phone.cjs > $D/phone.log 2>&1 & P=$!

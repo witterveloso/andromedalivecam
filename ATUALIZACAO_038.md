@@ -2,6 +2,26 @@
 
 O caminho da imagem do Andrômeda Cam até a mesa ficou simples. **A mesa pode estar no Wi-Fi ou no cabo; o celular pode estar no Wi-Fi, no 4G ou no 5G, na mesma rede ou em outra.** Basta ter internet.
 
+## 0.38.1 — 5G direto na mesa, sem servidor, quando o roteador abre as portas
+
+Verificação pedida pelo operador: **sim, a mesa recebe a câmera no 5G direto, sem servidor nenhum**. Isso existe desde a 0.36: a própria mesa faz o papel do servidor, e o roteador do estúdio abre as portas sozinho (UPnP).
+
+Simulação de rede, com o celular no 5G atrás do CGNAT da operadora:
+
+| Roteador do estúdio | Resultado |
+|---|---|
+| com UPnP (abre as portas sozinho) | **vídeo chegou direto na mesa, sem servidor** |
+| sem UPnP / fechado | vídeo não chega (e a mesa diz o que fazer) |
+| celular no mesmo Wi-Fi | vídeo chegou direto |
+
+- **Tela:** a 0.38 pedia a chave da Rede Andrômeda mesmo com o roteador aberto. Agora, se as portas abriram, o quadro fica verde: "Pronto, direto nesta mesa (sem servidor): Wi-Fi, 4G e 5G". Se não abriram, a tela diz para ligar o UPnP no roteador (ou no modem, quando há dois roteadores, Mesh + modem) **ou** usar a chave.
+- **Limites do caminho sem servidor:**
+  - o roteador precisa abrir as portas (UPnP ligado, ou portas 3443 TCP e 3478 UDP/TCP liberadas à mão);
+  - a internet da mesa não pode ser CGNAT;
+  - na 1ª vez, o celular avisa sobre o certificado da própria mesa.
+- **Quando usar o servidor:** se a mesa vai a lugares onde não dá para mexer no roteador, a Rede Andrômeda (servidor) cobre esses casos.
+- **Ajuste:** pontos de encontro antigos configurados com `ws://` (sem criptografia) voltam a ser ignorados, como antes da 0.38.
+
 ## Para o operador: três toques
 
 1. **Escolha a câmera** (CAM 1, CAM 2…) e toque em **Gerar convite**.
