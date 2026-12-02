@@ -50,18 +50,20 @@
     const v6 = state?.turn?.v6 && state.direct?.public?.includes('[') ? state.turn.v6 : null; // endereço público da mesa é o IPv6
     // IPv6 sem confirmação do roteador não vira o convite (o link do Wi-Fi continua valendo): a tela mostra "Pronto no Wi-Fi".
     const on = !!rede?.configured, direct = !on && !!state?.direct?.public && state?.mode === 'internet' && !(v6 && !v6.open);
-    simple.dataset.tone = on || direct ? 'ok' : 'warn';
+    simple.dataset.tone = (on || direct) && simple.dataset.fw !== 'blocked' ? 'ok' : 'warn';
     // Sem servidor nenhum: o roteador abriu as portas (UPnP) e o celular no 4G/5G chega direto nesta mesa.
     const both = on && !!state?.direct?.public && state?.direct?.confirmed && state?.mode === 'internet';
     simpleState.textContent = both ? 'Pronto: direto nesta mesa (Wi-Fi, 4G e 5G), com o Servidor Andrômeda de reserva. Nada para configurar.'
       : on ? 'Pronto. As câmeras conectam de qualquer lugar: Wi-Fi, 4G ou 5G, na mesma rede ou não. Nada para configurar.'
       : direct ? 'Pronto, direto nesta mesa (sem servidor): Wi-Fi, 4G e 5G' + (v6 ? ' pelo IPv6' : '') + '. Na 1ª vez, o celular avisa que o certificado é da própria mesa: toque em Avançado → Continuar (iPhone: Mostrar detalhes → visitar este site).'
       : 'Pronto no Wi-Fi desta mesa. Para o 4G/5G direto, sem servidor: ligue o UPnP no roteador (ou no modem, se houver dois) e veja "Rede móvel" nas opções avançadas. Ou ligue a Rede Andrômeda com a chave.';
+    if (simple.dataset.fw === 'blocked') simpleState.textContent = 'O firewall do Windows está bloqueando as câmeras neste computador. Toque em "Liberar no firewall do Windows" abaixo (uma vez só).';
     keyRow.hidden = (on || direct) && !keyOpen; keyToggle.hidden = !(on || direct) || keyOpen; keyToggle.textContent = on ? (rede.source === 'padrao' ? 'Usar outro servidor (chave)' : 'Trocar a chave') : 'Usar a Rede Andrômeda (chave)';
     keyNote.textContent = rede?.error ? rede.error : on ? 'Servidor Andrômeda ' + rede.origin.replace(/^https?:\/\//, '') + (rede.source === 'padrao' ? ' (automático)' : rede.source === 'operador' ? '' : ' (configurado pela empresa)') : direct ? 'Endereço da mesa: ' + state.direct.public.replace(/^https:\/\//, '') : 'A chave vem do responsável técnico da empresa (Servidor Andrômeda).';
     keyNote.dataset.tone = rede?.error ? 'warn' : '';
   }
   keyToggle.onclick = () => { keyOpen = true; paintRede(); keyInput.focus(); };
+  simple.addEventListener('fw', () => paintRede());
   keySave.onclick = async () => {
     keySave.disabled = true;
     try {
@@ -174,7 +176,10 @@
     if (!st.supported) { wrap.hidden = true; return; }
     // Só aparece quando o firewall atrapalha; liberado, não há nada a dizer.
     wrap.hidden = !!st.allowed || st.unknown; note.textContent = st.allowed ? '' : 'O firewall do Windows está bloqueando as câmeras.'; note.dataset.tone = 'warn'; btn.hidden = !!st.allowed;
-    if (!st.allowed && !box.dataset.fwOpened) { box.open = true; box.dataset.fwOpened = '1'; }
+    // Firewall bloqueando é a causa nº 1 de "a câmera não chega nem pelo Wi-Fi" num computador novo: o aviso e o botão sobem para o
+    // quadro principal da conexão (fora das opções avançadas).
+    const main = document.querySelector('#redeAndromeda'), blocked = !st.allowed && !st.unknown;
+    if (main) { if (blocked && wrap.parentElement !== main) main.append(wrap); main.dataset.fw = blocked ? 'blocked' : ''; main.dispatchEvent(new Event('fw')); }
   }
   q('#fwFix').onclick = async () => {
     const btn = q('#fwFix'), note = q('#turnFirewall'); btn.disabled = true; note.textContent = 'Confirme no aviso do Windows (pede permissão de administrador uma vez)…';

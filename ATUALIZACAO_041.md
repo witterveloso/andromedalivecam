@@ -11,7 +11,7 @@ Relato do operador: "não está reconhecendo o Andrômeda Cam nem pelo Wi-Fi". D
 
 **Por que os testes não pegaram:** a máquina de testes não tem IPv6. Agora há um ensaio que simula vários IPv6 trocando de ordem: falha no código antigo e passa no novo.
 
-**Se ainda não conectar em outro computador:** na primeira abertura, o Windows pergunta se o Andrômeda Live pode receber conexões. Clique em **Permitir**. Se clicou em Cancelar, use **Liberar no firewall** em Diagnóstico.
+**Firewall do Windows (computador novo):** quando ele bloqueia as câmeras, o aviso e o botão **Liberar no firewall do Windows** aparecem no quadro principal da conexão, que fica amarelo. Antes ficavam escondidos em "Opções avançadas" desde a 0.38. Na primeira abertura, quando o Windows perguntar, clique em **Permitir**.
 
 ## Ordem que a mesa usa, sozinha
 1. **Direto confirmado:** roteador abriu as portas, IP público da mesa, porta informada respondendo, ou IPv6 liberado. O convite aponta para a própria mesa e a imagem vem direto do celular.
