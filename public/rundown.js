@@ -30,11 +30,12 @@ function formatClock(secs) {
 
 /* ---------- regressiva ---------- */
 const CD_KEY = 'andromeda.countdown.v1';
-const countdown = { seconds: 300, title: 'Começamos em', style: 'full', corner: 'bottom-right', end: 'hold', color: '#ffffff', accent: '#00a3ff',
+const countdown = { seconds: 300, title: 'Começamos em', style: 'full', corner: 'bottom-right', end: 'hold', color: '#ffffff', accent: '#00a3ff', scale: 100,
   on: false, endAt: 0, paused: null, finished: false };
-try { const saved = JSON.parse(localStorage.getItem(CD_KEY) || 'null'); if (saved) for (const k of ['seconds', 'title', 'style', 'corner', 'end', 'color', 'accent']) if (saved[k] !== undefined) countdown[k] = saved[k]; } catch { /* sem armazenamento */ }
+try { const saved = JSON.parse(localStorage.getItem(CD_KEY) || 'null'); if (saved) for (const k of ['seconds', 'title', 'style', 'corner', 'end', 'color', 'accent', 'scale']) if (saved[k] !== undefined) countdown[k] = saved[k]; } catch { /* sem armazenamento */ }
 if (!(countdown.seconds >= 1 && countdown.seconds <= 86399)) countdown.seconds = 300;
-const saveCountdown = () => { try { localStorage.setItem(CD_KEY, JSON.stringify(Object.fromEntries(['seconds', 'title', 'style', 'corner', 'end', 'color', 'accent'].map(k => [k, countdown[k]])))); } catch { /* sem armazenamento */ } };
+if (!(countdown.scale >= 40 && countdown.scale <= 200)) countdown.scale = 100; // tamanho do texto: 40 a 200 %
+const saveCountdown = () => { try { localStorage.setItem(CD_KEY, JSON.stringify(Object.fromEntries(['seconds', 'title', 'style', 'corner', 'end', 'color', 'accent', 'scale'].map(k => [k, countdown[k]])))); } catch { /* sem armazenamento */ } };
 const remaining = () => !countdown.on ? countdown.seconds : countdown.paused !== null ? countdown.paused : Math.max(0, (countdown.endAt - performance.now()) / 1000);
 
 function drawCountdown(ctx, W, H, left, preview = false) {
@@ -44,14 +45,14 @@ function drawCountdown(ctx, W, H, left, preview = false) {
   if (c.style === 'full') {
     // Abertura: a imagem do PGM continua ao fundo, escurecida; título, números grandes e barra de progresso.
     ctx.fillStyle = 'rgba(4, 6, 18, .72)'; ctx.fillRect(0, 0, W, H);
-    const big = Math.round(Math.min(H * .26, W * .2));
+    const k = (c.scale || 100) / 100, big = Math.round(Math.min(H * .26, W * .2) * k * (k > 1 ? Math.min(1, (W * .94) / (Math.min(H * .26, W * .2) * k * 4.6)) : 1)); // 4,6 larguras de dígito cabem em "00:00:00"
     if (c.title.trim()) { ctx.fillStyle = c.color; ctx.globalAlpha = .9; ctx.font = '700 ' + Math.round(big * .2) + "px 'Exo 2', 'Segoe UI', sans-serif"; ctx.fillText(c.title.trim().slice(0, 60), W / 2, H / 2 - big * .78); ctx.globalAlpha = 1; }
     ctx.fillStyle = digits; ctx.font = '700 ' + big + "px 'JetBrains Mono', Consolas, 'Courier New', monospace"; ctx.fillText(text, W / 2, H / 2 + big * .04);
     const bw = Math.min(W * .5, big * 3.6), bh = Math.max(4, Math.round(H * .008)), bx = (W - bw) / 2, by = H / 2 + big * .7;
     ctx.fillStyle = 'rgba(255, 255, 255, .18)'; ctx.fillRect(bx, by, bw, bh); ctx.fillStyle = c.accent; ctx.fillRect(bx, by, bw * fraction, bh);
   } else {
     // Canto: caixa compacta, como um relógio de programa.
-    const size = Math.round(H * .075), pad = Math.round(size * .32), title = c.title.trim().slice(0, 40);
+    const size = Math.round(H * .075 * ((c.scale || 100) / 100)), pad = Math.round(size * .32), title = c.title.trim().slice(0, 40);
     ctx.font = '700 ' + size + "px 'JetBrains Mono', Consolas, 'Courier New', monospace"; const tw = ctx.measureText(text).width;
     ctx.font = '600 ' + Math.round(size * .34) + "px 'Exo 2', 'Segoe UI', sans-serif"; const lw = title ? ctx.measureText(title).width : 0;
     const bw = Math.max(tw, lw) + pad * 2, bh = size + pad * 2 + (title ? size * .46 : 0), m = Math.round(H * .035);
@@ -67,7 +68,7 @@ function drawCountdown(ctx, W, H, left, preview = false) {
 
 // Controles da regressiva: ficam na janela de ajustes do comando REGRESSIVA (duplo clique).
 const cdRow = rundownEl('div', 'cd-row'); cdRow.setAttribute('role', 'group'); cdRow.setAttribute('aria-label', 'Regressiva');
-cdRow.innerHTML = '<button type="button" id="cdMinus" aria-label="Diminuir 30 segundos">−30 s</button><input id="cdTime" inputmode="numeric" autocomplete="off" spellcheck="false" aria-label="Tempo da regressiva em minutos e segundos (ex.: 5:00)"><button type="button" id="cdPlus" aria-label="Aumentar 30 segundos">+30 s</button><button type="button" id="cdAir" class="cd-air" aria-pressed="false">REGRESSIVA</button><button type="button" id="cdPause" class="cd-icon" aria-label="Pausar a regressiva" title="Pausar" disabled>❚❚</button><button type="button" id="cdRestart" class="cd-icon" aria-label="Reiniciar a regressiva" title="Reiniciar" disabled>↺</button>';
+cdRow.innerHTML = '<button type="button" id="cdMinus" aria-label="Diminuir 30 segundos">−30 s</button><input id="cdTime" inputmode="numeric" autocomplete="off" spellcheck="false" aria-label="Tempo da regressiva em minutos e segundos (ex.: 5:00)"><button type="button" id="cdPlus" aria-label="Aumentar 30 segundos">+30 s</button><button type="button" id="cdAir" class="cd-air" aria-pressed="false">REGRESSIVA</button><button type="button" id="cdPause" class="cd-icon" aria-label="Pausar a regressiva" title="Pausar" disabled>❚❚</button><button type="button" id="cdRestart" class="cd-icon" aria-label="Reiniciar a regressiva" title="Reiniciar" disabled>↺</button><label class="cd-size" title="Tamanho do texto da regressiva (vale na hora, inclusive no ar)">Tamanho <input id="cdSizeQuick" type="range" min="40" max="200" step="5" aria-label="Tamanho do texto da regressiva"><output id="cdSizeQuickOut"></output></label>';
 const cdQ = s => cdRow.querySelector(s);
 
 function setTime(secs) {
@@ -109,6 +110,7 @@ function paintCountdown() {
   cdQ('#cdRestart').disabled = !countdown.on;
   for (const id of ['#cdTime', '#cdMinus', '#cdPlus']) cdQ(id).disabled = countdown.on;
   if (document.activeElement !== cdQ('#cdTime')) cdQ('#cdTime').value = formatClock(countdown.seconds);
+  if (typeof paintCdSize === 'function') paintCdSize();
   cdRow.dataset.state = !countdown.on ? 'off' : countdown.finished ? 'done' : left <= 10 ? 'last' : 'on';
 }
 
@@ -139,10 +141,14 @@ cdCard.innerHTML = '<h3>Regressiva</h3><p class="cd-help">O botão <b>REGRESSIVA
   '<label>Estilo<select id="cdStyle"><option value="full">Tela cheia · abertura (imagem do PGM escurecida ao fundo)</option><option value="corner">No canto · relógio compacto</option></select></label>' +
   '<div class="cd-pos-field"><span>Onde fica o relógio</span><div id="cdPosHost"></div></div>' +
   '<label>Ao zerar<select id="cdEnd"><option value="hold">Manter 00:00 no AR até retirar</option><option value="hide">Sair do AR sozinha</option><option value="cut">Sair do AR e cortar para o Preview (CUT)</option></select></label>' +
+  '<label>Tamanho do texto <output id="cdSizeOut"></output><input id="cdSize" type="range" min="40" max="200" step="5"></label>' +
   '<div class="fx-colors"><label>Números e texto<input id="cdColor" type="color"></label><label>Destaque (barra e últimos 10 s)<input id="cdAccent" type="color"></label></div>' +
   '<small>Na saída 9:16 com recorte, prefira Tela cheia: o canto pode ficar fora do recorte vertical.</small>';
 $('.effects-editor').append(cdCard); $('#cdPosHost').append(cdPositionPicker());
-function loadCdForm() { $('#cdTitle').value = countdown.title; $('#cdStyle').value = countdown.style; $('#cdEnd').value = countdown.end; $('#cdColor').value = countdown.color; $('#cdAccent').value = countdown.accent; paintCdPickers(); }
+const paintCdSize = () => { for (const [id, out] of [['#cdSize', '#cdSizeOut'], ['#cdSizeQuick', '#cdSizeQuickOut']]) { const el = cdRow.querySelector(id) || document.querySelector(id), o = cdRow.querySelector(out) || document.querySelector(out); if (el && document.activeElement !== el) el.value = String(countdown.scale); if (o) o.textContent = countdown.scale + '%'; } };
+function setCdScale(v) { const n = Math.round(Number(v) / 5) * 5; countdown.scale = Math.min(200, Math.max(40, Number.isFinite(n) ? n : 100)); saveCountdown(); paintCdSize(); }
+document.addEventListener('input', e => { if (e.target?.id === 'cdSize' || e.target?.id === 'cdSizeQuick') setCdScale(e.target.value); });
+function loadCdForm() { paintCdSize(); $('#cdTitle').value = countdown.title; $('#cdStyle').value = countdown.style; $('#cdEnd').value = countdown.end; $('#cdColor').value = countdown.color; $('#cdAccent').value = countdown.accent; paintCdPickers(); }
 loadCdForm();
 cdCard.addEventListener('input', () => {
   countdown.title = $('#cdTitle').value; countdown.style = $('#cdStyle').value === 'corner' ? 'corner' : 'full';

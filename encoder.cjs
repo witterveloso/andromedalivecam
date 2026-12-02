@@ -85,8 +85,8 @@ function validateBroadcast(input) {
   // Destinos WHIP saem direto da mesa (WebRTC): o serviço só precisa manter o formato deles rodando (sem enviar a lugar nenhum).
   const whip = { h: Math.max(0, Math.min(6, Number(input.whip?.h) || 0)), v: Math.max(0, Math.min(6, Number(input.whip?.v) || 0)) };
   const live = destinations.length > 0 || whip.h > 0 || whip.v > 0;
-  const v = input.vertical || {}, vres = live ? '1080p' : ['720p', '1080p'].includes(v.resolution) ? v.resolution : '720p';
-  const vbit = Number(v.bitrate ?? (vres === '1080p' ? 6 : 4));
+  const v = input.vertical || {}, vres = ['540p', '720p', '1080p'].includes(v.resolution) ? v.resolution : '720p'; // 9:16: 720×1280 por padrão (o que Instagram e TikTok pedem); 1080×1920 só se o operador escolher
+  void live; const vbit = Number(v.bitrate ?? (vres === '1080p' ? 6 : vres === '540p' ? 3 : 4));
   if (!Number.isFinite(vbit) || vbit < 2 || vbit > 12) fail('Bitrate da saída vertical deve ficar entre 2 e 12 Mbps.');
   if (!destinations.length && !record && !whip.h && !whip.v) fail('Ative pelo menos um destino ou a gravação.');
   let resolution = input.resolution; if (!['540p', '720p', '1080p', '2160p'].includes(resolution)) fail('Escolha 540p, 720p, 1080p ou 2160p (4K).');
@@ -108,7 +108,7 @@ function groupsFor(cfg) {
   const wh = cfg.whip?.h > 0, wv = cfg.whip?.v > 0;
   const vNeeded = v.length > 0 || recV || wv;
   if (h.length || recH || wh || (cfg.derive && vNeeded)) groups.push({ id: 'h', aspect: '16:9', size: cfg.resolution === '2160p' ? '3840:2160' : cfg.resolution === '540p' ? '960:540' : cfg.resolution === '720p' ? '1280:720' : '1920:1080', bitrate: cfg.bitrate, destinations: h, record: recH ? { ...cfg.record, file: cfg.record.file.replace(/\.mkv$/, '_16x9.mkv') } : null });
-  if (vNeeded) groups.push({ id: 'v', aspect: '9:16', size: (cfg.vertical?.resolution || '720p') === '1080p' ? '1080:1920' : '720:1280', bitrate: cfg.vertical?.bitrate || 4, destinations: v, record: recV ? { ...cfg.record, file: cfg.record.file.replace(/\.mkv$/, '_9x16.mkv') } : null, derived: !!cfg.derive });
+  if (vNeeded) groups.push({ id: 'v', aspect: '9:16', size: ({ '1080p': '1080:1920', '540p': '540:960' })[cfg.vertical?.resolution] || '720:1280', bitrate: cfg.vertical?.bitrate || 4, destinations: v, record: recV ? { ...cfg.record, file: cfg.record.file.replace(/\.mkv$/, '_9x16.mkv') } : null, derived: !!cfg.derive });
   // A imagem principal alimenta o distribuidor sempre que o 9:16 é criado a partir dela (inclusive se ele for ligado no meio da live).
   if (cfg.derive && groups[0]?.id === 'h') groups[0].feed = true;
   // Toda gravação sai do distribuidor (Gravação Andrômeda): o formato gravado sempre o alimenta.
@@ -148,6 +148,8 @@ const ENCODERS = {
   h264_nvenc: kb => ['-c:v', 'h264_nvenc', '-preset', 'p4', '-tune', 'll', '-profile:v', 'high', '-rc', 'cbr', '-b:v', kb + 'k', '-maxrate', kb + 'k', '-bufsize', kb * 2 + 'k', '-bf', '0'],
   h264_qsv: kb => ['-c:v', 'h264_qsv', '-preset', 'veryfast', '-profile:v', 'high', '-b:v', kb + 'k', '-maxrate', kb + 'k', '-bufsize', kb * 2 + 'k', '-bf', '0'],
   h264_amf: kb => ['-c:v', 'h264_amf', '-usage', 'lowlatency', '-profile:v', 'high', '-rc', 'cbr', '-b:v', kb + 'k', '-maxrate', kb + 'k', '-bufsize', kb * 2 + 'k', '-bf', '0'],
+  // Windows Media Foundation: usa a placa de vídeo que o Windows tiver (Intel, AMD ou NVIDIA), sem driver extra. Só entra se o teste de codificação passar.
+  h264_mf: kb => ['-c:v', 'h264_mf', '-hw_encoding', '1', '-rate_control', 'cbr', '-b:v', kb + 'k', '-bf', '0'],
   h264_videotoolbox: kb => ['-c:v', 'h264_videotoolbox', '-realtime', '1', '-profile:v', 'high', '-b:v', kb + 'k', '-maxrate', kb + 'k', '-bufsize', kb * 2 + 'k', '-bf', '0'],
 };
 const detected = new Map();
@@ -296,15 +298,19 @@ function verticalFilter({ mode = 'crop', pos = 0.5 } = {}, [W, H] = [1080, 1920]
   return '[0:v:0]crop=' + cw + ':ih:(iw-' + cw + ')*' + p + ':0,scale=' + W + ':' + H + ':flags=bicubic' + tail;
 }
 // Codificador do 9:16: placa de vídeo primeiro (não pesa no processador), senão x264 rápido.
-const pickDeriveEncoder = (available = []) => ['h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_videotoolbox'].find(e => available.includes(e)) || 'libx264';
-function deriveArgs({ vertical = {}, encoder = 'libx264', record = null }) {
-  const [W, H] = vertical.resolution === '720p' ? [720, 1280] : [1080, 1920], kb = Math.round((vertical.bitrate || 6) * 1000);
+const pickDeriveEncoder = (available = []) => ['h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_mf', 'h264_videotoolbox'].find(e => available.includes(e)) || 'libx264';
+// O 9:16 é um segundo H.264: mais pesado que todo o resto do envio junto. Por isso roda com no máximo 2 fios de processamento (o resto
+// do computador fica para a mesa e para a codificação principal) e, se mesmo assim não acompanhar, o serviço desce um degrau sozinho (fast).
+const DERIVE_SIZE = { '1080p': [1080, 1920], '720p': [720, 1280], '540p': [540, 960] };
+function deriveArgs({ vertical = {}, encoder = 'libx264', record = null, fast = false }) {
+  const [W, H] = DERIVE_SIZE[vertical.resolution] || DERIVE_SIZE['720p'], kb = Math.round((vertical.bitrate || 4) * 1000);
+  const preset = fast || vertical.resolution === '540p' ? 'ultrafast' : 'superfast';
   const outs = [FEED]; if (record) outs.push('[' + RECORD_FIFO + ']' + teeEscape(record.file));
   // -copyts: o 9:16 segue o relógio da imagem principal. Refeito no meio da live (enquadramento novo), continua na mesma linha do
   // tempo, e o distribuidor emenda sem derrubar a conexão com as plataformas.
-  return ['-hide_banner', '-loglevel', 'warning', '-nostdin', '-nostats', '-copyts', '-probesize', '2000000', '-analyzeduration', '1000000', '-f', 'flv', '-i', 'pipe:0',
-    '-filter_complex', verticalFilter(vertical, [W, H]), '-map', '[v]', '-map', '0:a:0?', '-r', '30',
-    ...ENCODERS[ENCODERS[encoder] ? encoder : 'libx264'](kb, 'superfast'), '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+  return ['-hide_banner', '-loglevel', 'warning', '-nostdin', '-nostats', '-copyts', '-probesize', '500000', '-analyzeduration', '300000', ...(process.platform === 'win32' ? ['-hwaccel', 'auto'] : []), '-f', 'flv', '-i', 'pipe:0',
+    '-filter_complex_threads', '1', '-filter_complex', verticalFilter(vertical, [W, H]), '-map', '[v]', '-map', '0:a:0?', '-r', '30',
+    ...ENCODERS[ENCODERS[encoder] ? encoder : 'libx264'](kb, preset), ...(encoder === 'libx264' || !ENCODERS[encoder] ? ['-threads', '2'] : []), '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
     '-c:a', 'copy', '-progress', 'pipe:3', '-stats_period', '1', '-flags', '+global_header', '-f', 'tee', outs.join('|')];
 }
 

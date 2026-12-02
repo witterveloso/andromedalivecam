@@ -48,7 +48,7 @@ test('regra 1080p30: a transmissão nunca desce de 1080p a 30 fps (sem perfil ad
   assert.match(b, /const STEPS = \[\[3840, 2160, '2160p'\], \[1920, 1080, '1080p'\]\];/); assert.match(b, /if \(width <= 1920\) \{ if \(!window\.andromedaLight\)/, 'no piso: modo leve, não reduz');
   assert.match(b, /let \[width, height\] = vprod \? \[1080, 1920\] : outRes === '2160p' \? \[3840,2160\] : \[1920, 1080\];/, 'produção vertical: 1080×1920'); assert.match(b, /\(check\.fps \|\| 0\) >= 28\.5\) \{\s*window\.andromedaLight = true;/, 'codificador a 30: segue em 1080p30 com quadros repetidos');
   assert.match(b, /Math\.min\(20, Math\.max\(6, model\.bitrate\)\)/, '1080p com no mínimo 6 Mbps');
-  assert.match(enc, /if \(live && resolution !== '2160p'\) resolution = '1080p';/); assert.match(enc, /vres = live \? '1080p'/, 'vertical ao vivo em 1080×1920');
+  assert.match(enc, /if \(live && resolution !== '2160p'\) resolution = '1080p';/); assert.match(enc, /vres = \['540p', '720p', '1080p'\]\.includes\(v\.resolution\) \? v\.resolution : '720p'/, '0.37.4: o 9:16 usa 720×1280 por padrão; 1080×1920 só por escolha do operador');
   assert.match(pub, /msg\.type === 'resync' && everStarted/); assert.match(b, /type: 'start', resolution: outRes/);
 });
 

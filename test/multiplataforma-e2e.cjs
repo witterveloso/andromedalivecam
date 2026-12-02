@@ -143,7 +143,7 @@ function probe(file) {
     const deskLog = await p.evaluate(() => [...document.querySelectorAll('#log li, .log-line, .events li')].map(l => l.textContent));
     report.push('MESA (avisos): ' + deskLog.filter(l => /9:16|vertical|reinici|lent|fila|caiu|queda/i.test(l)).slice(-12).join(' || '));
     // Conferência em cada plataforma.
-    const want = { YouTube: [1920, 1080], Facebook: [1920, 1080], Instagram: [1080, 1920], Twitch: [1920, 1080], TikTok: [1080, 1920], Kick: [1920, 1080], SRT: [1920, 1080] };
+    const want = { YouTube: [1920, 1080], Facebook: [1920, 1080], Instagram: [720, 1280], Twitch: [1920, 1080], TikTok: [720, 1280], Kick: [1920, 1080], SRT: [1920, 1080] };
     const results = {};
     for (const [id, box] of Object.entries(P)) {
       const parts = box.files.map(probe).filter(Boolean);

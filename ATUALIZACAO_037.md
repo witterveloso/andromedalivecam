@@ -1,5 +1,50 @@
 # Andrômeda Live 0.37 — visual profissional: mesa inteira numa tela, Central de transmissão e estado da live sempre à vista
 
+## 0.37.4 — várias plataformas em computadores fracos (YouTube + Instagram sem travar)
+Relato do operador: com o YouTube no ar, ligar mais um destino como o Instagram derrubava o rendimento e o vídeo do Instagram travava demais.
+
+**Causa:** os destinos 16:9 (YouTube, Facebook, Twitch…) só recebem uma cópia da mesma imagem, o que custa quase nada. Mas o 9:16 (Instagram, TikTok) é uma imagem **nova**: o serviço decodifica o 1080p, recorta e codifica um segundo H.264 de **1080×1920** (mais pixels que o próprio 1080p). Num notebook sem placa de vídeo forte, esse processo disputava o processador com a mesa e com a codificação principal, e o YouTube passava a receber pouco vídeo.
+
+**Tecnologia nova de saídas leves:**
+- **9:16 em 720×1280 a 4 Mbps por padrão** (é o que o Instagram e o TikTok recomendam). 1080×1920 e 540×960 continuam como opções em Transmissão → Saída vertical. Antes, o ao vivo sempre forçava 1080×1920.
+- **Custo medido do processo do 9:16** (um núcleo = 100%):
+
+  | Configuração | Antes | Agora |
+  |---|---|---|
+  | Fundo desfocado | 65% | 42% |
+  | Recorte | 52% | 33% |
+  | Recorte no degrau leve | — | 24% |
+  | 540×960 | — | 21% |
+
+- **O 9:16 cede a vez:** roda com prioridade abaixo do normal e com no máximo 2 fios de processamento. Se o computador apertar, quem cede é ele; o 16:9 e a mesa continuam fluidos.
+- **Degraus automáticos:** se o 9:16 não acompanha o tempo real (menos de 0,92x por 6 s), o serviço desce sozinho, sem derrubar nada:
+  1. codificação mais leve;
+  2. um tamanho menor (1080 → 720 → 540).
+
+  A mesa avisa o que foi feito.
+- **Computador de até 4 núcleos já começa no degrau leve.**
+- **Placa de vídeo quando houver:** o 9:16 usa NVIDIA, Intel Quick Sync, AMD ou o **codificador do Windows (Media Foundation)**, que usa a placa que o Windows tiver. A decodificação também vai para a placa no Windows. Só entra se um teste de codificação passar; se a placa falhar durante a live, o serviço volta para o processador em modo leve.
+- **Quantos destinos você liga continua não pesando:** 5 plataformas 16:9 custam o mesmo que 1; o custo extra é só o formato 9:16, uma vez, para todas as plataformas verticais.
+
+**Medições:** `test/saidas-leves-e2e.cjs` (YouTube + Instagram juntos, com a opção de limitar os núcleos do computador). Neste ambiente de teste, que é bem mais rápido que um notebook comum, o código antigo também passava mesmo limitado a 1 núcleo. O ganho real está na medição de custo acima; a confirmação definitiva é uma live no seu notebook.
+
+
+## 0.37.4 — conexão mais rápida com as plataformas, artes modernas e tamanho da Regressiva
+- **Conexão com as plataformas mais rápida** (YouTube, Facebook, Instagram, TikTok, Twitch, Kick, SRT…):
+  - **Teste do computador lembrado por 24 h.** Antes de cada live, a mesa gastava ~4 s testando se o computador sustenta 1080p a 30 fps. Agora, se o mesmo tamanho já passou no teste, a mesa pula essa espera. O teste volta a rodar quando muda a resolução, o formato ou a captura.
+  - **Pré-voo em paralelo:** a checagem de DNS e conexão com cada plataforma roda junto com a preparação do programa, em vez de antes dela.
+  - **Detecção do sinal mais curta** nos processos que enviam a cada plataforma e na gravação: começam a enviar sem esperar 1 s de sinal.
+  - **Reconexão mais ágil:** primeira nova tentativa em 0,5 s (antes 1 s) e conexão presa detectada em 12 s (antes 20 s).
+  - **Medido** com uma plataforma de teste, do clique em TRANSMITIR até aparecer NO AR: 7,0 s antes, em toda live. Agora **6,3 s** na primeira live e **1,9 s** da segunda em diante.
+  - O tempo real na internet depende da própria plataforma; o que a mesa controlava foi encurtado.
+- **Artes-modelo modernas e genéricas:**
+  - **Quatro estilos:** Aurora (luzes difusas), Vidro (cartão fosco), Minimal (tipografia grande e anel de cor) e Neon (brilho e linhas de luz).
+  - **Quatro avisos prontos:** Iniciaremos em breve, Voltamos em breve, Já voltamos (instabilidade) e Obrigado por assistir.
+  - Título, linha de apoio e **etiqueta opcional** (ex.: AO VIVO, INTERVALO, sua marca) editáveis. Saiu o campo "nome do programa" com exemplo de jornal.
+  - 16:9 e 9:16.
+- **Regressiva: tamanho do texto de 40 a 200 %.** Há um controle na janela do comando REGRESSIVA (duplo clique) e outro na página GC e efeitos. Vale na hora, inclusive com a regressiva no AR, e vale na tela cheia e no canto. A mesa lembra o tamanho escolhido.
+- **Ensaio novo** (`test/conexao-rapida-e2e.cjs`): mede a 1ª e a 2ª live e confere que a plataforma recebe imagem H.264 e som AAC.
+
 ## 0.37.3 — Posições de câmera, áudio master prático e áudio em alta qualidade
 - **Caixa nova na Operação: Posições de câmera (1 a 4).** Feita para câmeras paradas, sem operador:
   - **programar antes:** ponha a câmera no PREVIEW, enquadre, toque em **GRAVAR** e no número (1 a 4);

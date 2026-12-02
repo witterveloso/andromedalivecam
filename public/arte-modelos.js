@@ -1,10 +1,10 @@
 'use strict';
 /*
- * ARTE — modelos prontos de tela de intervalo: "Iniciaremos em breve" e "Voltamos em breve".
+ * ARTE — modelos prontos de telas de aviso (genéricas e editáveis): "Iniciaremos em breve", "Voltamos em breve", "Já voltamos" (instabilidade) e "Obrigado por assistir".
  *
  * Na janela do botão ARTE (dois cliques), a seção "Modelos prontos" desenha a arte na hora, no tamanho do programa
- * (1920×1080, ou 1080×1920 na produção vertical 9:16), com três estilos e textos editáveis (título, linha de apoio e nome do
- * programa). Um clique num estilo cria a arte e a deixa escolhida; ela entra na biblioteca como qualquer arte carregada
+ * (1920×1080, ou 1080×1920 na produção vertical 9:16), com quatro estilos modernos (Aurora, Vidro, Minimal e Neon) e textos editáveis (título, linha de apoio e etiqueta
+ * opcional). Um clique num estilo cria a arte e a deixa escolhida; ela entra na biblioteca como qualquer arte carregada
  * (fica guardada neste computador e vai ao AR com o mesmo fade de 2 s).
  */
 (() => {
@@ -14,19 +14,24 @@
   const read = () => { try { return JSON.parse(localStorage.getItem(STORE) || 'null') || {}; } catch { return {}; } };
   const write = v => { try { localStorage.setItem(STORE, JSON.stringify(v)); } catch { /* sem armazenamento */ } };
 
+  // Avisos genéricos (editáveis): título, linha de apoio e uma etiqueta opcional.
   const THEMES = {
-    start: { name: 'Iniciaremos em breve', title: 'Iniciaremos em breve', sub: 'A transmissão começa em instantes', accent: '#19b6ff', accent2: '#8b5cff' },
-    back: { name: 'Voltamos em breve', title: 'Voltamos em breve', sub: 'Estamos em intervalo. Fique com a gente!', accent: '#ffb020', accent2: '#ff4a5e' },
+    start: { name: 'Iniciaremos em breve', title: 'Iniciaremos em breve', sub: 'A transmissão começa em instantes', accent: '#22d3ee', accent2: '#8b5cf6' },
+    back: { name: 'Voltamos em breve', title: 'Voltamos em breve', sub: 'Estamos em intervalo. Fique com a gente!', accent: '#fbbf24', accent2: '#f43f5e' },
+    tech: { name: 'Instabilidade', title: 'Já voltamos', sub: 'Estamos resolvendo uma instabilidade. Obrigado pela paciência.', accent: '#fb7185', accent2: '#f97316' },
+    thanks: { name: 'Encerramento', title: 'Obrigado por assistir', sub: 'Até a próxima transmissão!', accent: '#34d399', accent2: '#06b6d4' },
   };
   const STYLES = [
-    { id: 'estudio', name: 'Estúdio' },
-    { id: 'claro', name: 'Claro' },
-    { id: 'faixa', name: 'Faixa' },
+    { id: 'aurora', name: 'Aurora' },
+    { id: 'vidro', name: 'Vidro' },
+    { id: 'minimal', name: 'Minimal' },
+    { id: 'neon', name: 'Neon' },
   ];
+  const FONT = 'Inter, "Segoe UI", system-ui, Roboto, Arial, sans-serif';
 
   /* ---------- desenho ---------- */
   // Quebra o texto em até `lines` linhas cabendo em `maxW`, diminuindo a fonte se preciso.
-  function fitText(ctx, text, maxW, size, weight, lines = 2, family = 'system-ui, "Segoe UI", Roboto, Arial, sans-serif') {
+  function fitText(ctx, text, maxW, size, weight, lines = 2, family = FONT) {
     const words = String(text || '').trim().split(/\s+/).filter(Boolean);
     for (let s = size; s >= size * 0.4; s -= Math.max(1, size * 0.04)) {
       ctx.font = weight + ' ' + s + 'px ' + family;
@@ -37,72 +42,85 @@
     }
     ctx.font = weight + ' ' + size * 0.4 + 'px ' + family; return { size: size * 0.4, lines: [words.join(' ')] };
   }
-  function rand(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
   function track(ctx, px) { try { ctx.letterSpacing = px + 'px'; } catch { /* navegador sem espaçamento */ } }
+  function rr(ctx, x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else { ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); } }
+  function orb(ctx, x, y, r, color, alpha) { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = alpha; ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.globalAlpha = 1; }
+  // Bloco de texto: etiqueta (opcional) · título · linha de apoio. Devolve o y final.
+  function textBlock(ctx, o) {
+    let { x, y, maxW, u, tall, align = 'left', title, sub, label, color = '#fff', subColor = 'rgba(255,255,255,.72)', tag = '#fff', glow = null, size = 128 } = o;
+    ctx.textAlign = align;
+    if (label) { track(ctx, 7 * u); ctx.font = '700 ' + 28 * u + 'px ' + FONT; ctx.fillStyle = tag; ctx.fillText(String(label).toUpperCase(), x, y); track(ctx, 0); y += 34 * u; }
+    const T = fitText(ctx, title, maxW, size * u * (tall ? 0.92 : 1), 800); y += T.size * 0.9;
+    ctx.fillStyle = color; if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 34 * u; }
+    for (const l of T.lines) { ctx.fillText(l, x, y); y += T.size * 1.04; }
+    ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+    if (sub) { const S = fitText(ctx, sub, maxW, 44 * u, 500, 2); ctx.fillStyle = subColor; y += 10 * u; for (const l of S.lines) { ctx.fillText(l, x, y); y += S.size * 1.32; } }
+    return y;
+  }
 
   function draw(ctx, W, H, styleId, t) {
     const u = Math.min(W, H) / 1080, tall = H > W, theme = THEMES[t.theme] || THEMES.start;
-    const title = t.title || theme.title, sub = t.sub ?? theme.sub, show = String(t.show || '').trim();
-    ctx.save(); ctx.textBaseline = 'alphabetic'; track(ctx, 0);
-    if (styleId === 'claro') {
-      ctx.fillStyle = '#f4f2ed'; ctx.fillRect(0, 0, W, H);
-      // Formas geométricas suaves na cor do tema.
-      ctx.globalAlpha = 0.16; ctx.fillStyle = theme.accent; ctx.beginPath(); ctx.arc(W * (tall ? 0.95 : 0.88), H * 0.18, 380 * u, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = theme.accent2; ctx.beginPath(); ctx.arc(W * (tall ? 0.1 : 0.78), H * (tall ? 0.9 : 0.95), 260 * u, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
-      const x = tall ? 90 * u : 150 * u, maxW = W - x * 2 - (tall ? 0 : 240 * u);
-      ctx.fillStyle = theme.accent; ctx.fillRect(x, H * (tall ? 0.36 : 0.3), 14 * u, 120 * u);
-      const T = fitText(ctx, title, maxW, (tall ? 120 : 132) * u, 800);
-      let y = H * (tall ? 0.36 : 0.3) + T.size * 0.82;
-      ctx.fillStyle = '#121418'; for (const l of T.lines) { ctx.fillText(l, x + 44 * u, y); y += T.size * 1.05; }
-      if (sub) { const S = fitText(ctx, sub, maxW, 46 * u, 500, 2); ctx.fillStyle = '#4b5160'; y += 18 * u; for (const l of S.lines) { ctx.fillText(l, x + 44 * u, y); y += S.size * 1.3; } }
-      if (show) { track(ctx, 6 * u); ctx.font = '700 ' + 30 * u + 'px system-ui, "Segoe UI", Arial, sans-serif'; ctx.fillStyle = '#121418'; ctx.fillText(show.toUpperCase(), x + 44 * u, H - (tall ? 160 : 110) * u); track(ctx, 0); }
-    } else if (styleId === 'faixa') {
-      ctx.fillStyle = '#0c0e13'; ctx.fillRect(0, 0, W, H);
-      // Faixa diagonal com o título, como uma vinheta de esporte.
-      const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, theme.accent); g.addColorStop(1, theme.accent2);
-      const band = (tall ? 300 : 260) * u, cy = H * (tall ? 0.46 : 0.5);
-      ctx.save(); ctx.translate(W / 2, cy); ctx.rotate(-0.07); ctx.fillStyle = g; ctx.fillRect(-W, -band / 2, W * 2, band);
-      ctx.fillStyle = 'rgba(0,0,0,.18)'; for (let i = -W; i < W; i += 46 * u) ctx.fillRect(i, -band / 2, 14 * u, band);
-      const T = fitText(ctx, title.toUpperCase(), W * (tall ? 0.86 : 0.8), (tall ? 110 : 128) * u, 900, 2);
-      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 18 * u;
-      let y = -((T.lines.length - 1) * T.size * 1.02) / 2 + T.size * 0.36; for (const l of T.lines) { ctx.fillText(l, 0, y); y += T.size * 1.02; }
-      ctx.restore();
-      ctx.textAlign = 'center';
-      if (sub) { const S = fitText(ctx, sub, W * 0.8, 44 * u, 600, 2); ctx.fillStyle = '#e8ecf5'; let y = cy + band / 2 + (tall ? 120 : 110) * u; for (const l of S.lines) { ctx.fillText(l, W / 2, y); y += S.size * 1.3; } }
-      if (show) { track(ctx, 8 * u); ctx.font = '800 ' + 30 * u + 'px system-ui, "Segoe UI", Arial, sans-serif'; ctx.fillStyle = theme.accent; ctx.fillText(show.toUpperCase(), W / 2, cy - band / 2 - (tall ? 120 : 90) * u); track(ctx, 0); }
+    const title = t.title || theme.title, sub = t.sub ?? theme.sub, label = String(t.show || '').trim();
+    const mx = (tall ? 90 : 150) * u;
+    ctx.save(); ctx.textBaseline = 'alphabetic'; track(ctx, 0); ctx.shadowBlur = 0;
+    if (styleId === 'vidro') {
+      // Vidro fosco: fundo em degradê vivo e um cartão translúcido com cantos arredondados.
+      const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, theme.accent2); g.addColorStop(1, theme.accent); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      orb(ctx, W * 0.12, H * 0.1, Math.max(W, H) * 0.55, '#ffffff', 0.32); orb(ctx, W * 0.92, H * 0.95, Math.max(W, H) * 0.6, '#000000', 0.35);
+      const cw = tall ? W - 120 * u : Math.min(W - 240 * u, 1380 * u), ch = tall ? 760 * u : 560 * u, cx = (W - cw) / 2, cy = (H - ch) / 2;
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 80 * u; ctx.shadowOffsetY = 30 * u; rr(ctx, cx, cy, cw, ch, 64 * u); ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fill(); ctx.restore();
+      const hl = ctx.createLinearGradient(0, cy, 0, cy + ch); hl.addColorStop(0, 'rgba(255,255,255,.34)'); hl.addColorStop(0.5, 'rgba(255,255,255,.04)'); hl.addColorStop(1, 'rgba(255,255,255,.12)');
+      rr(ctx, cx, cy, cw, ch, 64 * u); ctx.fillStyle = hl; ctx.fill(); ctx.lineWidth = 2.5 * u; ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.stroke();
+      const pad = 90 * u; textBlock(ctx, { x: cx + pad, y: cy + pad + (label ? 0 : 18 * u), maxW: cw - pad * 2, u, tall, title, sub, label, subColor: 'rgba(255,255,255,.9)', size: 120 });
+      // Três pontos de "aguarde".
+      for (let i = 0; i < 3; i++) { ctx.globalAlpha = 1 - i * 0.3; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx + pad + 10 * u + i * 34 * u, cy + ch - pad * 0.7, 9 * u, 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = 1;
+    } else if (styleId === 'minimal') {
+      // Minimal: fundo quase preto, tipografia grande, um anel de cor e marcas de canto.
+      ctx.fillStyle = '#0a0b0f'; ctx.fillRect(0, 0, W, H);
+      const ring = (tall ? 520 : 560) * u, rx = tall ? W * 0.8 : W * 0.9, ry = tall ? H * 0.88 : H * 0.52;
+      const og = ctx.createLinearGradient(rx - ring, ry - ring, rx + ring, ry + ring); og.addColorStop(0, theme.accent); og.addColorStop(1, theme.accent2);
+      ctx.strokeStyle = og; ctx.lineWidth = 3 * u; for (const [k, a] of [[1, 0.9], [0.78, 0.45], [0.56, 0.22]]) { ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(rx, ry, ring * k, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.globalAlpha = 0.9; ctx.lineWidth = 16 * u; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(rx, ry, ring, -1.9, -0.7); ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2 * u; const m = 54 * u, L = 40 * u;
+      for (const [x0, y0, dx, dy] of [[m, m, 1, 1], [W - m, m, -1, 1], [m, H - m, 1, -1], [W - m, H - m, -1, -1]]) { ctx.beginPath(); ctx.moveTo(x0 + dx * L, y0); ctx.lineTo(x0, y0); ctx.lineTo(x0, y0 + dy * L); ctx.stroke(); }
+      const y0 = tall ? H * 0.2 : H * 0.3;
+      ctx.fillStyle = og; ctx.fillRect(mx, y0 - 44 * u, 120 * u, 10 * u);
+      const yEnd = textBlock(ctx, { x: mx, y: y0 + (label ? 0 : -10 * u), maxW: tall ? W - mx * 2 : W * 0.5, u, tall, title, sub, label, tag: theme.accent, size: 136 });
+      ctx.fillStyle = 'rgba(255,255,255,.14)'; rr(ctx, mx, yEnd + 36 * u, 420 * u, 8 * u, 4 * u); ctx.fill();
+      const pg = ctx.createLinearGradient(mx, 0, mx + 420 * u, 0); pg.addColorStop(0, theme.accent); pg.addColorStop(1, theme.accent2); ctx.fillStyle = pg; rr(ctx, mx, yEnd + 36 * u, 160 * u, 8 * u, 4 * u); ctx.fill();
+    } else if (styleId === 'neon') {
+      // Neon: fundo escuro, texto com brilho e linhas de luz.
+      ctx.fillStyle = '#06030d'; ctx.fillRect(0, 0, W, H);
+      orb(ctx, W * 0.5, H * 0.5, Math.max(W, H) * 0.6, theme.accent2, 0.22); orb(ctx, W * 0.5, H * (tall ? 0.28 : 0.1), Math.max(W, H) * 0.5, theme.accent, 0.16);
+      const lg = ctx.createLinearGradient(0, 0, W, 0); lg.addColorStop(0, 'rgba(0,0,0,0)'); lg.addColorStop(0.25, theme.accent); lg.addColorStop(0.75, theme.accent2); lg.addColorStop(1, 'rgba(0,0,0,0)');
+      for (const yy of [H * (tall ? 0.16 : 0.2), H * (tall ? 0.84 : 0.8)]) { ctx.save(); ctx.shadowColor = theme.accent; ctx.shadowBlur = 26 * u; ctx.fillStyle = lg; ctx.fillRect(0, yy - 2 * u, W, 4 * u); ctx.restore(); }
+      const cxm = W / 2, bw = tall ? W - 160 * u : Math.min(W - 300 * u, 1320 * u), bh = tall ? 640 * u : 520 * u, bx = cxm - bw / 2, by = H / 2 - bh / 2;
+      ctx.save(); ctx.shadowColor = theme.accent; ctx.shadowBlur = 36 * u; ctx.lineWidth = 5 * u; const bg2 = ctx.createLinearGradient(bx, by, bx + bw, by + bh); bg2.addColorStop(0, theme.accent); bg2.addColorStop(1, theme.accent2); ctx.strokeStyle = bg2; rr(ctx, bx, by, bw, bh, 48 * u); ctx.stroke(); ctx.restore();
+      textBlock(ctx, { x: cxm, y: by + (label ? 76 : 96) * u, maxW: bw - 120 * u, u, tall, align: 'center', title, sub, label, tag: theme.accent, glow: theme.accent, subColor: 'rgba(255,255,255,.78)', size: 118 });
     } else {
-      // Estúdio: céu escuro com estrelas e órbitas na cor do tema.
-      const bg = ctx.createRadialGradient(W * 0.3, H * 0.2, 0, W * 0.3, H * 0.2, Math.max(W, H)); bg.addColorStop(0, '#1d1256'); bg.addColorStop(0.55, '#0a0b1f'); bg.addColorStop(1, '#04050c');
-      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-      const r = rand(1080); for (let i = 0; i < 220; i++) { ctx.globalAlpha = 0.2 + r() * 0.7; ctx.fillStyle = '#fff'; const s = (r() < 0.9 ? 1.4 : 2.6) * u; ctx.fillRect(r() * W, r() * H, s, s); }
-      ctx.globalAlpha = 1;
-      const og = ctx.createLinearGradient(W * 0.5, 0, W, H); og.addColorStop(0, theme.accent); og.addColorStop(1, theme.accent2);
-      const cx = tall ? W * 0.5 : W * 0.86, cyo = tall ? H * 0.8 : H * 0.55;
-      ctx.strokeStyle = og; for (const [rr, lw, a] of [[520, 3, 0.9], [400, 1.6, 0.55], [640, 1.2, 0.35]]) { ctx.globalAlpha = a; ctx.lineWidth = lw * u; ctx.beginPath(); ctx.ellipse(cx, cyo, rr * u, rr * 0.38 * u, -0.35, 0, Math.PI * 2); ctx.stroke(); }
-      ctx.globalAlpha = 1; ctx.fillStyle = og; ctx.beginPath(); ctx.arc(cx, cyo, 110 * u, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 0.35; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(cx + 34 * u, cyo + 26 * u, 100 * u, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
-      const x = tall ? 90 * u : 150 * u, maxW = tall ? W - 180 * u : W * 0.6;
-      let y = tall ? H * 0.22 : H * 0.34;
-      if (show) { track(ctx, 8 * u); ctx.font = '700 ' + 30 * u + 'px system-ui, "Segoe UI", Arial, sans-serif'; ctx.fillStyle = theme.accent; ctx.fillText(show.toUpperCase(), x, y); track(ctx, 0); y += 40 * u; }
-      const T = fitText(ctx, title, maxW, (tall ? 118 : 128) * u, 800); y += T.size * 0.86;
-      ctx.fillStyle = '#ffffff'; for (const l of T.lines) { ctx.fillText(l, x, y); y += T.size * 1.04; }
-      if (sub) { const S = fitText(ctx, sub, maxW, 46 * u, 500, 2); ctx.fillStyle = '#c8cffb'; y += 14 * u; for (const l of S.lines) { ctx.fillText(l, x, y); y += S.size * 1.3; } }
-      // Três pontos de "aguarde" na cor do tema.
-      for (let i = 0; i < 3; i++) { ctx.globalAlpha = 1 - i * 0.28; ctx.fillStyle = theme.accent; ctx.beginPath(); ctx.arc(x + 12 * u + i * 34 * u, y + 40 * u, 9 * u, 0, Math.PI * 2); ctx.fill(); }
-      ctx.globalAlpha = 1;
+      // Aurora (padrão): fundo escuro com luzes difusas na cor do tema, pontos finos e barra de carregamento.
+      ctx.fillStyle = '#05060f'; ctx.fillRect(0, 0, W, H);
+      const R = Math.max(W, H);
+      orb(ctx, W * 0.16, H * 0.12, R * 0.62, theme.accent2, 0.7); orb(ctx, W * 0.86, H * 0.86, R * 0.66, theme.accent, 0.55); orb(ctx, W * 0.74, H * 0.2, R * 0.34, theme.accent2, 0.3);
+      ctx.fillStyle = 'rgba(255,255,255,.07)'; for (let gx = 40 * u; gx < W; gx += 54 * u) for (let gy = 40 * u; gy < H; gy += 54 * u) ctx.fillRect(gx, gy, 2.2 * u, 2.2 * u);
+      const vg = ctx.createRadialGradient(W / 2, H / 2, R * 0.25, W / 2, H / 2, R * 0.85); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+      const y0 = tall ? H * 0.3 : H * 0.34;
+      const yEnd = textBlock(ctx, { x: mx, y: y0, maxW: tall ? W - mx * 2 : W * 0.66, u, tall, title, sub, label, tag: theme.accent, glow: theme.accent2, size: 132 });
+      ctx.fillStyle = 'rgba(255,255,255,.14)'; rr(ctx, mx, yEnd + 44 * u, 460 * u, 8 * u, 4 * u); ctx.fill();
+      const pg = ctx.createLinearGradient(mx, 0, mx + 460 * u, 0); pg.addColorStop(0, theme.accent); pg.addColorStop(1, theme.accent2); ctx.save(); ctx.shadowColor = theme.accent; ctx.shadowBlur = 16 * u; ctx.fillStyle = pg; rr(ctx, mx, yEnd + 44 * u, 190 * u, 8 * u, 4 * u); ctx.fill(); ctx.restore();
     }
     ctx.restore();
   }
 
   /* ---------- seção "Modelos prontos" na janela da ARTE ---------- */
   const saved = read();
-  const st = { theme: saved.theme === 'back' ? 'back' : 'start', texts: { start: { ...(saved.texts?.start || {}) }, back: { ...(saved.texts?.back || {}) } }, show: saved.show || '' };
+  const st = { theme: THEMES[saved.theme] ? saved.theme : 'start', texts: Object.fromEntries(Object.keys(THEMES).map(k => [k, { ...(saved.texts?.[k] || {}) }])), show: saved.show || '' };
   const box = make('details', 'arte-models'); box.open = true;
   const sum = make('summary', '', 'Modelos prontos'), tabs = make('div', 'arte-models-tabs'); tabs.setAttribute('role', 'radiogroup'); tabs.setAttribute('aria-label', 'Tema da arte');
   const titleIn = make('input'), subIn = make('input'), showIn = make('input'), grid = make('div', 'arte-models-grid'), hint = make('p', 'arte-note');
-  titleIn.maxLength = 60; subIn.maxLength = 90; showIn.maxLength = 40; showIn.placeholder = 'Ex.: Jornal da Manhã'; showIn.value = st.show;
+  titleIn.maxLength = 60; subIn.maxLength = 90; showIn.maxLength = 40; showIn.placeholder = 'Ex.: AO VIVO, INTERVALO, SUA MARCA'; showIn.value = st.show;
   const field = (label, input) => { const l = make('label', 'arte-models-field', label); l.append(input); return l; };
-  box.append(sum, tabs, field('Título', titleIn), field('Linha de apoio', subIn), field('Nome do programa (opcional)', showIn), grid, hint);
+  box.append(sum, tabs, field('Título', titleIn), field('Linha de apoio', subIn), field('Etiqueta (opcional)', showIn), grid, hint);
   const tabBtns = Object.entries(THEMES).map(([id, th]) => { const b = make('button', '', th.name); b.type = 'button'; b.setAttribute('role', 'radio'); b.onclick = () => { st.theme = id; paintFields(); paintThumbs(); remember(); }; tabs.append(b); return [id, b]; });
   const current = () => ({ theme: st.theme, title: st.texts[st.theme].title ?? THEMES[st.theme].title, sub: st.texts[st.theme].sub ?? THEMES[st.theme].sub, show: st.show });
   const remember = () => write({ theme: st.theme, texts: st.texts, show: st.show });
@@ -110,6 +128,7 @@
     for (const [id, b] of tabBtns) b.setAttribute('aria-checked', String(id === st.theme));
     const c = current(); titleIn.value = c.title; subIn.value = c.sub; titleIn.placeholder = THEMES[st.theme].title; subIn.placeholder = THEMES[st.theme].sub;
   }
+  document.fonts?.load?.('800 48px Inter').then(() => document.fonts.load('500 48px Inter')).then(() => paintThumbs()).catch(() => {});
   const size = () => window.andromedaFormat?.vertical ? [1080, 1920] : [1920, 1080];
   const thumbs = STYLES.map(s => {
     const b = make('button', 'arte-model'); b.type = 'button'; b.title = 'Criar a arte no estilo ' + s.name;
@@ -127,6 +146,7 @@
     });
   }
   async function create(style) {
+    try { await document.fonts?.load?.('800 48px Inter'); await document.fonts?.load?.('500 48px Inter'); } catch { /* sem fontes */ }
     const [W, H] = size(), c = document.createElement('canvas'); c.width = W; c.height = H;
     const t = current(); draw(c.getContext('2d'), W, H, style.id, t);
     const blob = await new Promise(r => c.toBlob(r, 'image/png'));

@@ -12,3 +12,11 @@ test('caixa POSIÇÕES (0.37.3): 4 posições da câmera do PREVIEW, gravar e ch
   assert.match(marks, /const camInPreview = \(\) =>/, 'sempre a câmera do PREVIEW');
   assert.match(ws, /if\(PRESETS\[currentModel\]\)\{const hidden=/, 'modelo pronto sem mexer recebe a arrumação nova, mantendo itens ocultos');
 });
+
+test('regressiva (0.37.4): tamanho do texto de 40 a 200 %, na janela do comando e na página GC e efeitos, salvo e valendo no ar', () => {
+  const r = read('public/rundown.js');
+  assert.match(r, /scale: 100/); assert.match(r, /countdown\.scale >= 40 && countdown\.scale <= 200/);
+  assert.match(r, /id="cdSizeQuick" type="range" min="40" max="200"/, 'controle na janela do comando REGRESSIVA');
+  assert.match(r, /id="cdSize" type="range" min="40" max="200"/, 'controle na página GC e efeitos');
+  assert.match(r, /\(c\.scale \|\| 100\) \/ 100/, 'o desenho usa o tamanho (tela cheia e canto)');
+});
