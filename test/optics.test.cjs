@@ -63,3 +63,13 @@ test('the gateway accepts legacy profiles, while new desk invitations are capped
   const desk = read('public/cam-desk.js');
   assert.match(desk, /value="3840x2160">4K · 30 fps · 16 Mbps/); assert.doesNotMatch(desk, /value="1920x1080@60"/);
 });
+
+test('aba AJUSTES (0.37.1): os parâmetros da câmera começam escondidos e abrem/fecham pela aba; fechar recolhe o ajuste aberto', () => {
+  const optics = read('docs/optics.js'), css = read('docs/cam.css');
+  assert.match(optics, /tab\.id = 'paramsTab'/, 'aba AJUSTES');
+  assert.match(optics, /setParams\(false\);/, 'começa escondido');
+  assert.match(optics, /bar\.hidden = !show; if \(!show && open\) toggle\(null\);/, 'fechar a aba fecha o ajuste aberto');
+  assert.match(optics, /host\.append\(tab, bar\)/);
+  assert.match(css, /body\[data-params="closed"\] \.params-row \{ display: none !important; \}/);
+  for (const f of ['optics.js', 'cam.css']) assert.equal(read('docs/' + f), read('public/cam/' + f), 'cópia da mesa igual à publicada: ' + f);
+});
