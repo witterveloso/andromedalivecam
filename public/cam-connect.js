@@ -53,8 +53,8 @@
     simpleState.textContent = on ? 'Pronto. As câmeras conectam de qualquer lugar: Wi-Fi, 4G ou 5G, na mesma rede ou não. Nada para configurar.'
       : direct ? 'Pronto, direto nesta mesa (sem servidor): Wi-Fi, 4G e 5G. Na 1ª vez, o celular avisa que o certificado é da própria mesa: toque em Avançado → Continuar (iPhone: Mostrar detalhes → visitar este site).'
       : 'Pronto no Wi-Fi desta mesa. Para o 4G/5G direto, sem servidor: ligue o UPnP no roteador (ou no modem, se houver dois) e veja "Rede móvel" nas opções avançadas. Ou ligue a Rede Andrômeda com a chave.';
-    keyRow.hidden = (on || direct) && !keyOpen; keyToggle.hidden = !(on || direct) || keyOpen; keyToggle.textContent = on ? 'Trocar a chave' : 'Usar a Rede Andrômeda (chave)';
-    keyNote.textContent = rede?.error ? rede.error : on ? 'Servidor ' + rede.origin.replace(/^https?:\/\//, '') + (rede.source === 'operador' ? '' : ' (configurado pela empresa)') : direct ? 'Endereço da mesa: ' + state.direct.public.replace(/^https:\/\//, '') : 'A chave vem do responsável técnico da empresa (Servidor Andrômeda).';
+    keyRow.hidden = (on || direct) && !keyOpen; keyToggle.hidden = !(on || direct) || keyOpen; keyToggle.textContent = on ? (rede.source === 'padrao' ? 'Usar outro servidor (chave)' : 'Trocar a chave') : 'Usar a Rede Andrômeda (chave)';
+    keyNote.textContent = rede?.error ? rede.error : on ? 'Servidor Andrômeda ' + rede.origin.replace(/^https?:\/\//, '') + (rede.source === 'padrao' ? ' (automático)' : rede.source === 'operador' ? '' : ' (configurado pela empresa)') : direct ? 'Endereço da mesa: ' + state.direct.public.replace(/^https:\/\//, '') : 'A chave vem do responsável técnico da empresa (Servidor Andrômeda).';
     keyNote.dataset.tone = rede?.error ? 'warn' : '';
   }
   keyToggle.onclick = () => { keyOpen = true; paintRede(); keyInput.focus(); };

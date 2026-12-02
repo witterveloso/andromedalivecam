@@ -55,3 +55,48 @@ test('mesa com a chave: convite sempre pelo Servidor Andrômeda (qualquer rede),
     assert(!ice2.some(u => /exemplo/.test(u)), 'retransmissão do servidor saiu');
   } finally { bridge.shutdown(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('Servidor Andrômeda padrão (como o vMix Call): mesa sem chave nem segredo pede credenciais temporárias e convida pelo servidor; fora do ar, segue direto', async () => {
+  const rede = await startRede({ port: 0, bind: '127.0.0.1', turnSecret: SECRET, turnPort: 0, publicIp: '127.0.0.1', onEvent: () => {} });
+  const url = 'http://127.0.0.1:' + rede.server.address().port, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rede-padrao-')), port = 3332;
+  const prev = process.env.ANDROMEDA_REDE_URL; process.env.ANDROMEDA_REDE_URL = url;
+  const bridge = createBridge({ dataDir: dir, port, relayBrokers: [], audit: createAudit({ write: false }) }); bridge.listen(); await once(bridge.server, 'listening');
+  const base = 'http://localhost:' + port, origin = { origin: base };
+  try {
+    const cred = await (await fetch(url + '/credenciais', { method: 'POST' })).json();
+    assert(cred.iceServers.some(x => x.username && x.credential), 'o servidor entrega credencial temporária');
+    let st; for (let i = 0; i < 40; i++) { st = await (await fetch(base + '/api/rede')).json(); if (st.configured) break; await new Promise(r => setTimeout(r, 100)); }
+    assert.equal(st.configured, true, 'ligou sozinha, sem chave'); assert.equal(st.padrao, true); assert.equal(st.source, 'padrao');
+    const s = await (await fetch(base + '/api/session')).json(), H = { 'X-Andromeda-Token': s.token, 'Content-Type': 'application/json', ...origin };
+    const inv = await (await fetch(base + '/api/cam/invite', { method: 'POST', headers: H, body: JSON.stringify({ slot: 0, name: 'CAM 1' }) })).json();
+    assert(inv.url.startsWith(url + '/cam/#r='), 'convite pelo servidor padrão: ' + inv.url);
+    const ice = (await (await fetch(base + '/api/ice', { headers: H })).json()).iceServers;
+    assert(ice.some(x => x.username && [].concat(x.urls).some(u => u.startsWith('turn:127.0.0.1:'))), 'retransmissão do servidor com credencial temporária');
+    assert(!fs.readdirSync(dir).some(f => fs.readFileSync(path.join(dir, f), 'utf8').includes(SECRET)), 'nenhum segredo do servidor no computador da mesa');
+  } finally { bridge.shutdown(); rede.close(); if (prev === undefined) delete process.env.ANDROMEDA_REDE_URL; else process.env.ANDROMEDA_REDE_URL = prev; fs.rmSync(dir, { recursive: true, force: true }); }
+  // Servidor fora do ar: a mesa não manda convite para ele.
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'rede-fora-')); process.env.ANDROMEDA_REDE_URL = 'http://127.0.0.1:9';
+  const b2 = createBridge({ dataDir: dir2, port: 3334, relayBrokers: [], audit: createAudit({ write: false }) }); b2.listen(); await once(b2.server, 'listening');
+  try {
+    await new Promise(r => setTimeout(r, 400));
+    const st = await (await fetch('http://localhost:3334/api/rede')).json(); assert.equal(st.configured, false); assert.equal(st.padrao, true);
+    const s = await (await fetch('http://localhost:3334/api/session')).json();
+    const inv = await (await fetch('http://localhost:3334/api/cam/invite', { method: 'POST', headers: { 'X-Andromeda-Token': s.token, 'Content-Type': 'application/json', origin: 'http://localhost:3334' }, body: JSON.stringify({ slot: 0, name: 'CAM 1' }) })).json();
+    assert(!String(inv.url || '').startsWith('http://127.0.0.1:9'), 'servidor fora do ar não entra no convite: ' + inv.url);
+  } finally { b2.shutdown(); if (prev === undefined) delete process.env.ANDROMEDA_REDE_URL; else process.env.ANDROMEDA_REDE_URL = prev; fs.rmSync(dir2, { recursive: true, force: true }); }
+});
+
+test('retransmissão do servidor: só para quem está conectado ao ponto de encontro; credenciais com limite por endereço', async () => {
+  const { WebSocket } = require('ws');
+  const rede = await startRede({ port: 0, bind: '127.0.0.1', turnSecret: SECRET, turnPort: 0, onEvent: () => {} });
+  try {
+    assert.equal(rede.broker.isOnline('127.0.0.1'), false);
+    const ws = new WebSocket('ws://127.0.0.1:' + rede.server.address().port + '/mqtt', 'mqtt'); await once(ws, 'open');
+    await new Promise(r => setTimeout(r, 50));
+    assert.equal(rede.broker.isOnline('127.0.0.1'), true); assert.equal(rede.broker.isOnline('::ffff:127.0.0.1'), true);
+    ws.close(); await once(ws, 'close'); await new Promise(r => setTimeout(r, 50));
+    assert.equal(rede.broker.isOnline('127.0.0.1'), false, 'saiu do ponto de encontro: a retransmissão não entrega mais para ele');
+    let last = 0; for (let i = 0; i < 62; i++) last = (await fetch('http://127.0.0.1:' + rede.server.address().port + '/credenciais', { method: 'POST' })).status;
+    assert.equal(last, 429, 'limite de credenciais por endereço');
+  } finally { rede.close(); }
+});
