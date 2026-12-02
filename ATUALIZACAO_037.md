@@ -1,5 +1,33 @@
 # Andrômeda Live 0.37 — visual profissional: mesa inteira numa tela, Central de transmissão e estado da live sempre à vista
 
+## 0.37.7 — auditoria geral: a live só sai do ar quando o operador manda
+
+Revisão de todos os processos: serviço local, envio às plataformas, gravação, câmeras (Wi-Fi/4G/5G), PONTO, mesa remota, programa Windows, licença e dependências.
+
+**O que foi verificado e está em ordem**
+- **Serviço local:** só atende o próprio computador (127.0.0.1), confere a origem de cada pedido e exige o token da sessão em tudo que muda algo. Proteção contra sites maliciosos abertos no mesmo computador.
+- **Câmeras pela internet:** convites com chave de 192 bits, que expiram após 7 dias sem uso. Limite de mensagens por câmera, conteúdo filtrado, e a mesa só entra com o token da sessão.
+- **Gravação:** grava em MKV durante a live (resiste a queda de energia ou travamento) e converte para MP4 no fim. Falha do disco retoma sozinha numa parte nova, juntada no fim.
+- **Programa Windows:** janela isolada (contextIsolation + sandbox), sem console de desenvolvedor no instalado, e câmera/microfone só para a própria mesa.
+- **Licença:** assinatura Ed25519 presa ao código do computador. Observação: a chave pública ainda não está no instalador, então o licenciamento segue desligado (fase de testes). Antes de vender, incluir `license-public.pem`.
+- **Ensaios ponta a ponta (navegador real):** todos passaram, inclusive tela travada, 7 plataformas juntas, saídas leves, câmera ao vivo, conexão rápida, PONTO e layout Estúdio. Também passaram os 216 testes automáticos e os de interface.
+
+**Falhas encontradas e corrigidas**
+1. **Segurança (alta):** a biblioteca de conexões `ws` 8.22.1 permitia esgotar a memória da mesa pela rede. Atualizada para 8.23.0.
+2. **Segurança:** o ponto de encontro da mesa remota (`/mqtt`), exposto à internet pela conexão direta, contava conexões pelo cabeçalho `X-Forwarded-For`. Quem conecta pode inventar esse cabeçalho, burlar o limite de 120 conexões por minuto e encher a memória com endereços falsos. Agora a mesa usa o endereço real; só o servidor da empresa (atrás do proxy) confia no cabeçalho. A tabela de endereços também é limpa.
+3. **Segurança (baixa):** a trava de navegação do programa comparava o endereço só pelo começo do texto (`localhost:31801` passava por `localhost:3180`). Agora compara a origem exata.
+4. **A live caía se o microfone adicional desconectasse** (cabo, USB, Bluetooth). Agora a live continua com as outras fontes e a mesa pega o microfone de volta sozinha.
+5. **A live caía com acúmulo de vídeo no motor reserva** (computador sem codificador no navegador). Agora a mesa para de capturar, esvazia o envio, pede codificador novo e retoma, com o modo leve ligado. As plataformas reconectam por cerca de 1 s e a live segue.
+6. **A live caía quando o codificador do serviço atrasava e a fila enchia.** Agora ele é reiniciado com fila limpa, sem limite de vezes.
+7. Registros de erro de cada destino com tamanho limitado (evita crescer sem fim em lives muito longas). Aviso de "codificador reiniciado" com texto correto (antes dizia "resolução reduzida").
+8. Ensaio do PONTO instável (media a voz do apresentador por pouco tempo e às vezes pegava silêncio). Janela de medição ampliada.
+
+**Pendências conscientes**
+- Ferramentas de montagem do instalador (não vão para o computador do cliente) têm avisos: `tar` (alto), `cross-spawn` (crítico), `minimatch` e `terser` (moderados). As versões corrigidas saíram há menos de 2 semanas, e a `cross-spawn` lançou 3 versões em 9 horas. Por segurança contra pacotes adulterados, atualizo depois de 2 semanas de uso público.
+- O instalador sai **sem assinatura digital** porque o certificado não está configurado no GitHub (`WIN_CSC_LINK`). Por isso o Windows mostra o aviso do SmartScreen. Para remover, é preciso comprar um certificado de assinatura de código.
+
+**Novos ensaios:** `test/live-resiliente-e2e.cjs` (microfone cai e volta; acúmulo de vídeo retomado), codificador congelado em `test/selfheal.test.cjs` e `test/rede-limite.test.cjs` (limite por endereço). Cada um falha no código antigo e passa no novo.
+
 ## 0.37.6 — câmera no 4G/5G, live sem limite de tempo e gravação 16:9 + 9:16 juntas
 
 **Câmera no 4G/5G (roteador sem UPnP)**

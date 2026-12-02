@@ -149,7 +149,7 @@ function createWindow() {
     child.maximize();
     // F11 vai para a página (a mesa decide: comando atribuído ou tela cheia desta janela).
   });
-  contents.on('will-navigate', (event, url) => { if (!url.startsWith(ORIGIN)) { event.preventDefault(); if (/^https?:\/\//.test(url)) shell.openExternal(url); } });
+  contents.on('will-navigate', (event, url) => { let same = false; try { same = new URL(url).origin === ORIGIN; } catch { /* endereço inválido */ } if (!same) { event.preventDefault(); if (/^https?:\/\//.test(url)) shell.openExternal(url); } });
   // A mesa pede confirmação ao sair durante um envio (beforeunload); aqui ela vira uma pergunta clara.
   contents.on('will-prevent-unload', event => {
     if (closeGuard.confirmed) { event.preventDefault(); return; } // a pergunta de fechar já avisou sobre o envio

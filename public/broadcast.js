@@ -438,7 +438,19 @@
         if (epoch !== liveTx.epoch) { mic.getTracks().forEach(t => t.stop()); return; }
         liveTx.micStream = mic; const gain = ac.createGain(), analyser = ac.createAnalyser(); analyser.fftSize = 256;
         liveTx.micNode = ac.createMediaStreamSource(mic); liveTx.micNode.connect(gain).connect(analyser).connect(window.audioMixer.master); liveTx.gain = gain; liveTx.analyser = analyser; setGain();
-        mic.getAudioTracks()[0].onended = () => { if (busyTx()) finishTransport('Microfone desconectado. O envio foi interrompido.'); };
+        // Microfone caiu (cabo, USB, Bluetooth): a live continua com as outras fontes do mixer e a mesa tenta pegar o microfone de volta.
+        const watchMic = stream => { stream.getAudioTracks()[0].onended = () => {
+          if (!busyTx() || epoch !== liveTx.epoch) return;
+          try { liveTx.micNode?.disconnect(); } catch { /* já solto */ }
+          log('Microfone desconectado. A transmissão continua com as outras fontes; tentando o microfone de novo…'); txStatus('Microfone desconectado: a live continua no ar.');
+          const retry = async () => { if (!busyTx() || epoch !== liveTx.epoch) return;
+            try { const again = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false });
+              if (!busyTx() || epoch !== liveTx.epoch) { again.getTracks().forEach(t => t.stop()); return; }
+              liveTx.micStream = again; liveTx.micNode = ac.createMediaStreamSource(again); liveTx.micNode.connect(liveTx.gain); watchMic(again); log('Microfone de volta no ar.');
+            } catch { liveTx.micRetry = setTimeout(retry, 3000); } };
+          liveTx.micRetry = setTimeout(retry, 1500);
+        }; };
+        watchMic(mic);
       }
       // Saída: 1080p30 (ou 4K30). Regra do produto: nunca abaixo de 1080p a 30 fps.
       const fixed = ['fixed','fixed4k'].includes(model.policy) && !liveTx.calibrating; let outRes = fixed ? (model.policy==='fixed4k'?'2160p':'1080p') : (model.resolution === '2160p' ? '2160p' : '1080p'); clearCap(); // regra: nunca abaixo de 1080p30
@@ -599,11 +611,25 @@
         rec.ondataavailable = e => {
           if (epoch !== liveTx.epoch || !e.data.size) return;
           if (socket.readyState !== WebSocket.OPEN) { finishTransport('A conexão com o serviço local foi perdida.'); return; }
-          if (liveTx.pending + e.data.size > (dual ? 12 : 8) * 1024 * 1024 || socket.bufferedAmount > (dual ? 10 : 6) * 1024 * 1024) { finishTransport('Acúmulo de vídeo: o computador não está acompanhando. Feche aplicações pesadas ou reduza o bitrate (a resolução fica em 1080p).'); return; }
+          if (liveTx.pending + e.data.size > (dual ? 12 : 8) * 1024 * 1024 || socket.bufferedAmount > (dual ? 10 : 6) * 1024 * 1024) { recoverBacklog(); return; }
           const chunk = dual ? new Blob([new Uint8Array([channel]), e.data]) : e.data;
           liveTx.pending += chunk.size; socket.send(chunk);
         };
         rec.onerror = () => finishTransport('O navegador interrompeu a captura de vídeo. Reinicie o envio.');
+      };
+      // Acúmulo de vídeo no motor reserva: em vez de tirar a live do ar, a mesa para de capturar, deixa o envio esvaziar,
+      // pede ao serviço um codificador novo e volta a capturar (alguns segundos de imagem parada; a live continua).
+      const recoverBacklog = () => {
+        if (liveTx.draining || epoch !== liveTx.epoch) return; liveTx.draining = true; window.andromedaLight = true;
+        log('Acúmulo de vídeo: o computador não acompanhou. A mesa esvazia o envio e retoma sozinha (modo leve ligado); a live continua no ar.');
+        for (const r of [recorder, recorderV]) if (r) { r.ondataavailable = null; r.onerror = null; try { if (r.state !== 'inactive') r.stop(); } catch { /* já parado */ } }
+        const t0 = Date.now(), wait = setInterval(() => {
+          if (epoch !== liveTx.epoch || socket.readyState !== WebSocket.OPEN) { clearInterval(wait); liveTx.draining = false; return; }
+          if (socket.bufferedAmount > 256 * 1024 && Date.now() - t0 < 15000) return;
+          clearInterval(wait); liveTx.pending = 0;
+          socket.send(JSON.stringify({ type: 'resync', reason: 'envio esvaziado depois de acúmulo' }));
+          reopen('h'); if (recorderV) reopen('v'); liveTx.draining = false;
+        }, 200);
       };
       if (recorder) pipe(recorder, 0); if (recorderV) pipe(recorderV, 1);
       // ---- Motor próprio ----

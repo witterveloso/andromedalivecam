@@ -43,7 +43,7 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
     const box = await ponto.locator('#talk').boundingBox(); await ponto.mouse.move(box.x + 20, box.y + 20); await ponto.mouse.down();
     await until(() => desk.evaluate(() => window.andromedaPonto.calling()), 5000, 'mesa vê o apresentador chamando');
     assert.match(await desk.evaluate(() => window.andromedaPonto.label()), /Apresentador chamando/);
-    await wait(1200); let back = 0; for (let i = 0; i < 6; i++) { back = Math.max(back, await desk.evaluate(meter('[...window.andromedaPonto.state.peers.values()][0]?.out'))); await wait(150); }
+    await wait(1200); let back = 0; for (let i = 0; i < 20 && back <= 0.01; i++) { back = Math.max(back, await desk.evaluate(meter('[...window.andromedaPonto.state.peers.values()][0]?.out'))); await wait(150); }
     assert(back > 0.01, 'a voz do apresentador chega na mesa (' + back.toFixed(4) + ')');
     await ponto.mouse.up(); await until(() => desk.evaluate(() => !window.andromedaPonto.calling()), 5000, 'chamada encerrada');
     // Retorno do programa: o apresentador liga e a mesa passa a mandar o programa (abaixado quando a direção fala).

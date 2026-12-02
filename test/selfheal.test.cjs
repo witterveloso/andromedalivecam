@@ -11,7 +11,7 @@ const feed = (ws, bytes, from = 0) => { const step = Math.ceil(bytes.length / 90
 const duration = f => { const p = spawnSync(exe, ['-hide_banner', '-i', f], { encoding: 'utf8' }), m = /Duration: (\d+):(\d+):([\d.]+)/.exec(p.stderr); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : 0; };
 
 // Sessão só de gravação; "kills" diz em que segundos matar o codificador. O navegador simulado reabre o gravador ao receber "restart".
-async function session(port, { resync = true, kills = [2], killAtFrames = 0, killRecorderAtFrames = 0, reopen = true, durationMs = 7000 }) {
+async function session(port, { resync = true, kills = [2], killAtFrames = 0, killRecorderAtFrames = 0, stallAtFrames = 0, reopen = true, durationMs = 7000 }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'andromeda-heal-')), source = path.join(dir, 'source.webm'); makeWebm(source); const bytes = fs.readFileSync(source);
   const children = [], spawnProcess = (cmd, args, opts) => { const c = spawn(cmd, args, opts); children.push({ c, args }); return c; };
   const audit = createAudit({ write: false }), bridge = createBridge({ port, ffmpeg: exe, spawnProcess, audit }); bridge.listen(); await once(bridge.server, 'listening');
@@ -25,6 +25,8 @@ async function session(port, { resync = true, kills = [2], killAtFrames = 0, kil
         if (m.type === 'ready' && !seen.slice(0, -1).some(x => x.type === 'ready')) { timer = feed(ws, bytes); if (!killAtFrames) kills.forEach(sec => timers.push(setTimeout(killEncoder, sec * 1000))); timers.push(setTimeout(() => ws.send(JSON.stringify({ type: 'stop' })), durationMs)); }
         // Em computadores lentos (Windows no CI) o FFmpeg demora a gravar; matar só depois de haver imagem evita testar um arquivo vazio.
         if (killAtFrames && !killed && m.type === 'sending' && m.frames >= killAtFrames) { killed = true; killEncoder(); }
+        // Codificador congelado (computador sem fôlego): a fila de entrada enche; o serviço deve reiniciá-lo, não derrubar a live.
+        if (stallAtFrames && !killed && m.type === 'sending' && m.frames >= stallAtFrames) { killed = true; clearInterval(timer); children.filter(x => x.args.includes('tee')).at(-1)?.c.kill('SIGSTOP'); const junk = bytes.subarray(4000); for (let i = 0; i < Math.ceil(9.5 * 1024 * 1024 / junk.length); i++) ws.send(junk); }
         // Disco da gravação falhando: só o gravador (Gravação Andrômeda) cai; o codificador e a transmissão nem percebem.
         if (killRecorderAtFrames && !killed && m.type === 'sending' && m.frames >= killRecorderAtFrames) { killed = true; children.filter(x => x.args.includes('matroska') && x.args.includes('pipe:0')).at(-1)?.c.kill('SIGKILL'); }
         if (m.type === 'restart' && reopen) { clearInterval(timer); for (let i = 0; i < 3; i++) ws.send(bytes.subarray(40000 + i * 3000, 43000 + i * 3000)); /* restos do gravador antigo: sem cabeçalho */ ws.send(bytes.subarray(0, 1)); setTimeout(() => { timer = feed(ws, bytes, 1); }, 100); /* como o Chrome: 1º pedaço de 1 byte, o resto do cabeçalho no seguinte */ }
@@ -81,5 +83,19 @@ test('no ar por tempo indeterminado (0.37.6): o codificador cai 4 vezes seguidas
   try {
     assert(seen.filter(m => m.type === 'restart').length >= 4, 'reiniciou a 4ª queda também (' + seen.filter(m => m.type === 'restart').length + ')');
     assert(!seen.some(m => m.type === 'error'), 'nenhuma queda encerra a sessão com erro: ' + JSON.stringify(seen.filter(m => m.type === 'error')));
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+});
+
+test('codificador atrasado: a fila de entrada enche, o codificador é reiniciado com fila limpa e a live continua (auditoria 0.37.7)', async t => {
+  if (!exe || process.platform === 'win32') return t.skip('precisa de SIGSTOP (Linux/macOS)');
+  const { seen, audit, dir } = await session(3304, { kills: [], stallAtFrames: 30, durationMs: 12000 });
+  try {
+    assert(!seen.some(m => m.type === 'error'), 'a live não caiu: ' + JSON.stringify(seen.filter(m => m.type === 'error')));
+    assert(seen.some(m => m.type === 'notice' && /atrasou: reiniciando com fila limpa/.test(m.message)), 'a mesa foi avisada');
+    assert(seen.some(m => m.type === 'restart'), 'o navegador recebeu o pedido de cabeçalho novo');
+    assert(audit.since(0).some(e => e.code === 'reinicio'));
+    const i = seen.findIndex(m => m.type === 'restart'), after = seen.slice(i).filter(m => m.type === 'sending');
+    assert(after.length && after.at(-1).frames > 30, 'quadros voltaram a sair depois do reinício');
+    assert(seen.some(m => m.type === 'stopped'), 'só termina quando o operador para');
   } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });

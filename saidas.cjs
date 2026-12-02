@@ -172,7 +172,7 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
     Object.assign(o, { child, ending: false, fedAt: 0, sentBytes: 0, advancedAt: 0, framesOut: 0, frameMoved: false, progress: '', stderr: '', launchedAt: now() });
     emit(o, o.everSent ? 'retrying' : 'connecting', o.everSent ? o.reason || 'reconectando' : '');
     child.stdin.on('error', () => { /* o processo saiu: o fechamento decide o que fazer */ });
-    child.on('error', () => { o.stderr += 'spawn failed'; });
+    child.on('error', () => { o.stderr = (o.stderr + 'spawn failed').slice(-4096); });
     child.stderr.on('data', d => { o.stderr = (o.stderr + redact(d.toString(), { destinations: [o.dest] })).slice(-4096); });
     child.stdio[3].on('data', d => {
       o.progress += d.toString(); let i;
@@ -226,7 +226,7 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
     for (const o of outputs.values()) {
       if (!o.child || o.ending || !o.want) continue;
       const stuck = o.state === 'sending' ? o.advancedAt && t - o.advancedAt > (o.dest.stallMs || STALL_MS) : o.fedAt && t - o.fedAt > (o.dest.stallMs || CONNECT_MS);
-      if (stuck) { o.stderr += o.state === 'sending' ? ' timed out (parou de enviar)' : ' timed out (sem resposta)'; try { o.child.kill('SIGKILL'); } catch { /* já saiu */ } }
+      if (stuck) { o.stderr = (o.stderr + (o.state === 'sending' ? ' timed out (parou de enviar)' : ' timed out (sem resposta)')).slice(-4096); try { o.child.kill('SIGKILL'); } catch { /* já saiu */ } }
     }
   }, tickMs);
   watch.unref?.();
