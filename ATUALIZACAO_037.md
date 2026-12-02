@@ -11,7 +11,7 @@
 **Live no ar por tempo indeterminado**
 - **A live só termina quando o operador para.** Se a mesa ficar sem mandar imagem (tela travada, computador ocupado), o serviço avisa ("a live continua no ar"), pede imagem nova de 10 em 10 s e registra no log quando ela volta. Antes, 10 s de silêncio encerravam a transmissão.
 - Reinícios do codificador sem limite de quantidade, com espera crescente se repetirem. O motor dedicado se reinicia sozinho em vez de encerrar a transmissão.
-- **A mesa não trava ao conectar:** enquanto conecta com as plataformas, e por 10 s depois, a mesa compõe a imagem em modo leve (a saída continua em 30 q/s).
+- **A mesa não trava ao conectar:** enquanto conecta com as plataformas, a mesa compõe a imagem em modo leve. Quando a imagem começa a ir para o ar, volta às 30 composições por segundo.
 
 **Motor multiplataforma reforçado**
 - Os destinos entram um a um, a cada 150 ms, em vez de todos de uma vez (menos pico de CPU e de rede na largada).
