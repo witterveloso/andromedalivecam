@@ -2,6 +2,19 @@
 
 O Andrômeda Cam (app da câmera no celular) envia a imagem pelo 4G/5G do mesmo jeito que pelo Wi-Fi. Tudo passa por **código próprio da Andrômeda**. Não depende de Cloudflare, Google, Twilio, Tailscale nem de servidores MQTT públicos.
 
+## O jeito simples (0.38): Servidor Andrômeda + chave da rede
+
+Com o **Servidor Andrômeda** no ar e a **chave da Rede Andrômeda** colada na mesa, a câmera conecta de qualquer rede:
+- a mesa pode estar no Wi-Fi ou no cabo;
+- o celular pode estar no Wi-Fi, no 4G ou no 5G, na mesma rede ou não.
+
+Não é preciso roteador com UPnP, abrir portas nem aceitar aviso de certificado.
+- **Servidor:** `cd cloud/rede && sudo ./instalar.sh cam.suaempresa.com.br`. O script mostra a chave no fim.
+- **Mesa:** em Convites → Conexão das câmeras, cole a chave e toque em **Ligar**, uma vez só.
+- **Caminho da imagem:** vai direto do celular à mesa sempre que a rede deixa. A retransmissão do servidor só entra quando a rede bloqueia.
+
+Detalhes em `ATUALIZACAO_038.md`. As seções abaixo descrevem a conexão direta, que continua disponível em **Opções avançadas de rede**.
+
 ## Por que o 5G falhava
 
 - **A operadora esconde o celular.** No 4G/5G, o celular fica atrás de um endereço compartilhado (CGNAT). O caminho direto entre o celular e a mesa não existe: a câmera "conecta", mas a imagem não chega.

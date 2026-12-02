@@ -16,9 +16,9 @@
     ['gateway', 'Endereço próprio', 'Servidor da Rede Andrômeda da empresa, com domínio próprio.'],
   ];
 
-  const title = step.querySelector('h4'); title.lastChild.textContent = 'Como os celulares se conectam';
+  const title = step.querySelector('h4'); title.lastChild.textContent = 'Conexão das câmeras';
   const intro = flow.querySelector('.invite-head p');
-  if (intro) intro.textContent = 'Escolha como os celulares chegam à mesa, gere um convite por câmera e envie o link ou o QR code. A imagem vai direto do celular para este computador.';
+  if (intro) intro.textContent = 'Escolha a câmera, toque em Gerar convite e aponte o celular para o QR code. Pronto: a imagem chega na mesa.';
   const urlField = $('#camPublicURL').closest('label'), save = $('#camSaveURL');
 
   const choices = make('div', 'link-modes'); choices.setAttribute('role', 'radiogroup'); choices.setAttribute('aria-label', 'Como os celulares se conectam');
@@ -36,7 +36,37 @@
   ip.id = 'camLanAddress'; activate.type = 'button'; activate.id = 'camLanActivate'; ipLabel.append(ip); lanBox.append(ipLabel, activate, lanNote);
   const gatewayBox = make('div', 'link-gateway'); gatewayBox.append(urlField, save);
   detail.append(internet, lanBox, gatewayBox);
-  step.replaceChildren(title, choices, detail);
+  // Rede Andrômeda: o caminho simples. Com a chave, a câmera chega de qualquer rede (Wi-Fi, 4G, 5G, mesma rede ou não), sem roteador.
+  const simple = make('div', 'net-simple'); simple.id = 'redeAndromeda';
+  const simpleState = make('p', 'net-simple-state'), keyRow = make('div', 'net-key'), keyInput = make('input'), keySave = make('button', '', 'Ligar'), keyNote = make('p', 'link-note'), keyToggle = make('button', 'net-key-toggle', 'Trocar a chave');
+  keyInput.id = 'redeKey'; keyInput.type = 'password'; keyInput.autocomplete = 'off'; keyInput.spellcheck = false; keyInput.placeholder = 'Cole aqui a chave da Rede Andrômeda (começa com AR1.)';
+  keySave.type = 'button'; keySave.id = 'redeKeySave'; keyToggle.type = 'button';
+  keyRow.append(keyInput, keySave); simple.append(simpleState, keyRow, keyNote, keyToggle);
+  const advanced = make('details', 'net-advanced'), advSummary = make('summary', '', 'Opções avançadas de rede');
+  advanced.append(advSummary, choices, detail);
+  step.replaceChildren(title, simple, advanced);
+  let rede = null, keyOpen = false;
+  function paintRede() {
+    const on = !!rede?.configured;
+    simple.dataset.tone = on ? 'ok' : 'warn';
+    simpleState.textContent = on ? 'Pronto. As câmeras conectam de qualquer lugar: Wi-Fi, 4G ou 5G, na mesma rede ou não. Nada para configurar.'
+      : 'Pronto no Wi-Fi desta mesa. Para câmeras no 4G/5G ou em outra rede, ligue a Rede Andrômeda: cole a chave uma vez só.';
+    keyRow.hidden = on && !keyOpen; keyToggle.hidden = !on || keyOpen;
+    keyNote.textContent = rede?.error ? rede.error : on ? 'Servidor ' + rede.origin.replace(/^https?:\/\//, '') + (rede.source === 'operador' ? '' : ' (configurado pela empresa)') : 'A chave vem do responsável técnico da empresa (Servidor Andrômeda).';
+    keyNote.dataset.tone = rede?.error ? 'warn' : '';
+  }
+  keyToggle.onclick = () => { keyOpen = true; paintRede(); keyInput.focus(); };
+  keySave.onclick = async () => {
+    keySave.disabled = true;
+    try {
+      const s = await (await fetch('/api/session')).json();
+      const r = await fetch('/api/rede', { method: 'POST', headers: { 'X-Andromeda-Token': s.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ key: keyInput.value }) });
+      const out = await r.json(); if (!r.ok || out.error) throw Error(out.error || 'Não foi possível ligar a Rede Andrômeda.');
+      rede = out; keyOpen = false; keyInput.value = ''; setupMessage(out.configured ? 'Rede Andrômeda ligada. Gere os convites: as câmeras conectam de qualquer rede.' : 'Rede Andrômeda desligada.');
+    } catch (e) { rede = { ...(rede || {}), error: e.message }; }
+    finally { keySave.disabled = false; paintRede(); }
+  };
+  keyInput.onkeydown = e => { if (e.key === 'Enter') keySave.click(); };
 
   let state = null, busy = false, pending = null;
   function paint() {
@@ -53,9 +83,9 @@
       internet.textContent = d.public ? 'Pronto: conexão direta Andrômeda em ' + d.public + ' (Wi-Fi, 4G e 5G). Na 1ª vez, o celular avisa que o certificado é da própria mesa: toque em Avançado → Continuar (iPhone: Mostrar detalhes → visitar este site).'
         : state.company ? 'Pronto: pelo servidor da Rede Andrômeda da empresa (Wi-Fi, 4G e 5G).'
         : checking ? 'Pronto no Wi-Fi da mesa. Abrindo as portas no roteador para o 4G/5G…'
-        : 'Pronto no Wi-Fi da mesa. Para o 4G/5G, o roteador precisa abrir as portas: veja "Rede móvel (4G/5G)" abaixo.';
+        : 'Conexão direta: pronta no Wi-Fi da mesa. Para o 4G/5G sem a Rede Andrômeda, o roteador precisa abrir as portas (Rede móvel, abaixo).';
       internet.dataset.tone = mobile || checking ? 'ok' : 'warn';
-      const tb = document.querySelector('#turnBox'); if (tb && !mobile && !checking && !tb.dataset.autoOpened) { tb.open = true; tb.dataset.autoOpened = '1'; }
+      // Sem a Rede Andrômeda, o roteador fica nas opções avançadas: só quem quiser a conexão direta mexe nisso.
     }
     const current = ip.value;
     ip.replaceChildren(...(state.lanAddresses || []).map(a => new Option(a.address + ' · ' + a.name + (a.vpn ? ' (VPN)' : ''), a.address)));
@@ -76,7 +106,7 @@
   }
   activate.onclick = () => choose('lan', ip.value);
   async function refresh() {
-    try { const r = await fetch('/api/cam/status', { cache: 'no-store' }); if (r.ok) { const s = await r.json(); state = s.mode ? s : { ...s, mode: 'cloud' }; paint(); } } catch { /* serviço fechado */ }
+    try { const r = await fetch('/api/cam/status', { cache: 'no-store' }); if (r.ok) { const s = await r.json(); state = s.mode ? s : { ...s, mode: 'cloud' }; if (s.rede) rede = { ...s.rede, error: rede?.error && !s.rede.configured ? rede.error : s.rede.error }; paint(); paintRede(); } } catch { /* serviço fechado */ }
   }
   setInterval(() => { if (!document.hidden && !flow.closest('[hidden]')) refresh(); }, 5000);
   refresh();
@@ -102,7 +132,7 @@
     '<div class="turn-manual-row"><input id="turnHost" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="IP público ou nome fixo (ex.: 189.12.34.56)" aria-label="Endereço público da mesa"><button type="button" id="turnHostSave">Salvar e verificar</button><button type="button" id="turnHostClear" hidden>Remover</button></div>' +
     '<p class="link-note" id="turnHostNote" role="status"></p></div>' +
     '<div class="turn-actions"><button type="button" id="turnSave">Testar o roteador de novo</button><span id="turnMessage" class="link-note" role="status"></span></div>';
-  step.append(box);
+  (step.querySelector('.net-advanced') || step).append(box);
   const q = s => box.querySelector(s);
   function paint(s) {
     const state = q('#turnState');

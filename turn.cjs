@@ -147,6 +147,8 @@ function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, p
   return {
     // Lista enviada a cada câmera e à mesa no início da negociação: a retransmissão desta mesa e a da empresa, se houver.
     servers() { return [...STUN, ...ownServers(), ...networkServers()]; },
+    // Rede Andrômeda trocada com o programa aberto (chave colada pelo operador).
+    setNetwork(next) { network = next?.urls?.length && next.secret ? { urls: cleanUrls(next.urls), secret: next.secret } : null; },
     publicAddress,
     status() {
       const ownState = { ready: !!own.server || !!network, network: network ? network.urls : null, error: own.server ? '' : own.error, port: own.port, directPort, lan: own.lan, lans: own.lans,

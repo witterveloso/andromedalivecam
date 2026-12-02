@@ -22,7 +22,7 @@ const q = s => document.querySelector(s);
 const root = q('body');
 const cam = {
   stream: null, ws: null, pcs: new Map(), ice: [],
-  key: firstInvite?.key || '', relay: !!firstInvite?.relay, channel: null,
+  key: firstInvite?.key || '', relay: !!firstInvite?.relay, point: firstInvite?.point || null, channel: null,
   running: false, muted: false, talking: false,
   lastTally: 0, shownTally: '', started: 0, generation: 0, retry: null,
   ac: null, meter: null, intercomTrack: null, wake: null, lastBytes: 0, lastStatsAt: 0,

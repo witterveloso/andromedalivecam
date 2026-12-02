@@ -12,7 +12,7 @@
  * Variáveis: REDE_PORT (HTTP interno do ponto de encontro, padrão 8090; o HTTPS fica no Caddy), TURN_SECRET (obrigatório,
  * ≥ 32 caracteres), TURN_PORT (3478), PUBLIC_IP (IP público do servidor, anunciado na retransmissão).
  */
-const http = require('node:http');
+const http = require('node:http'), https = require('node:https'), fs = require('node:fs'), path = require('node:path');
 const { WebSocketServer } = require('ws');
 const { createTurnServer } = require('./andromeda-turn.cjs');
 
@@ -77,12 +77,34 @@ function createBroker({ onEvent = () => {}, trustProxy = false } = {}) {
   };
 }
 
-async function startRede({ port = 8090, bind = '0.0.0.0', turnSecret, turnPort = 3478, publicIp, onEvent = (l, c, m) => console.log(new Date().toISOString(), l, c, m) } = {}) {
-  const broker = createBroker({ onEvent, trustProxy: true });
-  const server = http.createServer((req, res) => {
+// Página do Andrômeda Cam servida pelo próprio servidor (sem GitHub Pages nem outro terceiro): o convite da mesa abre
+// https://SERVIDOR/cam/#r=CHAVE. config.js vazio = o app fala com a mesa pelo ponto de encontro (/mqtt) deste servidor.
+const CAM_DIR = path.join(__dirname, 'public', 'cam');
+const CAM_TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png' };
+const CAM_FILES = (() => { try { return new Set(fs.readdirSync(CAM_DIR).filter(f => CAM_TYPES[path.extname(f)])); } catch { return new Set(); } })();
+function serveCam(req, res) {
+  const u = req.url.split(/[?#]/)[0];
+  if (u === '/' || u === '/cam') { res.writeHead(302, { Location: '/cam/' }).end(); return true; }
+  if (!u.startsWith('/cam/') || req.method !== 'GET') return false;
+  const name = u === '/cam/' ? 'index.html' : u.slice(5);
+  if (!CAM_FILES.has(name)) return false;
+  const headers = { 'Content-Type': CAM_TYPES[path.extname(name)], 'Cache-Control': name.endsWith('.html') ? 'no-store' : 'max-age=300', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+  if (name.endsWith('.html')) Object.assign(headers, { 'Permissions-Policy': 'camera=(self), microphone=(self)', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' wss: ws:; frame-ancestors 'none'" });
+  res.writeHead(200, headers);
+  res.end(name === 'config.js' ? 'window.ANDROMEDA_GATEWAY = "";\n' : fs.readFileSync(path.join(CAM_DIR, name)));
+  return true;
+}
+
+// tls: { key, cert } faz o servidor atender HTTPS sozinho (sem Caddy). Em produção o Caddy entrega HTTPS com certificado
+// público e repassa para cá em HTTP.
+async function startRede({ port = 8090, bind = '0.0.0.0', turnSecret, turnPort = 3478, publicIp, tls = null, onEvent = (l, c, m) => console.log(new Date().toISOString(), l, c, m) } = {}) {
+  const broker = createBroker({ onEvent, trustProxy: !tls });
+  const handler = (req, res) => {
     if (req.url === '/health') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ ok: true, broker: broker.stats(), turn: turn?.stats() || null })); return; }
+    if (serveCam(req, res)) return;
     res.writeHead(404).end();
-  });
+  };
+  const server = tls ? https.createServer(tls, handler) : http.createServer(handler);
   server.on('upgrade', (req, socket, head) => { if (req.url === '/mqtt') broker.upgrade(req, socket, head); else socket.destroy(); });
   await new Promise(r => server.listen(port, bind, r));
   let turn = null;
@@ -97,7 +119,11 @@ async function startRede({ port = 8090, bind = '0.0.0.0', turnSecret, turnPort =
 if (require.main === module) {
   const secret = process.env.TURN_SECRET || '';
   if (secret.length < 32) { console.error('Defina TURN_SECRET com pelo menos 32 caracteres (o mesmo configurado nas mesas).'); process.exit(1); }
-  startRede({ port: Number(process.env.REDE_PORT || 8090), turnSecret: secret, turnPort: Number(process.env.TURN_PORT || 3478), publicIp: process.env.PUBLIC_IP || null })
+  startRede({ port: Number(process.env.REDE_PORT || 8090), bind: process.env.REDE_BIND || '0.0.0.0', turnSecret: secret, turnPort: Number(process.env.TURN_PORT || 3478), publicIp: process.env.PUBLIC_IP || null })
+    .then(() => {
+      // A chave que vai em cada mesa (ou embutida no instalador): uma linha só.
+      if (process.env.PUBLIC_URL) try { console.log('\nChave da Rede Andrômeda (cole na mesa, em Convites → Rede Andrômeda):\n' + require('./rede-chave.cjs').encode({ url: process.env.PUBLIC_URL, secret, turn: process.env.TURN_PUBLIC || '' }) + '\n'); } catch (e) { console.error('PUBLIC_URL inválido: ' + e.message); }
+    })
     .catch(e => { console.error(e.message); process.exit(1); });
 }
 
