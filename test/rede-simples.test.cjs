@@ -30,7 +30,7 @@ test('Servidor Andrômeda tudo-em-um: entrega a página do Andrômeda Cam (sem G
   } finally { rede.close(); }
 });
 
-test('mesa com a chave: convite sempre pelo Servidor Andrômeda (qualquer rede), retransmissão dele na lista, troca e remoção com o programa aberto', async () => {
+test('mesa com a chave: convite pelo Servidor Andrômeda quando não há direto confirmado (qualquer rede), retransmissão dele na lista, troca e remoção com o programa aberto', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rede-simples-')), port = 3331;
   const bridge = createBridge({ dataDir: dir, port, relayBrokers: [], audit: createAudit({ write: false }) }); bridge.listen(); await once(bridge.server, 'listening');
   const base = 'http://localhost:' + port, origin = { origin: base };
@@ -45,7 +45,10 @@ test('mesa com a chave: convite sempre pelo Servidor Andrômeda (qualquer rede),
     assert.equal(on.configured, true); assert.equal(on.origin, 'https://cam.exemplo.com.br'); assert.equal(on.source, 'operador');
     assert(fs.existsSync(path.join(dir, 'rede-andromeda.json')), 'fica salva: vale nas próximas aberturas');
     const inv = await (await fetch(base + '/api/cam/invite', { method: 'POST', headers: H, body: JSON.stringify({ slot: 0, name: 'CAM 1' }) })).json();
-    assert.match(inv.url, /^https:\/\/cam\.exemplo\.com\.br\/cam\/#r=[0-9a-f]{48}&p=wss%3A%2F%2Fcam\.exemplo\.com\.br%2Fmqtt$/, 'convite pelo servidor: ' + inv.url);
+    // Ordem (0.41): direto confirmado primeiro; senão, pelo servidor.
+    const d1 = (await (await fetch(base + '/api/cam/status')).json()).direct || {};
+    if (d1.confirmed && d1.public) assert(inv.url.startsWith(d1.public + '/cam/'), 'direto confirmado vem primeiro: ' + inv.url);
+    else assert.match(inv.url, /^https:\/\/cam\.exemplo\.com\.br\/cam\/#r=[0-9a-f]{48}&p=wss%3A%2F%2Fcam\.exemplo\.com\.br%2Fmqtt$/, 'convite pelo servidor: ' + inv.url);
     const ice = (await (await fetch(base + '/api/ice', { headers: H })).json()).iceServers.flatMap(x => x.urls);
     assert(ice.includes('turn:cam.exemplo.com.br:3478?transport=udp') && ice.includes('stun:cam.exemplo.com.br:3478'), 'retransmissão do servidor: ' + ice.join(' '));
     const st = await (await fetch(base + '/api/cam/status')).json(); assert.equal(st.rede.configured, true);
@@ -69,7 +72,9 @@ test('Servidor Andrômeda padrão (como o vMix Call): mesa sem chave nem segredo
     assert.equal(st.configured, true, 'ligou sozinha, sem chave'); assert.equal(st.padrao, true); assert.equal(st.source, 'padrao');
     const s = await (await fetch(base + '/api/session')).json(), H = { 'X-Andromeda-Token': s.token, 'Content-Type': 'application/json', ...origin };
     const inv = await (await fetch(base + '/api/cam/invite', { method: 'POST', headers: H, body: JSON.stringify({ slot: 0, name: 'CAM 1' }) })).json();
-    assert(inv.url.startsWith(url + '/cam/#r='), 'convite pelo servidor padrão: ' + inv.url);
+    const d2 = (await (await fetch(base + '/api/cam/status')).json()).direct || {};
+    if (d2.confirmed && d2.public) assert(inv.url.startsWith(d2.public + '/cam/'), 'direto confirmado vem primeiro, servidor de reserva: ' + inv.url);
+    else assert(inv.url.startsWith(url + '/cam/#r='), 'convite pelo servidor padrão: ' + inv.url);
     const ice = (await (await fetch(base + '/api/ice', { headers: H })).json()).iceServers;
     assert(ice.some(x => x.username && [].concat(x.urls).some(u => u.startsWith('turn:127.0.0.1:'))), 'retransmissão do servidor com credencial temporária');
     assert(!fs.readdirSync(dir).some(f => fs.readFileSync(path.join(dir, f), 'utf8').includes(SECRET)), 'nenhum segredo do servidor no computador da mesa');
@@ -103,4 +108,26 @@ test('retransmissão do servidor: só para quem está conectado ao ponto de enco
     let last = 0; for (let i = 0; i < 62; i++) last = (await fetch('http://127.0.0.1:' + rede.server.address().port + '/credenciais', { method: 'POST' })).status;
     assert.equal(last, 429, 'limite de credenciais por endereço');
   } finally { rede.close(); }
+});
+
+test('servidor sem domínio (modo IP): porta 80 só responde o desafio do Let\'s Encrypt; HTTPS sobe quando o certificado chega', async () => {
+  const { startIpMode } = require('../andromeda-rede.cjs'), https = require('node:https');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rede-ip-')), acme = path.join(dir, 'acme'), cert = path.join(dir, 'fullchain.pem'), key = path.join(dir, 'privkey.pem');
+  fs.mkdirSync(path.join(acme, '.well-known', 'acme-challenge'), { recursive: true }); fs.writeFileSync(path.join(acme, '.well-known', 'acme-challenge', 'tokenABC'), 'tokenABC.prova');
+  const get = (url, opt = {}) => new Promise((resolve, reject) => (url.startsWith('https') ? https : require('node:http')).get(url, { rejectUnauthorized: false, ...opt }, r => { const cert = r.socket?.getPeerCertificate?.(); let b = ''; r.on('data', d => b += d); r.on('end', () => resolve({ status: r.statusCode, body: b, headers: r.headers, cert })); }).on('error', reject));
+  const lan = require('../lan.cjs'), c1 = await lan.certificateFor(path.join(dir, 'c1'), ['127.0.0.1']);
+  const pending = startIpMode({ secret: SECRET, ip: '127.0.0.1', certFile: cert, keyFile: key, acmeDir: acme, httpPort: 34810, httpsPort: 34811, turnPort: 0 });
+  await new Promise(r => setTimeout(r, 200));
+  const before = await get('http://127.0.0.1:34810/health');
+  fs.writeFileSync(key, c1.key); fs.writeFileSync(cert, c1.cert); // o certbot entrega o certificado
+  const rede = await pending;
+  try {
+    assert.match(before.body, /"https":false/, 'antes do certificado só a porta 80 responde');
+    assert.equal((await get('http://127.0.0.1:34810/.well-known/acme-challenge/tokenABC')).body, 'tokenABC.prova', 'desafio do Let\'s Encrypt respondido');
+    const trav = await get('http://127.0.0.1:34810/.well-known/acme-challenge/..%2f..%2fprivkey.pem');
+    assert.notEqual(trav.status, 200); assert(!/PRIVATE KEY/.test(trav.body), 'nenhum arquivo fora do desafio é entregue');
+    assert.equal((await get('http://127.0.0.1:34810/cam/')).status, 301, 'o resto vai para o HTTPS');
+    const page = await get('https://127.0.0.1:34811/cam/'); assert.equal(page.status, 200, 'HTTPS no ar com o certificado do IP');
+    assert.match(page.cert.subject?.CN || '', /Andromeda/, 'é o certificado posto no arquivo');
+  } finally { rede.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

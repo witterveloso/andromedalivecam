@@ -1,0 +1,21 @@
+# Servidor Andrômeda SEM domínio (só o IP): HTTPS com certificado do Let's Encrypt para o IP. Instale com ./instalar-oracle.sh IP
+services:
+  rede:
+    build:
+      context: ../..
+      dockerfile: cloud/Dockerfile
+    restart: unless-stopped
+    network_mode: host      # retransmissão UDP com o IP público direto
+    user: root              # portas 80/443 e leitura do certificado em /etc/letsencrypt
+    command: ["node", "andromeda-rede.cjs"]
+    environment:
+      TURN_SECRET: ${TURN_SECRET:?rode ./instalar-oracle.sh}
+      PUBLIC_IP: ${PUBLIC_IP:?rode ./instalar-oracle.sh}
+      PUBLIC_URL: https://${PUBLIC_IP}
+      TLS_CERT_FILE: /etc/letsencrypt/live/${PUBLIC_IP}/fullchain.pem
+      TLS_KEY_FILE: /etc/letsencrypt/live/${PUBLIC_IP}/privkey.pem
+      ACME_DIR: /var/lib/andromeda-acme
+      TURN_PORT: "3478"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/lib/andromeda-acme:/var/lib/andromeda-acme:ro
