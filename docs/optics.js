@@ -389,8 +389,18 @@
   }
 
   /* ---------- ligação com o app ---------- */
+  // Aba AJUSTES: os parâmetros ficam escondidos e o visor livre; um toque na aba abre, outro fecha (fecha também o ajuste aberto).
+  const tab = make('button', 'params-tab'); tab.type = 'button'; tab.id = 'paramsTab';
+  tab.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>AJUSTES</span>';
+  function setParams(show) {
+    document.body.dataset.params = show ? 'open' : 'closed';
+    tab.setAttribute('aria-expanded', String(show)); tab.setAttribute('aria-label', show ? 'Esconder ajustes da câmera' : 'Mostrar ajustes da câmera');
+    bar.hidden = !show; if (!show && open) toggle(null);
+  }
+  tab.onclick = () => setParams(document.body.dataset.params !== 'open');
+  setParams(false);
   function mount() {
-    const host = $('#params'); if (host && !host.contains(bar)) host.append(bar);
+    const host = $('#params'); if (host && !host.contains(bar)) host.append(tab, bar);
     if (!document.body.contains(drawer)) document.body.append(drawer);
     const tele = $('.telemetry'); if (tele && !tele.contains(badge)) tele.append(badge);
   }

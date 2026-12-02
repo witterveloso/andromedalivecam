@@ -726,3 +726,20 @@ body[data-tally="program"] #elapsed::before { content: ""; display: inline-block
 #micSource[data-kind="wired"], #micSource[data-kind="bluetooth"] { color: #9bdcff; }
 #micSource[data-kind="wired"]::before { background: var(--amber); }
 #micSource[data-kind="bluetooth"]::before { background: var(--warn); }
+
+/* ---------- aba AJUSTES: parâmetros escondidos até o operador pedir ---------- */
+.params-tab {
+  pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 12px;
+  border-radius: var(--tile-r); background: var(--tile); border: 1px solid var(--tile-line); color: var(--text);
+  font: 700 11px/1 var(--sans); letter-spacing: .12em; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.params-tab svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.params-tab[aria-expanded="true"] { border-color: var(--amber); color: var(--amber); }
+body[data-params="closed"] .params-row { display: none !important; }
+.params { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+@media (orientation: landscape) {
+  .params { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; }
+  .params-tab { width: var(--params-w); padding: 0 6px; }
+  .params-row { max-height: calc(100% - 42px); }
+  body[data-params="closed"][data-run="live"] .hud, body[data-params="closed"][data-run="test"] .hud { padding-left: var(--params-l); }
+}
