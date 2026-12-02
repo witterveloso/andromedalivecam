@@ -208,3 +208,114 @@ body.layout-editing .pro-collapsible.collapsed > :not(.dock-handle) { display: r
 .tx-mode button[aria-checked="true"] { background: var(--d-hover) !important; color: var(--d-text) !important; box-shadow: inset 0 -2px 0 var(--d-accent) !important; }
 .tx-hero-actions .tx-mode { display: inline-flex !important; flex-wrap: nowrap !important; width: auto !important; }
 .tx-hero-actions .tx-mode button { white-space: nowrap; padding: 0 12px !important; }
+
+/* ---------- 0.37.2: pedidos do operador ---------- */
+/* Câmeras: moldura sempre em linha contínua (sem sinal também). */
+.mv-cell.no-signal { border-style: solid !important; }
+/* Comandos: só o nome do botão (sem a linha de subtítulo). */
+.dock-panel[data-tool="bus"] .cmd-sub, .cmd-sub { display: none !important; }
+
+/* Medidores de áudio: finos, em neon gel (degradê neon com brilho e reflexo de gel por cima). */
+.vu-widget {
+  --vu-fill: linear-gradient(to top, #00ff9c 0%, #3dff5a 50%, #d8ff1f 72%, #ffd400 84%, #ff2d6f 100%);
+  --vu-fill-h: linear-gradient(to right, #00ff9c 0%, #3dff5a 50%, #d8ff1f 72%, #ffd400 84%, #ff2d6f 100%);
+}
+.vu-track { height: 6px !important; padding: 0; background: #05070a !important; border: 1px solid rgba(255, 255, 255, .06) !important; border-radius: 999px !important; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .9); overflow: visible !important; }
+.vu-lit {
+  left: 1px !important; top: 1px !important; bottom: 1px !important; width: max(0px, calc(var(--vu-level) - 2px)) !important;
+  border-radius: 999px !important; background: var(--vu-fill-h) !important; background-size: calc(100% / max(.01, var(--vu-frac, 1))) 100%;
+  box-shadow: 0 0 4px rgba(61, 255, 90, .75), 0 0 10px rgba(61, 255, 90, .35);
+}
+.vu-lit::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(to bottom, rgba(255, 255, 255, .7) 0%, rgba(255, 255, 255, .15) 45%, rgba(0, 0, 0, .18) 100%); pointer-events: none; }
+.vu-widget.clipping .vu-lit { box-shadow: 0 0 5px rgba(255, 45, 111, .9), 0 0 14px rgba(255, 45, 111, .5); }
+.vu-widget.clipping .vu-track { border-color: rgba(255, 45, 111, .7) !important; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .9), 0 0 8px rgba(255, 45, 111, .45) !important; }
+/* Versão vertical (mixer de áudio): coluna fina. */
+.source-mixer > .source-strip .vu-track, .master-meters .vu-track { width: 10px !important; height: 100% !important; }
+.source-mixer > .source-strip .vu-lit, .master-meters .vu-lit { left: 1px !important; right: 1px !important; top: auto !important; bottom: 1px !important; width: auto !important; height: max(0px, calc(var(--vu-level) - 2px)) !important; background: var(--vu-fill) !important; }
+.source-mixer > .source-strip .vu-lit::after, .master-meters .vu-lit::after { background: linear-gradient(to right, rgba(255, 255, 255, .7) 0%, rgba(255, 255, 255, .15) 45%, rgba(0, 0, 0, .18) 100%); }
+/* Áudio master (L/R na horizontal): trilho fino. */
+.master-panel .master-meters .vu-track { width: 100% !important; height: 6px !important; min-height: 0 !important; }
+.master-panel .master-meters .vu-lit { left: 1px !important; right: auto !important; top: 1px !important; bottom: 1px !important; height: auto !important; width: max(0px, calc(var(--vu-level) - 2px)) !important; background: var(--vu-fill-h) !important; }
+.master-panel .master-meters .vu-lit::after { background: linear-gradient(to bottom, rgba(255, 255, 255, .7) 0%, rgba(255, 255, 255, .15) 45%, rgba(0, 0, 0, .18) 100%); }
+
+/* ---------- Controle de câmera: preview à esquerda, ajustes em três colunas (óptica · imagem · posições) ---------- */
+#camCtlMain:not([hidden]) { display: grid !important; grid-template-columns: minmax(280px, 30%) minmax(0, 1fr) !important; gap: 14px !important; align-items: start; }
+#camCtlMain > .camctl-preview { order: -1; }
+#camCtlMain > .camctl-controls { min-width: 0; }
+.camctl-body:not([hidden]) { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto 1fr; gap: 10px 12px; align-items: start; }
+.camctl-body > .camctl-lenses { grid-column: 1; grid-row: 1; flex-wrap: wrap; }
+.camctl-body > .camctl-zoom { grid-column: 1; grid-row: 2; }
+.camctl-body > .camctl-frame { grid-column: 1; grid-row: 3; }
+.camctl-body > #camCtlExp { grid-column: 2; grid-row: 1 / 4; }
+.camctl-body > #camCtlBank { grid-column: 3; grid-row: 1 / 4; }
+.camctl-body > .camctl-sec { margin: 0 !important; padding: 10px 12px !important; background: var(--d-inset); border: 1px solid var(--d-line) !important; border-radius: var(--d-r); }
+.camctl-body > .camctl-lenses, .camctl-body > .camctl-zoom, .camctl-body > .camctl-frame { margin: 0 !important; }
+.camctl-frame { grid-template-columns: 120px minmax(0, 1fr) !important; gap: 10px !important; }
+.camctl-pad { width: 120px !important; height: 68px !important; }
+.camctl-hint { font: 600 10px var(--d-sans) !important; letter-spacing: .1em; text-transform: uppercase; color: var(--d-faint) !important; }
+.camctl-lens { min-height: 40px; padding: 4px 10px !important; border-radius: var(--d-r-sm) !important; }
+.camctl-preview { gap: 6px !important; }
+.camctl-pv-wrap { border-radius: var(--d-r-sm); overflow: hidden; }
+@media (max-width: 1100px) {
+  #camCtlMain:not([hidden]) { grid-template-columns: 1fr !important; }
+  .camctl-body:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .camctl-body > #camCtlBank { grid-column: 1 / 3; grid-row: auto; }
+}
+/* Coluna da óptica (lentes, zoom e enquadramento) no mesmo cartão das outras duas. */
+.camctl-body:not([hidden])::before { content: ""; grid-column: 1; grid-row: 1 / 4; align-self: stretch; background: var(--d-inset); border: 1px solid var(--d-line); border-radius: var(--d-r); }
+.camctl-body > .camctl-lenses, .camctl-body > .camctl-zoom, .camctl-body > .camctl-frame { position: relative; z-index: 1; margin: 0 12px !important; }
+.camctl-body > .camctl-lenses { margin-top: 10px !important; }
+.camctl-body > .camctl-frame { margin-bottom: 10px !important; }
+/* Neon gel contínuo também no áudio master (sem a máscara de segmentos antiga). */
+.master-panel .master-meters .vu-track::after { content: none !important; }
+/* Nomes dos Comandos inteiros (REGRESSIVA, MARCAÇÕES) sem reticências. */
+.dock-panel[data-tool="bus"] .cmd-name { font-size: 11.5px !important; letter-spacing: .02em !important; text-overflow: clip !important; overflow: visible !important; }
+.dock-panel[data-tool="bus"] .cmd-btn, .dock-panel[data-tool="bus"] button { padding-left: 3px !important; padding-right: 3px !important; }
+
+/* ---------- 0.37.3: áudio master prático (tudo à vista numa caixa curta) ---------- */
+.master-panel { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "top top" "sw sw" "met met" "fad fade"; gap: 6px 8px !important; align-content: start; padding: 8px 10px !important; }
+.master-panel > .master-top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 0; }
+.master-panel > .master-top #pgmAudioState { min-height: 22px; padding: 2px 8px; font-size: 10px; }
+.master-panel > .master-top .master-remote { min-height: 22px !important; padding: 0 8px !important; font-size: 10.5px; }
+.master-panel > .master-switches { grid-area: sw; display: grid !important; grid-template-columns: 1fr 1fr; gap: 6px; }
+.master-panel .master-switch { min-height: 30px !important; padding: 2px 8px !important; justify-content: flex-start; gap: 6px; }
+.master-panel .master-switch svg { width: 15px; height: 15px; }
+.master-panel > .master-meters { grid-area: met; padding: 6px 8px !important; min-height: 0 !important; }
+.master-panel .master-meters .vu-scale { font-size: 9px; }
+.master-panel > .master-fader { grid-area: fad; display: grid !important; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px !important; }
+.master-panel > .master-fader > span { font: 600 9.5px var(--d-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--d-faint); }
+.master-panel > .master-fader output { font: 600 11px var(--d-mono); min-width: 42px; text-align: right; }
+.master-panel > .master-fade-row { grid-area: fade; display: flex !important; align-items: center; gap: 4px; }
+.master-panel > .master-fade-row .master-fade { min-height: 30px !important; height: 30px; padding: 0 10px !important; font-size: 11px; white-space: nowrap; }
+.master-panel > .master-fade-row label { display: inline-flex; align-items: center; gap: 3px; font-size: 0; }
+.master-panel > .master-fade-row label input { width: 38px; min-height: 30px; height: 30px; padding: 0 4px; font-size: 12px; text-align: center; }
+.master-panel > .master-links:empty { display: none; }
+
+/* ---------- caixa POSIÇÕES (câmera do PREVIEW, posições 1 a 4) ---------- */
+.marks-dock { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; height: 100%; padding: 6px 8px 6px; box-sizing: border-box; min-height: 0; }
+.pos-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.pos-cam { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 11px var(--d-sans); color: var(--d-pvw-text); }
+.marks-dock[data-air="true"] .pos-cam { color: var(--d-pgm-text); }
+.pos-rec { min-height: 22px !important; padding: 0 8px !important; font: 700 10px var(--d-sans) !important; letter-spacing: .06em; color: var(--d-muted); background: transparent !important; border: 1px solid var(--d-line-2) !important; }
+.pos-rec[aria-pressed="true"] { color: #fff; background: var(--d-pgm) !important; border-color: var(--d-pgm) !important; animation: pos-rec 1s steps(2, start) infinite; }
+@keyframes pos-rec { to { opacity: .7; } }
+.pos-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; min-height: 0; }
+.pos-btn { position: relative; display: grid; place-items: center; align-content: center; min-height: 40px !important; height: 100%; padding: 0 !important; overflow: hidden; border-radius: var(--d-r-sm) !important; background: var(--d-raise); border: 1px solid var(--d-line-2) !important; }
+.pos-btn .pos-img { position: absolute; inset: 0; background: center / cover no-repeat; opacity: .55; }
+.pos-btn b { position: relative; font: 800 18px/1 var(--d-sans); color: var(--d-text); text-shadow: 0 1px 3px rgba(0, 0, 0, .8); }
+.pos-btn small { position: relative; font: 600 9.5px var(--d-mono); color: var(--d-muted); text-shadow: 0 1px 2px rgba(0, 0, 0, .9); }
+.pos-btn[data-filled="false"] b { color: var(--d-faint); }
+.pos-btn[aria-pressed="true"] { border-color: var(--d-pvw) !important; box-shadow: inset 0 0 0 1px var(--d-pvw); }
+.marks-dock[data-air="true"] .pos-btn[aria-pressed="true"] { border-color: var(--d-pgm) !important; box-shadow: inset 0 0 0 1px var(--d-pgm); }
+.marks-dock[data-armed="true"] .pos-btn:not(:disabled) { border-color: var(--d-pgm) !important; border-style: dashed !important; }
+.pos-btn:disabled { opacity: .45; }
+.pos-note { min-height: 0; font: 500 10.5px var(--d-sans); color: var(--d-amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pos-note:empty { display: none; }
+/* Volume numa linha só: VOL [barra] 0 dB · FADE OUT [3 s] */
+.master-panel > .master-fader { grid-template-areas: none !important; grid-template-columns: auto minmax(0, 1fr) auto !important; padding: 0 8px !important; gap: 8px !important; border-radius: var(--d-r-sm) !important; }
+.master-panel > .master-fader > span, .master-panel > .master-fader > input, .master-panel > .master-fader > output { grid-area: auto !important; }
+.master-panel > .master-fader > output { font: 600 11px var(--d-mono) !important; }
+.master-panel > .master-fade-row label input { color: var(--d-text) !important; font: 600 12px var(--d-mono) !important; }
+.master-panel > .master-fade-row label::after { content: "s"; font: 500 11px var(--d-sans); color: var(--d-faint); }
+.master-panel > .master-fade-row label input { width: 40px !important; padding: 0 2px !important; -moz-appearance: textfield; }
+.master-panel > .master-fade-row label input::-webkit-inner-spin-button, .master-panel > .master-fade-row label input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

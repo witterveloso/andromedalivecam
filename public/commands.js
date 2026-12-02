@@ -268,7 +268,7 @@
   master.innerHTML = '<div class="master-top"><span class="master-label">SAÍDA PROGRAM</span><span id="masterAudioState" class="master-state">—</span></div>' +
     '<div class="master-switches">' +
     '<button type="button" id="masterAudioOn" class="master-switch" aria-pressed="false"><i class="ms-led"></i>' + SPK + '<span><b>HABILITAR ÁUDIO</b><small>medidores e saída de som</small></span></button>' +
-    '<button type="button" id="masterPhones" class="master-switch" aria-pressed="false"><i class="ms-led"></i>' + PHONES + '<span><b>FONES</b><small>desligados</small></span></button></div>' +
+    '<button type="button" id="masterPhones" class="master-switch" aria-pressed="false"><i class="ms-led"></i>' + PHONES + '<span><b>RETORNO</b><small>desligados</small></span></button></div>' +
     '<div class="master-meters"></div>' +
     '<label class="master-fader"><span>Volume</span><input id="masterFader" type="range" min="0" max="100" aria-label="Volume master"><output id="masterFaderOut"></output></label>' +
     '<div class="master-fade-row"><button type="button" id="masterFade" class="master-fade">FADE OUT</button><label>Tempo <input id="masterFadeTime" type="number" min="0.5" max="30" step="0.5" aria-label="Tempo do fade em segundos"> s</label></div>' +

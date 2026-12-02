@@ -1,7 +1,7 @@
 'use strict';
 /*
  * Controle de câmera à distância (Andromeda Cam).
- * A mesa opera o celular escolhido: lente, zoom, enquadramento (posição do recorte), exposição e balanço de branco, e guarda 6 posições
+ * A mesa opera o celular escolhido: lente, zoom, enquadramento (posição do recorte), exposição e balanço de branco, e guarda 4 posições
  * de enquadramento por câmera para o operador chamar com um clique (na hora ou com movimento suave).
  * O controle nasce DESLIGADO: nada é enviado ao celular até o operador ativá-lo no botão do painel. Ativo, abre um preview ao lado.
  * O celular informa o que oferece (mensagem 'caps'); a mesa manda 'control' pela mesma sinalização dos convites.
@@ -25,7 +25,7 @@ camCtlPanel.innerHTML = '<div class="camctl-top"><button type="button" id="camCt
   '<label class="camctl-zoom">Brilho <input id="camCtlEv" type="range" min="-2" max="2" step="0.1" value="0"><output id="camCtlEvOut">0,0 EV</output></label>' +
   '<span class="camctl-hint">Balanço de branco</span><div class="camctl-seg" id="camCtlWbMode" role="radiogroup" aria-label="Modo do balanço de branco"><button type="button" data-mode="auto" role="radio">AUTO</button><button type="button" data-mode="manual" role="radio">MANUAL</button></div>' +
   '<label class="camctl-zoom">Cor <input id="camCtlKelvin" type="range" min="2500" max="9000" step="50" value="5600"><output id="camCtlKelvinOut">5600 K</output></label></div>' +
-  '<div class="camctl-sec" id="camCtlBank"><span class="camctl-hint">6 posições de enquadramento</span>' +
+  '<div class="camctl-sec" id="camCtlBank"><span class="camctl-hint">4 posições de enquadramento</span>' +
   '<div class="camctl-bank-top"><div class="camctl-seg" id="camCtlPresetMode" role="radiogroup" aria-label="O que fazer ao tocar numa posição"><button type="button" data-pm="call" role="radio" title="Tocar numa posição leva a câmera até ela">CHAMAR</button><button type="button" data-pm="save" role="radio" title="Tocar numa posição grava nela o enquadramento atual">GRAVAR</button><button type="button" data-pm="clear" role="radio" title="Tocar numa posição apaga o que estava gravado">APAGAR</button></div>' +
   '<label class="camctl-glide">Chegar em <select id="camCtlGlide" aria-label="Tempo para chegar à posição"><option value="0">na hora</option><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option></select></label></div>' +
   '<div class="camctl-presets" id="camCtlPresets" role="group" aria-label="Posições salvas"></div><small class="camctl-pnote" id="camCtlPNote"></small></div></div>' +
@@ -172,12 +172,12 @@ pad.addEventListener('keydown', e => {
   cancelGlide(); c.pan = { x: Math.max(-1, Math.min(1, c.pan.x + d[0])), y: Math.max(-1, Math.min(1, c.pan.y + d[1])) }; camCtlSend({ pan: c.pan }); camCtlPaint();
 });
 
-/* ---------- banco de 6 posições de enquadramento ---------- */
+/* ---------- banco de 4 posições de enquadramento (as mesmas 1 a 4 da caixa Posições e das MARCAÇÕES) ---------- */
 const slotList = (slot = camCtl.slot) => (camPresets[slot] ||= Array(6).fill(null));
 const lastOf = (slot = camCtl.slot) => (camCtl.lastBy ||= {})[slot];
 const PM_HINT = { call: 'Toque numa posição para levar a câmera até ela.', save: 'GRAVAR: toque na posição onde guardar o enquadramento atual (zoom, recorte, exposição e cor).', clear: 'APAGAR: toque na posição que deve ficar vazia.' };
 const presetBox = ccq('#camCtlPresets');
-for (let i = 0; i < 6; i++) {
+for (let i = 0; i < 4; i++) {
   const b = document.createElement('button'); b.type = 'button'; b.className = 'camctl-preset'; b.dataset.arr = 'p' + (i + 1); b.dataset.n = String(i + 1);
   b.innerHTML = '<i>' + (i + 1) + '</i><b>Posição ' + (i + 1) + '</b><small>vazio</small>'; b.onclick = () => presetClick(i); presetBox.append(b);
 }

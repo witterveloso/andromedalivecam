@@ -100,6 +100,52 @@
     if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); }
   }, true);
 
+  /* ---------- caixa POSIÇÕES na Operação (0.37.3) ----------
+   * Sempre à vista: 4 botões que levam a câmera do PREVIEW à posição programada. Pensado para câmeras paradas, sem operador:
+   * o diretor programa antes (GRAVAR + número) e, durante o programa, põe a câmera no PREVIEW e escolhe 1 a 4.
+   * Tocar numa posição liga o Controle de câmera sozinho, se estiver desligado (o toque já é a ordem de mover a câmera). */
+  const dock = document.getElementById('marksDock');
+  if (dock) {
+    dock.innerHTML = '<div class="pos-head"><span class="pos-cam" aria-live="polite"></span><button type="button" class="pos-rec" aria-pressed="false" title="Gravar: toque aqui e depois no número para guardar o enquadramento atual da câmera do PREVIEW">● GRAVAR</button></div>' +
+      '<div class="pos-grid" role="group" aria-label="Posições da câmera no PREVIEW"></div><small class="pos-note" aria-live="polite"></small>';
+    const pgrid = dock.querySelector('.pos-grid'), rec = dock.querySelector('.pos-rec'), pnote = dock.querySelector('.pos-note'), pbtns = [];
+    let armed = false, pflash = '', pflashUntil = 0;
+    const psay = (t, ms = 3500) => { pflash = t; pflashUntil = performance.now() + ms; paintDock(); };
+    const ensureOn = () => { if (!P.state().enabled) { P.setEnabled(true); log('Controle de câmera ligado pela caixa Posições.'); } };
+    for (let n = 0; n < MARKS; n++) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pos-btn'; b.dataset.n = String(n + 1);
+      b.innerHTML = '<span class="pos-img"></span><b>' + (n + 1) + '</b><small>vazia</small>';
+      b.onclick = () => {
+        const slot = camInPreview();
+        if (slot === null) { psay('Ponha uma câmera no PREVIEW.'); return; }
+        if (!P.connected(slot)) { psay(camName(slot) + ': sem controle remoto (só câmeras pelo app Andrômeda Cam).'); return; }
+        if (armed) { if (P.saveFor(slot, n)) { armed = false; psay('Posição ' + (n + 1) + ' gravada para ' + camName(slot) + '.'); } else psay('Não foi possível gravar.'); return; }
+        if (!P.presetOf(slot, n)) { psay('Posição ' + (n + 1) + ' vazia: toque em GRAVAR e depois no ' + (n + 1) + '.'); return; }
+        ensureOn(); if (call(n)) psay(state.pgm === slot ? 'Atenção: ' + camName(slot) + ' está no AR, o movimento aparece ao vivo.' : 'Posição ' + (n + 1) + ' no PREVIEW.');
+      };
+      pgrid.append(b); pbtns.push(b);
+    }
+    rec.onclick = () => { armed = !armed; psay(armed ? 'Toque no número para gravar o enquadramento atual.' : 'Gravação cancelada.', armed ? 60000 : 2000); };
+    function paintDock() {
+      const slot = camInPreview(), live = slot !== null && P.connected(slot), last = slot === null ? null : P.lastOf(slot);
+      const cam = slot === null ? 'Sem câmera no PREVIEW' : String(camName(slot)).split('—')[0].trim() + (state.pgm === slot ? ' · NO AR' : ' · PREVIEW');
+      dock.querySelector('.pos-cam').textContent = cam; dock.dataset.air = String(slot !== null && state.pgm === slot); dock.dataset.armed = String(armed);
+      rec.setAttribute('aria-pressed', String(armed)); rec.disabled = !live && !armed;
+      pbtns.forEach((b, n) => {
+        const p = slot === null ? null : P.presetOf(slot, n), url = slot === null ? null : thumbs[slot]?.[n], img = b.querySelector('.pos-img');
+        const bg = p && url ? 'url("' + url + '")' : ''; if (img.style.backgroundImage !== bg) img.style.backgroundImage = bg;
+        b.dataset.filled = String(!!p); b.setAttribute('aria-pressed', String(!!p && last === n));
+        b.querySelector('small').textContent = p ? fmtX(p.zoom) : armed ? 'gravar' : 'vazia';
+        b.disabled = !live; b.title = !live ? 'Ponha no PREVIEW uma câmera do app Andrômeda Cam' : armed ? 'Gravar o enquadramento atual na posição ' + (n + 1) : p ? 'Levar a câmera à posição ' + (n + 1) : 'Posição ' + (n + 1) + ' vazia';
+      });
+      const text = performance.now() < pflashUntil ? pflash : !live ? (slot === null ? 'Ponha uma câmera no PREVIEW.' : 'Câmera sem controle remoto.') : '';
+      if (pnote.textContent !== text) pnote.textContent = text;
+    }
+    addEventListener('andromeda:preset', () => paintDock());
+    setInterval(paintDock, 300); paintDock();
+    window.andromedaPositions = { paint: paintDock, arm: v => { armed = !!v; paintDock(); }, press: n => pbtns[n]?.click() };
+  }
+
   window.andromedaMarks = {
     open, close, toggle, call, save, isOpen: () => !box.hidden,
     // Texto curto para o botão dos Comandos.

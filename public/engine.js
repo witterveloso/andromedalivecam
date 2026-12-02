@@ -19,7 +19,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const FPS = 30, KEY_MS = 2000, AUDIO_BITRATE = 160000;
+  const FPS = 30, KEY_MS = 2000, AUDIO_BITRATE = 256000; // Opus 256 kb/s estéreo 48 kHz entre a mesa e o serviço (transparente: o AAC final não herda perdas)
   const hasApi = () => typeof VideoEncoder !== 'undefined' && typeof AudioEncoder !== 'undefined' && typeof VideoFrame !== 'undefined' && typeof AudioData !== 'undefined' && typeof MediaStreamTrackProcessor !== 'undefined';
 
   // Perfis em ordem de preferência. O nível acompanha a resolução (3.1 até 720p, 4.0 em 1080p).
