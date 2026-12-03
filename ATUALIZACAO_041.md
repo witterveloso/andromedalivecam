@@ -2,6 +2,19 @@
 
 Decisão do operador: **o caminho principal é direto pelo 5G até a mesa; o servidor na Oracle fica em espera (stand by)**.
 
+## 0.41.3 — sem "Sua conexão não é particular" quando o Servidor Andrômeda está no ar
+
+O operador mostrou o aviso "Sua conexão não é particular" ao abrir o convite.
+
+**Por que aparece:** desde a 0.36 (sem terceiros), o link abre direto no computador da mesa, e o certificado é gerado pela própria mesa. O celular não o reconhece e mostra o aviso (Avançadas → Continuar, uma vez por celular em cada mesa). Ele volta quando o certificado da mesa muda: computador novo, ou a troca de IPv6 da 0.40, já corrigida.
+
+**Agora:**
+- **Com o Servidor Andrômeda no ar, a página da câmera abre sempre por ele.** O certificado é público e não há aviso, em qualquer rede.
+- **O vídeo continua indo direto do celular para a mesa sempre que a rede deixa.** Na simulação com o celular no mesmo Wi-Fi, o vídeo foi direto, sem passar pelo servidor.
+- **Sem o servidor:** o caminho direto continua e o aviso aparece na 1ª vez. A tela explica: Avançadas → Continuar.
+
+**O aviso só some de vez com o servidor no ar:** é o único jeito de ter um certificado reconhecido pelo celular sem usar terceiros.
+
 ## 0.41.2 — convite com o IP certo do Wi-Fi; Aplicar ao lado da prévia
 
 - **Câmera não conectava nem pelo Wi-Fi (registro do operador, 02/12):** o computador tinha, além do Wi-Fi (192.168.68.107), uma placa de rede com IP público (54.232.189.113: VPN ou adaptador virtual). O convite pegava a primeira placa da lista e apontava para 54.232…, que o celular não alcança.

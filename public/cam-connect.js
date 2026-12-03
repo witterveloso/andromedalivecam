@@ -53,10 +53,10 @@
     simple.dataset.tone = (on || direct) && simple.dataset.fw !== 'blocked' ? 'ok' : 'warn';
     // Sem servidor nenhum: o roteador abriu as portas (UPnP) e o celular no 4G/5G chega direto nesta mesa.
     const both = on && !!state?.direct?.public && state?.direct?.confirmed && state?.mode === 'internet';
-    simpleState.textContent = both ? 'Pronto: direto nesta mesa (Wi-Fi, 4G e 5G), com o Servidor Andrômeda de reserva. Nada para configurar.'
+    simpleState.textContent = both ? 'Pronto: Wi-Fi, 4G e 5G, sem aviso no celular. A imagem vai direto para esta mesa; o Servidor Andrômeda só apresenta o celular à mesa.'
       : on ? 'Pronto. As câmeras conectam de qualquer lugar: Wi-Fi, 4G ou 5G, na mesma rede ou não. Nada para configurar.'
-      : direct ? 'Pronto, direto nesta mesa (sem servidor): Wi-Fi, 4G e 5G' + (v6 ? ' pelo IPv6' : '') + '. Na 1ª vez, o celular avisa que o certificado é da própria mesa: toque em Avançado → Continuar (iPhone: Mostrar detalhes → visitar este site).'
-      : 'Pronto no Wi-Fi desta mesa. Para o 4G/5G direto, sem servidor: ligue o UPnP no roteador (ou no modem, se houver dois) e veja "Rede móvel" nas opções avançadas. Ou ligue a Rede Andrômeda com a chave.';
+      : direct ? 'Pronto, direto nesta mesa (sem servidor): Wi-Fi, 4G e 5G' + (v6 ? ' pelo IPv6' : '') + '. Na 1ª vez, o celular mostra "Sua conexão não é particular": toque em Avançadas → Continuar. Com o Servidor Andrômeda no ar, esse aviso some.'
+      : 'Pronto no Wi-Fi desta mesa. Na 1ª vez, o celular mostra "Sua conexão não é particular": toque em Avançadas → Continuar. Para o 4G/5G: ligue o UPnP no roteador (ou no modem, se houver dois) ou use o Servidor Andrômeda.';
     if (simple.dataset.fw === 'blocked') simpleState.textContent = 'O firewall do Windows está bloqueando as câmeras neste computador. Toque em "Liberar no firewall do Windows" abaixo (uma vez só).';
     keyRow.hidden = (on || direct) && !keyOpen; keyToggle.hidden = !(on || direct) || keyOpen; keyToggle.textContent = on ? (rede.source === 'padrao' ? 'Usar outro servidor (chave)' : 'Trocar a chave') : 'Usar a Rede Andrômeda (chave)';
     keyNote.textContent = rede?.error ? rede.error : on ? 'Servidor Andrômeda ' + rede.origin.replace(/^https?:\/\//, '') + (rede.source === 'padrao' ? ' (automático)' : rede.source === 'operador' ? '' : ' (configurado pela empresa)') : direct ? 'Endereço da mesa: ' + state.direct.public.replace(/^https:\/\//, '') : 'A chave vem do responsável técnico da empresa (Servidor Andrômeda).';
