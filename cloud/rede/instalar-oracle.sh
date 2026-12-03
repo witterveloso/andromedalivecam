@@ -31,8 +31,13 @@ command -v snap >/dev/null || apt-get install -y -qq snapd >/dev/null
 snap list certbot >/dev/null 2>&1 || snap install --classic certbot >/dev/null
 ln -sf /snap/bin/certbot /usr/bin/certbot
 sleep 3
-certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --preferred-profile shortlived \
-  --webroot --webroot-path /var/lib/andromeda-acme --ip-address "$IP"
+# Instalação automática (ao ligar a máquina): as portas no painel da Oracle podem ser liberadas depois; tenta de novo a cada minuto por 3 h.
+ok=''; for i in $(seq 1 180); do
+  if certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --preferred-profile shortlived \
+    --webroot --webroot-path /var/lib/andromeda-acme --ip-address "$IP"; then ok=1; break; fi
+  echo "Certificado ainda não saiu (portas 80/443 liberadas no painel da Oracle?). Nova tentativa em 1 minuto ($i/180)…"; sleep 60
+done
+[ -n "$ok" ] || { echo 'Não foi possível obter o certificado: confira as regras de entrada (Security List) no painel da Oracle e rode este script de novo.'; exit 1; }
 # Certificado de 6 dias: renovar 2 dias antes do fim (o padrão de 30 dias renovaria a cada rodada e esbarraria no limite do Let's Encrypt).
 CONF="/etc/letsencrypt/renewal/$IP.conf"
 if [ -f "$CONF" ]; then sed -i '/^renew_before_expiry/d' "$CONF"; sed -i "1i renew_before_expiry = 2 days" "$CONF"; fi
