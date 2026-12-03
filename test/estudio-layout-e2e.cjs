@@ -1,7 +1,7 @@
 'use strict';
 // LAYOUT ESTÚDIO (0.37) — a mesa de corte inteira numa tela de notebook (1366×768) e numa Full HD (1920×1080):
 //  - PREVIEW, PGM, áudio master, câmeras, comandos e CUT/AUTO/T-bar visíveis, sem rolagem e sem conteúdo cortado;
-//  - mixer, VT, trilha, controle de câmera e intercom em abas na gaveta: abre por cima e recolhe (clique e Esc);
+//  - mixer, VT e trilha em abas na gaveta: abre por cima e recolhe (clique e Esc);
 //  - a Transmissão abre com a Central de transmissão (botão TRANSMITIR, modo, estado e resumo) e o Avançado recolhido.
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('SKIP: Playwright ausente'); process.exit(0); }
@@ -27,9 +27,9 @@ const { createBridge } = require('../server.cjs'), { createAudit } = require('..
       assert(m.scroll <= 2, w + '×' + h + ': a Operação não rola (' + m.scroll + ' px)');
       for (const x of m.panels) assert(x.bottom <= m.limit + 1, w + '×' + h + ': ' + x.id + ' passa da tela (' + x.bottom + ' > ' + m.limit + ')');
       for (const x of m.inner) assert(x.bottom > 0 && x.bottom <= m.limit + 1, w + '×' + h + ': ' + x.s + ' cortado (' + x.bottom + ')');
-      assert.deepEqual([...m.drawer].sort(), ['audio', 'camctl', 'intercom', 'trilha', 'vt'], 'painéis de apoio na gaveta');
-      assert(m.panels.some(x => x.id === 'marks'), 'caixa Posições de câmera na tela da Operação');
-      assert.equal(await p.evaluate(() => document.querySelectorAll('.marks-dock .pos-btn').length), 4, 'quatro posições');
+      assert.deepEqual([...m.drawer].sort(), ['audio', 'trilha', 'vt'], 'painéis de apoio na gaveta');
+      // 0.42.0: recepção de câmeras de celular removida — sem Posições, Controle de câmera, Intercom e Convites.
+      assert(!m.panels.some(x => ['marks', 'camctl', 'intercom', 'camera-links'].includes(x.id)), 'nenhum painel da câmera de celular');
       // Gaveta: abre o VT por cima da mesa; o mesmo botão recolhe; Esc também.
       await p.click('.op-drawer-tab[data-tool="vt"]'); await p.waitForTimeout(200);
       assert(await p.evaluate(() => { const s = document.querySelector('.dock-panel[data-tool="vt"]'); return document.querySelector('.op-drawer').classList.contains('open') && s.getBoundingClientRect().height > 80 && getComputedStyle(s).display !== 'none'; }), 'VT abre na gaveta');

@@ -52,29 +52,9 @@ test('regra 1080p30: a transmissão nunca desce de 1080p a 30 fps (sem perfil ad
   assert.match(pub, /msg\.type === 'resync' && everStarted/); assert.match(b, /type: 'start', resolution: outRes/);
 });
 
-test('sem a opção 720p na transmissão, no convite da câmera e no app da câmera (a segurança automática continua)', () => {
-  const b = read('public/broadcast.js'), d = read('public/cam-desk.js'), page = read('docs/index.html'), cam = read('docs/cam.js');
+test('sem a opção 720p na transmissão (a segurança automática continua)', () => {
+  const b = read('public/broadcast.js');
   assert.match(b, /for \(const r of \['1080p', '2160p'\]\) resolution\.add/); assert.match(b, /if \(!\['1080p','2160p'\]\.includes\(model\.resolution\)\) model\.resolution = '1080p'/);
-  assert.doesNotMatch(d, /<option value="1280x720">/); assert.doesNotMatch(d, /'1280x720':\{/);
-  assert.doesNotMatch(page, /<option value="1280x720">/); assert.match(page, /value="1920x1080"/); assert.match(page, /value="3840x2160"/);
-  assert.match(cam, /function setResolution\(w, h\)/); assert.match(cam, /: '1920x1080'/, 'convite antigo com 720p abre em 1080p');
-  assert.equal(read('public/cam/index.html'), page); assert.equal(read('public/cam/cam.js'), cam);
-});
-
-test('0.27.5: sem botões de posição no rodapé das câmeras (poluíam o quadro); as 6 posições continuam no Controle de câmera', () => {
-  const c = read('public/commands.js'), css = read('public/andromeda-ui.css'), html = read('public/index.html'), k = read('public/camctl.js');
-  assert.doesNotMatch(c, /cell-preset/); assert.doesNotMatch(css, /\.cell-preset/);
-  assert.match(html + k, /camCtlPresets/, 'o banco de posições do painel continua');
-});
-
-test('0.27.5: MARCAÇÕES — 4 posições da câmera no PREVIEW com miniatura, tecla P, 1 a 4 só com a faixa aberta', () => {
-  const m = read('public/marks.js'), c = read('public/commands.js'), k = read('public/camctl.js'), h = read('public/index.html'), server = read('server.cjs'), css = read('public/andromeda-ui.css');
-  assert.match(m, /const MARKS = 4/); assert.match(m, /document\.getElementById\('monPreview'\)/); assert.match(m, /P\.recallFor\(slot, n\)/); assert.match(m, /P\.saveFor\(slot, n\)/);
-  assert.match(m, /if \(box\.hidden \|\| e\.repeat/, 'as teclas 1 a 4 só são das marcações com a faixa aberta'); assert.match(m, /\}, true\);/, 'antes dos atalhos da mesa');
-  assert.match(m, /addEventListener\('andromeda:preset'/); assert.match(k, /dispatchEvent\(new CustomEvent\('andromeda:preset'/); assert.match(k, /saveFor: \(slot, n\) => savePreset\(n, slot\)/);
-  assert.match(c, /\{ id: 'marks', name: \(\) => 'MARCAÇÕES'/); assert.match(c, /\{ id: 'marks', label: [^}]*key: 'P'/); assert.match(c, /\['marks', 'tracking'\]/);
-  assert.match(h, /<script src="\/native-monitors\.js"><\/script><script src="\/marks\.js"><\/script>/); assert.match(server, /'\/marks\.js':'marks\.js'/);
-  assert.match(css, /\.marks \{ position: absolute; left: 6px; right: 6px; bottom: 6px/);
 });
 
 test('0.27.6: cadência registra a carga de cada etapa do desenho, tarefas longas, página e visibilidade', () => {
@@ -93,12 +73,12 @@ test('0.27.7: ARTE no AR com fade de 2 s, guardada no computador; Comandos sem V
   assert.match(h, /<script src="\/effects\.js"><\/script><script src="\/arte\.js"><\/script>/, 'antes da regressiva/BLACK'); assert.match(server, /'\/arte\.js':'arte\.js'/);
 });
 
-test('0.27.7: captura por quadro como segundo método, Controle de câmera pelo vídeo nativo, Diagnóstico só monta a tabela à vista', () => {
-  const e = read('public/engine.js'), b = read('public/broadcast.js'), k = read('public/camctl.js'), n = read('public/native-monitors.js'), d = read('public/diagnostics.js'), r = read('public/rundown.js');
+test('0.27.7: captura por quadro como segundo método, Diagnóstico só monta a tabela à vista', () => {
+  const e = read('public/engine.js'), b = read('public/broadcast.js'), n = read('public/native-monitors.js'), d = read('public/diagnostics.js'), r = read('public/rundown.js');
   assert.match(e, /const capture = options\.capture === 'frame' \? 'frame' : 'stream'/); assert.match(e, /\(inflight\.get\(o\.id\) \|\| 0\) >= 2\) return;/, 'no máximo 2 quadros em trânsito');
   assert.match(e, /if \(!session\) m\.frame\.close\(\); else \{ try \{ session\.setFrame\(m\.id, m\.frame\); \} catch \(e\) \{ try \{ m\.frame\.close\(\); \} catch \{\} \} \}/, 'todo quadro recebido é entregue ou fechado');
   assert.match(b, /\(check\.composedFps \|\| 0\) >= 25 && \(check\.receivedFps \|\| 0\) < 28\.5/); assert.match(b, /capture: liveTx\.capture \|\| 'stream'/); assert.match(b, /localStorage\.setItem\('andromeda\.tx\.capture\.v1', other\)/);
-  assert.match(n, /streamOf: i =>/); assert.match(k, /if \(!native\) try \{ pvCtx\.drawImage\(el, dx, dy, dw, dh\); \}/); assert.match(k, /function pvDetach\(\)/);
+  assert.match(n, /streamOf: i =>/);
   assert.match(d, /if \(data\.events\.length && !page\.hidden\) paint\(\);/); assert.match(r, /el\.videoWidth \* el\.videoHeight > 1920 \* 1080 \* 1\.2/);
 });
 

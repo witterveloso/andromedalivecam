@@ -20,11 +20,11 @@ test('Servidor Andrômeda tudo-em-um: entrega a página do Andrômeda Cam (sem G
   const rede = await startRede({ port: 0, bind: '127.0.0.1', onEvent: () => {} });
   try {
     const base = 'http://127.0.0.1:' + rede.server.address().port;
-    const home = await fetch(base + '/', { redirect: 'manual' }); assert.equal(home.status, 302); assert.equal(home.headers.get('location'), '/cam/');
-    const page = await fetch(base + '/cam/'); assert.equal(page.status, 200); assert.match(await page.text(), /<html/i);
+    assert.equal((await fetch(base + '/cam/')).status, 404, 'o app da câmera foi removido (0.42.0)');
+    const page = await fetch(base + '/cam/ponto.html'); assert.equal(page.status, 200); assert.match(await page.text(), /<html/i);
     assert.match(page.headers.get('content-security-policy') || '', /default-src 'self'/);
-    const cfg = await (await fetch(base + '/cam/config.js')).text(); assert.match(cfg, /ANDROMEDA_GATEWAY = ""/, 'o app fala com a mesa pelo ponto de encontro deste servidor');
-    for (const f of ['cam.js', 'relay.js', 'optics.js', 'cam.css', 'ponto.html', 'remoto.html']) assert.equal((await fetch(base + '/cam/' + f)).status, 200, f);
+    const cfg = await (await fetch(base + '/cam/config.js')).text(); assert.match(cfg, /ANDROMEDA_GATEWAY = ""/, 'o PONTO fala com a mesa pelo ponto de encontro deste servidor');
+    for (const f of ['relay.js', 'ponto.js', 'ponto.css', 'remoto.html', 'remoto.js']) assert.equal((await fetch(base + '/cam/' + f)).status, 200, f);
     for (const f of ['/cam/../package.json', '/cam/%2e%2e/server.cjs', '/package.json', '/cam/validation/x', '/server.cjs']) assert.equal((await fetch(base + f)).status, 404, f);
     assert.equal((await fetch(base + '/health')).status, 200);
   } finally { rede.close(); }
@@ -45,8 +45,8 @@ test('mesa com a chave: convite sempre pelo Servidor Andrômeda (página sem avi
     assert.equal(on.configured, true); assert.equal(on.origin, 'https://cam.exemplo.com.br'); assert.equal(on.source, 'operador');
     assert(fs.existsSync(path.join(dir, 'rede-andromeda.json')), 'fica salva: vale nas próximas aberturas');
     // 0.41.3: com o servidor no ar, o convite vai sempre por ele (página com certificado público, sem aviso no celular).
-    const inv = await (await fetch(base + '/api/cam/invite', { method: 'POST', headers: H, body: JSON.stringify({ slot: 0, name: 'CAM 1' }) })).json();
-    assert.match(inv.url, /^https:\/\/cam\.exemplo\.com\.br\/cam\/#r=[0-9a-f]{48}&p=wss%3A%2F%2Fcam\.exemplo\.com\.br%2Fmqtt$/, 'convite pelo servidor: ' + inv.url);
+    const inv = await (await fetch(base + '/api/ponto/invite', { method: 'POST', headers: H, body: JSON.stringify({ slot: 0, name: 'Repórter' }) })).json();
+    assert.match(inv.url, /^https:\/\/cam\.exemplo\.com\.br\/cam\/ponto\.html#r=[0-9a-f]{48}&p=wss%3A%2F%2Fcam\.exemplo\.com\.br%2Fmqtt$/, 'convite pelo servidor: ' + inv.url);
     const ice = (await (await fetch(base + '/api/ice', { headers: H })).json()).iceServers.flatMap(x => x.urls);
     assert(ice.includes('turn:cam.exemplo.com.br:3478?transport=udp') && ice.includes('stun:cam.exemplo.com.br:3478'), 'retransmissão do servidor: ' + ice.join(' '));
     const st = await (await fetch(base + '/api/cam/status')).json(); assert.equal(st.rede.configured, true);
@@ -69,8 +69,8 @@ test('Servidor Andrômeda padrão (como o vMix Call): mesa sem chave nem segredo
     let st; for (let i = 0; i < 40; i++) { st = await (await fetch(base + '/api/rede')).json(); if (st.configured) break; await new Promise(r => setTimeout(r, 100)); }
     assert.equal(st.configured, true, 'ligou sozinha, sem chave'); assert.equal(st.padrao, true); assert.equal(st.source, 'padrao');
     const s = await (await fetch(base + '/api/session')).json(), H = { 'X-Andromeda-Token': s.token, 'Content-Type': 'application/json', ...origin };
-    const inv = await (await fetch(base + '/api/cam/invite', { method: 'POST', headers: H, body: JSON.stringify({ slot: 0, name: 'CAM 1' }) })).json();
-    assert(inv.url.startsWith(url + '/cam/#r='), 'servidor padrão no ar: convite por ele (sem aviso de certificado no celular): ' + inv.url);
+    const inv = await (await fetch(base + '/api/ponto/invite', { method: 'POST', headers: H, body: JSON.stringify({ slot: 0, name: 'Repórter' }) })).json();
+    assert(inv.url.startsWith(url + '/cam/ponto.html#r='), 'servidor padrão no ar: convite por ele (sem aviso de certificado no celular): ' + inv.url);
     const ice = (await (await fetch(base + '/api/ice', { headers: H })).json()).iceServers;
     assert(ice.some(x => x.username && [].concat(x.urls).some(u => u.startsWith('turn:127.0.0.1:'))), 'retransmissão do servidor com credencial temporária');
     assert(!fs.readdirSync(dir).some(f => fs.readFileSync(path.join(dir, f), 'utf8').includes(SECRET)), 'nenhum segredo do servidor no computador da mesa');
@@ -82,12 +82,12 @@ test('Servidor Andrômeda padrão (como o vMix Call): mesa sem chave nem segredo
     await new Promise(r => setTimeout(r, 400));
     const st = await (await fetch('http://localhost:3334/api/rede')).json(); assert.equal(st.configured, false); assert.equal(st.padrao, true);
     const s = await (await fetch('http://localhost:3334/api/session')).json();
-    const inv = await (await fetch('http://localhost:3334/api/cam/invite', { method: 'POST', headers: { 'X-Andromeda-Token': s.token, 'Content-Type': 'application/json', origin: 'http://localhost:3334' }, body: JSON.stringify({ slot: 0, name: 'CAM 1' }) })).json();
+    const inv = await (await fetch('http://localhost:3334/api/ponto/invite', { method: 'POST', headers: { 'X-Andromeda-Token': s.token, 'Content-Type': 'application/json', origin: 'http://localhost:3334' }, body: JSON.stringify({ slot: 0, name: 'CAM 1' }) })).json();
     // Fora do ar, o servidor não passa na frente de um caminho direto (Wi-Fi da mesa / roteador aberto). Sem nenhum outro caminho
     // (computador sem rede local, como na máquina do CI), ele fica como último recurso: o convite volta a valer quando o servidor voltar.
     const direct = (await (await fetch('http://localhost:3334/api/cam/status')).json()).direct || {};
     if (direct.lan || direct.public) assert(!String(inv.url || '').startsWith('http://127.0.0.1:9'), 'servidor fora do ar não passa na frente do caminho direto: ' + inv.url);
-    else assert(String(inv.url || '').startsWith('http://127.0.0.1:9/cam/'), 'sem caminho direto, último recurso é o servidor: ' + inv.url);
+    else assert(String(inv.url || '').startsWith('http://127.0.0.1:9/cam/ponto.html'), 'sem caminho direto, último recurso é o servidor: ' + inv.url);
   } finally { b2.shutdown(); if (prev === undefined) delete process.env.ANDROMEDA_REDE_URL; else process.env.ANDROMEDA_REDE_URL = prev; fs.rmSync(dir2, { recursive: true, force: true }); }
 });
 
@@ -122,8 +122,8 @@ test('servidor sem domínio (modo IP): porta 80 só responde o desafio do Let\'s
     assert.equal((await get('http://127.0.0.1:34810/.well-known/acme-challenge/tokenABC')).body, 'tokenABC.prova', 'desafio do Let\'s Encrypt respondido');
     const trav = await get('http://127.0.0.1:34810/.well-known/acme-challenge/..%2f..%2fprivkey.pem');
     assert.notEqual(trav.status, 200); assert(!/PRIVATE KEY/.test(trav.body), 'nenhum arquivo fora do desafio é entregue');
-    assert.equal((await get('http://127.0.0.1:34810/cam/')).status, 301, 'o resto vai para o HTTPS');
-    const page = await get('https://127.0.0.1:34811/cam/'); assert.equal(page.status, 200, 'HTTPS no ar com o certificado do IP');
+    assert.equal((await get('http://127.0.0.1:34810/cam/ponto.html')).status, 301, 'o resto vai para o HTTPS');
+    const page = await get('https://127.0.0.1:34811/cam/ponto.html'); assert.equal(page.status, 200, 'HTTPS no ar com o certificado do IP');
     assert.match(page.cert.subject?.CN || '', /Andromeda/, 'é o certificado posto no arquivo');
   } finally { rede.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
