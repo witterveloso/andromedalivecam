@@ -50,8 +50,11 @@ function createBridge({dataDir=process.env.ANDROMEDA_DATA_DIR||path.join(__dirna
   // 2) Servidor Andrômeda no ar; 3) direto pelo IPv4 sem confirmação (porta informada à mão); 4) servidor como último recurso;
   // 5) Wi-Fi da mesa. IPv6 sem confirmação do roteador NUNCA passa na frente do Wi-Fi: celular sem IPv6 não abriria o link (0.41.1).
   const direct=lanServer&&pub&&directCover.split(',').includes(pub),pubV6=pub.includes(':'),viaDirect=()=>{routes.set(key,{route:'direta',lanUrl});return directOrigin(pub)+'/cam/'+page+'#'+(page?'r=':'')+key};
-  if(direct&&turn.directConfirmed?.())return viaDirect();
+  // 0.41.3: com o Servidor Andrômeda no ar, a página da câmera abre SEMPRE por ele (certificado público: o celular não mostra
+  // "Sua conexão não é particular"). O vídeo continua direto celular→mesa sempre que a rede deixa (WebRTC); o servidor só
+  // apresenta um ao outro e retransmite quando a rede bloqueia. Sem servidor, segue a ordem dos caminhos diretos.
   if(company&&(rede?(!rede.padrao||redeUp):relay?.status().brokersUp!==0))return viaCompany();
+  if(direct&&turn.directConfirmed?.())return viaDirect();
   if(direct&&!pubV6)return viaDirect();
   if(company)return viaCompany();
   if(lanUrl){routes.set(key,{route:'rede-local',lanUrl});return lanUrl}
