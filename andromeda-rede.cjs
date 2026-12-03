@@ -81,16 +81,15 @@ function createBroker({ onEvent = () => {}, trustProxy = false } = {}) {
   };
 }
 
-// Página do Andrômeda Cam servida pelo próprio servidor (sem GitHub Pages nem outro terceiro): o convite da mesa abre
-// https://SERVIDOR/cam/#r=CHAVE. config.js vazio = o app fala com a mesa pelo ponto de encontro (/mqtt) deste servidor.
+// Páginas do PONTO e da mesa remota servidas pelo próprio servidor (sem GitHub Pages nem outro terceiro): o convite abre
+// https://SERVIDOR/cam/ponto.html#r=CHAVE. config.js vazio = o app fala com a mesa pelo ponto de encontro (/mqtt) deste servidor.
 const CAM_DIR = path.join(__dirname, 'public', 'cam');
 const CAM_TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png' };
 const CAM_FILES = (() => { try { return new Set(fs.readdirSync(CAM_DIR).filter(f => CAM_TYPES[path.extname(f)])); } catch { return new Set(); } })();
 function serveCam(req, res) {
   const u = req.url.split(/[?#]/)[0];
-  if (u === '/' || u === '/cam') { res.writeHead(302, { Location: '/cam/' }).end(); return true; }
   if (!u.startsWith('/cam/') || req.method !== 'GET') return false;
-  const name = u === '/cam/' ? 'index.html' : u.slice(5);
+  const name = u.slice(5); // 0.42.0: só PONTO e mesa remota (o app da câmera foi removido)
   if (!CAM_FILES.has(name)) return false;
   const headers = { 'Content-Type': CAM_TYPES[path.extname(name)], 'Cache-Control': name.endsWith('.html') ? 'no-store' : 'max-age=300', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
   if (name.endsWith('.html')) Object.assign(headers, { 'Permissions-Policy': 'camera=(self), microphone=(self)', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' wss: ws:; frame-ancestors 'none'" });

@@ -2,18 +2,6 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 
 async function regressions(read, assert) {
- const camCode=read('public/cam/cam.js');
- const constraintText=camCode.slice(camCode.indexOf('function videoConstraints('),camCode.indexOf('function showCapabilities('));
- const fields={'#resolution':{value:'1920x1080'},'#fps':{value:'60'},'#lens':{value:'lens-a'}};
- const constraints=new Function('q',constraintText+';return videoConstraints;')(key=>fields[key]);
- assert.equal(constraints().frameRate.max,30);
- assert.equal(constraints().frameRate.ideal,30);
- fields['#resolution'].value='3840x2160';assert.equal(constraints().width.ideal,3840);assert.equal(constraints().frameRate.max,30);
- const rateText=camCode.slice(camCode.indexOf('async function bitrate('),camCode.indexOf('const MAX_MBPS'));
- let calls=0,applied;const sender={track:{kind:'video'},getParameters:()=>({encodings:[{}]}),async setParameters(p){calls++;if(calls===1)throw Error('unsupported priority');applied=JSON.parse(JSON.stringify(p));}};
- fields['#bitrate']={value:'5'};
- const rate=new Function('q','cam',rateText+';const MAX_MBPS=25;return bitrate;')(key=>fields[key],{pcs:new Map([['media',{pc:{getSenders:()=>[sender]}}]])});
- await rate();assert.equal(applied.encodings[0].maxFramerate,30);assert.equal(applied.encodings[0].maxBitrate,5000000);
  // Two outputs receive one copy each of an audio packet captured before the first video description.
  let clock=0,readCount=0,finishRead,flushes=0,deliver=true;
  const timers=[],audioPackets=[[],[]];let muxIndex=0;
@@ -37,9 +25,7 @@ async function regressions(read, assert) {
  const cancelled=api.create({audioTrack:{},now:()=>clock,outputs:[{id:'h',canvas:{},width:1920,height:1080,bitrate:5000000,onChunk(){}}]});
  const starting=cancelled.start();cancelled.abort();unblock({supported:true});await starting;
  assert.equal(timers.length,timerCount);
- assert.equal(read('docs/cam.js'),read('public/cam/cam.js'));
- assert.equal(read('docs/index.html'),read('public/cam/index.html'));
- assert.equal(read('docs/optics.js'),read('public/cam/optics.js'));
+ for(const f of ['relay.js','ponto.js','ponto.html','remoto.js','remoto.html'])assert.equal(read('docs/'+f),read('public/cam/'+f),f+': cópia do GitHub Pages igual à da mesa');
 }
 
-test('camera cap and transmission audio/startup/output regressions',()=>regressions(read,assert));
+test('transmission audio/startup/output regressions',()=>regressions(read,assert));

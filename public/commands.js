@@ -72,30 +72,20 @@
     // TRILHA: música de fundo direto no AR (sem PREVIEW), com fade in ao ligar e fade out ao desligar.
     { id: 'trilha', name: () => 'TRILHA', icon: () => 'note', sub: () => { const t = R.trilha.info(); const lp = R.trilha.loop?.() ? '↻ ' : ''; return t.state === 'out' ? 'saindo do AR…' : t.state === 'in' ? 'entrando…' : t.on ? lp + '♪ ' + (t.name || 'no ar') : t.total ? lp + t.name : 'playlist vazia'; }, run: () => R.trilha.toggle(), on: () => R.trilha.info().on, prv: () => R.trilha.info().out, settings: () => R.trilha.openPanel() },
     // TRACKING: liga e desliga o seguimento automático da câmera selecionada no Controle de câmera (a que segue o PREVIEW).
-    { id: 'tracking', name: () => 'TRACKING', icon: () => 'target', sub: () => { const T = window.andromedaTracking; if (!T) return ''; const cam = String(sources[camCtl.slot] || 'CAM ' + (camCtl.slot + 1)).split('—')[0].trim(); return T.info().on ? cam + ' · seguindo' : camCtl.enabled && camCtl.caps.has(camCtl.slot) ? cam + ' · desligado' : 'ative o controle de câmera'; }, run: () => window.andromedaTracking?.toggle(), on: () => false, prv: () => !!window.andromedaTracking?.info().on, settings: () => openCamCtl() },
     // MARCAÇÕES: abre sobre o PREVIEW as 4 posições salvas da câmera que está nele (com miniatura); escolher leva a câmera à posição antes do AR.
-    { id: 'marks', name: () => 'MARCAÇÕES', icon: () => 'marks', sub: () => window.andromedaMarks?.label() || '', run: () => window.andromedaMarks?.toggle(), on: () => false, prv: () => !!window.andromedaMarks?.isOpen(), settings: () => openCamCtl() },
     // INTERCOM: 1º toque ativa (pede o microfone); depois, cada toque abre ou fecha o microfone para as câmeras.
-    { id: 'intercom', name: () => 'INTERCOM', icon: () => 'mic', sub: () => intercomState(), run: () => intercomToggle(), on: () => !!camDesk.talking, prv: () => !!camDesk.mic && !camDesk.talking, settings: () => openIntercom() },
     // PONTO: a direção fala com apresentador e repórter por um caminho próprio (separado do intercom das câmeras). Toque liga/desliga a fala.
     { id: 'ponto', name: () => 'PONTO', icon: () => 'mic', sub: () => window.andromedaPonto?.label() || '', run: () => window.andromedaPonto?.toggle(), on: () => !!window.andromedaPonto?.isTalking(), prv: () => !!window.andromedaPonto?.calling() || (!!window.andromedaPonto?.isReady() && !window.andromedaPonto?.isTalking()), settings: b => openPop(b, 'PONTO · direção → apresentador', window.andromedaPonto.panel()) },
     { id: 'bars', name: () => 'BARRAS', sub: () => bars.tone ? 'com tom 1 kHz' : '', run: () => R.barsToPreview(), on: () => state.pgm === BARS_SOURCE || bars.on, prv: () => state.prv === BARS_SOURCE, settings: b => popBars(b) },
   ];
   const byId = id => COMMANDS.find(c => c.id === id);
-  const intercomState = () => !camDesk.mic ? 'toque para ativar' : camDesk.talking ? '● falando' : 'ativo · toque p/ falar';
-  function intercomToggle() {
-    if (!camDesk.mic) { $('#dtvEnable')?.click(); return true; } // pede o microfone; a página do intercom mostra o resultado
-    if ($('#dtvTalk')?.disabled) return false; setDtvTalk(!camDesk.talking); return true;
-  }
   // Duplo clique no MOSAICO: leva às câmeras do multiview, onde cada uma tem o botão M para entrar ou sair do mosaico.
   function openMosaic() { openWorkspace('operation'); const panel = $('[data-tool=cameras]'); panel?.scrollIntoView({ block: 'center', behavior: 'smooth' }); panel?.classList.add('flash'); setTimeout(() => panel?.classList.remove('flash'), 1600); }
-  function openCamCtl() { openWorkspace('operation'); const panel = $('[data-tool=camctl]'); panel?.scrollIntoView({ block: 'center', behavior: 'smooth' }); panel?.classList.add('flash'); setTimeout(() => panel?.classList.remove('flash'), 1600); }
-  function openIntercom() { openWorkspace('operation'); const panel = $('[data-tool=intercom]'); panel?.scrollIntoView({ block: 'center', behavior: 'smooth' }); panel?.classList.add('flash'); setTimeout(() => panel?.classList.remove('flash'), 1600); }
   const LAYOUT_KEY = 'andromeda.commands.v1';
   let cmdLayout = store.get(LAYOUT_KEY, null);
   if (!cmdLayout || !Array.isArray(cmdLayout.order)) cmdLayout = { order: COMMANDS.map(c => c.id), hidden: [] };
   // Comando novo entra ao lado do que o originou (VT PRÓXIMO fica depois do VT), não no fim da fila.
-  for (const [add, after] of [['pip', 'countdown'], ['arte', 'logo'], ['trilha', 'mosaic'], ['tracking', 'trilha'], ['marks', 'tracking'], ['ponto', 'intercom']]) if (!cmdLayout.order.includes(add) && cmdLayout.order.includes(after)) cmdLayout.order.splice(cmdLayout.order.indexOf(after) + 1, 0, add);
+  for (const [add, after] of [['pip', 'countdown'], ['arte', 'logo'], ['trilha', 'mosaic'], ['ponto', 'trilha']]) if (!cmdLayout.order.includes(add) && cmdLayout.order.includes(after)) cmdLayout.order.splice(cmdLayout.order.indexOf(after) + 1, 0, add);
   cmdLayout.order = [...cmdLayout.order.filter(byId), ...COMMANDS.map(c => c.id).filter(id => !cmdLayout.order.includes(id))];
   cmdLayout.hidden = (cmdLayout.hidden || []).filter(byId);
   // Personalização dos botões: tamanho (50–200%), botões por linha (2–8), botões largos (2 colunas) e ordem própria.
@@ -376,7 +366,6 @@
     { id: 'auto', label: 'AUTO', key: 'Enter', run: () => auto() },
     { id: 'black', label: 'BLACK no PREVIEW', key: 'F1', run: () => R.blackToPreview() },
     { id: 'blackNow', label: 'BLACK direto no AR (fade, emergência)', key: 'Shift+F1', run: () => R.toggleBlack() },
-    { id: 'intercom', label: 'INTERCOM (ativar / abrir e fechar o microfone)', key: '', run: () => intercomToggle() },
     { id: 'ponto', label: 'PONTO (falar com apresentador / repórter: abre e fecha a fala)', key: '', run: () => window.andromedaPonto?.toggle() },
     { id: 'bars', label: 'BARRAS de cor no PREVIEW', key: 'F2', run: () => R.barsToPreview() },
     { id: 'barsNow', label: 'BARRAS direto no AR (emergência)', key: 'Shift+F2', run: () => R.toggleBars() },
@@ -392,8 +381,6 @@
     { id: 'vtpause', label: 'VT PAUSAR / CONTINUAR', key: 'Shift+F7', run: () => R.vtPause() },
     { id: 'vtstop', label: 'VT PARAR (tira do ar)', key: 'Shift+F8', run: () => R.vtStop() },
     { id: 'vinheta', label: 'VINHETA no PREVIEW', key: 'F10', run: () => R.vinhetaToPreview() },
-    { id: 'tracking', label: 'TRACKING da câmera selecionada (liga/desliga)', key: '', run: () => window.andromedaTracking?.toggle() },
-    { id: 'marks', label: 'MARCAÇÕES da câmera no PREVIEW (abre / fecha; com o painel aberto, 1 a 4 escolhem)', key: 'P', run: () => window.andromedaMarks?.toggle() },
     { id: 'trilha', label: 'TRILHA (liga com fade in / desliga com fade out)', key: 'T', run: () => R.trilha.toggle() },
     { id: 'trilhanext', label: 'TRILHA · próxima faixa', key: 'N', run: () => R.trilha.next() },
     { id: 'fade', label: 'FADE OUT / FADE IN do master', key: '', run: () => runFade() },
