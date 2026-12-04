@@ -1,6 +1,6 @@
 const { test } = require('node:test'), assert = require('node:assert/strict'), https = require('node:https'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), crypto = require('node:crypto'), { once } = require('node:events');
 const { WebSocket } = require('ws');
-const { createCameraHub } = require('../camera-hub.cjs'), { startLan, certificateFor } = require('../lan.cjs'), { createBridge } = require('../server.cjs'), { createAudit } = require('../audit.cjs');
+const { createPontoGateway } = require('../gateway-ponto.cjs'), { startLan, certificateFor } = require('../lan.cjs'), { createBridge } = require('../server.cjs'), { createAudit } = require('../audit.cjs');
 
 const get = (url, pathname) => new Promise((resolve, reject) => {
   https.get(url + pathname, { rejectUnauthorized: false, agent: false }, res => { const cert = res.socket.getPeerCertificate(); let body = ''; res.on('data', d => body += d); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body, cert })); }).on('error', reject);
@@ -9,7 +9,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'andromeda-lan-'));
 const clean = dir => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* Windows pode segurar arquivos */ } };
 
 test('rede local: HTTPS no IP do computador entrega os arquivos do PONTO e da mesa remota; o app da câmera foi removido (0.42.0)', async () => {
-  const dir = tmp(), hub = createCameraHub({ sessionToken: 't' });
+  const dir = tmp(), hub = createPontoGateway();
   let lan;
   try {
     lan = await startLan({ hub, dataDir: dir, address: '127.0.0.1', port: 0 });

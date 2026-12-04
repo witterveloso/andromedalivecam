@@ -6,7 +6,7 @@ const storage=require('./storage.cjs');const {createRelay}=require('./relay.cjs'
 // STUN público: permite que celular em 4G/5G e mesa atrás de roteador se encontrem sem servidor próprio.
 const DEFAULT_ICE=[]; // sem STUN de terceiros: a Rede Andrômeda (turn.cjs) entrega STUN e TURN próprios
 const CAM_PAGE=process.env.ANDROMEDA_CAM_PAGE||'https://witterveloso.github.io/andromedalivecam/';const {createAudit}=require('./audit.cjs');const {createLicense}=require('./license.cjs');const {version}=require('./package.json');
-const {createCameraHub}=require('./camera-hub.cjs');const {createPontoHub}=require('./ponto-hub.cjs');const {createSlidesConverter}=require('./slides-convert.cjs');const {createAudioProxy}=require('./trilha-proxy.cjs');const {createCloudClient}=require('./cloud-client.cjs');
+const {createPontoGateway}=require('./gateway-ponto.cjs');const {createPontoHub}=require('./ponto-hub.cjs');const {createSlidesConverter}=require('./slides-convert.cjs');const {createAudioProxy}=require('./trilha-proxy.cjs');
 const {streamPreset}=require('./network.cjs');
 const {createReceiverPool}=require('./receiver-pool.cjs');const {createTurn}=require('./turn.cjs');const preflight=require('./preflight.cjs');
 // Arquivo JSON pequeno na pasta de dados (convites). Grava inteiro e com permissão só do usuário.
@@ -23,71 +23,29 @@ function createBridge({dataDir=process.env.ANDROMEDA_DATA_DIR||path.join(__dirna
  // uma VPN ou adaptador virtual com IP público). Ordem dos endereços: esse primeiro.
  const lanIps=()=>{const list=lan.lanAddresses().map(a=>a.address),t=turn.status?.()?.lan;return list.includes(t)?[t,...list.filter(x=>x!==t)]:list};
  const modeFile=path.join(dataDir,'conexao-cameras.json');let link={mode:'internet',address:null};try{Object.assign(link,JSON.parse(fs.readFileSync(modeFile,'utf8')))}catch{}
- let lanServer=null,relay=null,brokers=relayBrokers,camPageNow=camPage;
+ let lanServer=null,brokers=relayBrokers,camPageNow=camPage;
  // Ponto de encontro só da empresa (servidor da Rede Andrômeda, ANDROMEDA_RELAY_URLS). Sem ele, a conexão é direta com esta mesa.
  let company=brokers.length&&/^wss:\/\//.test(brokers[0])?brokers[0]:'';const noRelay={watch(){},unwatch(){},status:()=>({invites:0,brokersUp:0,brokers:0}),reconnect:async()=>0,close(){}};
- // Rede Andrômeda (0.38): UMA chave liga esta mesa ao Servidor Andrômeda da empresa. Com ela, a câmera chega de qualquer rede
- // (Wi-Fi, 4G, 5G, mesma rede ou não) sem abrir portas no roteador e sem aviso de certificado. Ordem: chave colada pelo operador
- // (pasta de dados) → ANDROMEDA_REDE_KEY → chave embutida no instalador (ANDROMEDA_REDE_KEY_FILE, posta pelo programa).
- const redeFile=path.join(dataDir,'rede-andromeda.json'),redeKey=require('./rede-chave.cjs');let rede=null,redeSource='',redeError='';
- function readRede(){const tries=[['operador',()=>JSON.parse(fs.readFileSync(redeFile,'utf8')).key],['ambiente',()=>process.env.ANDROMEDA_REDE_KEY],['instalador',()=>process.env.ANDROMEDA_REDE_KEY_FILE&&fs.readFileSync(process.env.ANDROMEDA_REDE_KEY_FILE,'utf8')]];
-  for(const [source,get] of tries){let k='';try{k=String(get()||'').trim()}catch{continue}if(!k)continue;try{return {cfg:redeKey.decode(k),source}}catch(e){redeError=e.message}}
-  // Servidor Andrômeda padrão (como o vMix Call): o endereço vem no programa (rede-padrao.json) e nenhum segredo vai junto;
-  // a mesa pede credenciais temporárias ao servidor. Sem ele no ar, a mesa segue pelos caminhos diretos.
-  let url='';try{url=String(process.env.ANDROMEDA_REDE_URL||JSON.parse(fs.readFileSync(path.join(__dirname,'rede-padrao.json'),'utf8')).url||'').trim()}catch{}
-  if(url)try{const u=new URL(url);if(/^https?:$/.test(u.protocol)&&!u.username&&!u.password)return {cfg:{origin:u.origin,host:u.hostname,broker:(u.protocol==='https:'?'wss://':'ws://')+u.host+'/mqtt',camPage:u.origin+'/cam/',padrao:true},source:'padrao'}}catch{}
-  return null}
- let redeUp=false,credAt=0;
- {const r=readRede();if(r){rede=r.cfg;redeSource=r.source;brokers=[rede.broker];company=rede.broker;camPageNow=rede.camPage}}
  // Conexão direta Andrômeda: o celular abre o convite no endereço público desta mesa (portas abertas no roteador) e fala direto com ela.
  // Ordem do convite: IP público da mesa → servidor Andrômeda da empresa → Wi-Fi da mesa (só no mesmo Wi-Fi).
  const routes=new Map();let directCover='';const directOrigin=ip=>lanServer?'https://'+(ip.includes(':')?'['+ip+']':ip)+':'+lanServer.port:'';
  function inviteFor(key,page){if(link.mode!=='internet')return null;const pub=turn.publicAddress?.()||'',lanIp=lanIps()[0]||'',lanUrl=lanServer&&lanIp?directOrigin(lanIp)+'/cam/'+page+'#'+(page?'r=':'')+key:'';
-  // Com a Rede Andrômeda, o convite vai sempre pelo servidor (funciona em qualquer rede, certificado público). A imagem continua
-  // indo direto do celular para a mesa quando a rede deixa (mesmo Wi-Fi ou NAT aberto); a retransmissão do servidor é a reserva.
   const viaCompany=()=>{routes.set(key,{route:'empresa',lanUrl});return camPageNow+page+'#r='+key+'&p='+encodeURIComponent(company)};
-  // Ordem (decisão do operador: "direto pelo 5G, servidor de reserva"): 1) direto confirmado (porta aberta / IP público / IPv6 liberado);
-  // 2) Servidor Andrômeda no ar; 3) direto pelo IPv4 sem confirmação (porta informada à mão); 4) servidor como último recurso;
-  // 5) Wi-Fi da mesa. IPv6 sem confirmação do roteador NUNCA passa na frente do Wi-Fi: celular sem IPv6 não abriria o link (0.41.1).
+  // Ordem do convite do PONTO: servidor da empresa no ar (ANDROMEDA_RELAY_URLS) → direto confirmado (porta aberta / IP público /
+  // IPv6 liberado) → direto pelo IPv4 → servidor da empresa → Wi-Fi da mesa. IPv6 sem confirmação não passa na frente do Wi-Fi.
   const direct=lanServer&&pub&&directCover.split(',').includes(pub),pubV6=pub.includes(':'),viaDirect=()=>{routes.set(key,{route:'direta',lanUrl});return directOrigin(pub)+'/cam/'+page+'#'+(page?'r=':'')+key};
-  // 0.41.3: com o Servidor Andrômeda no ar, a página da câmera abre SEMPRE por ele (certificado público: o celular não mostra
-  // "Sua conexão não é particular"). O vídeo continua direto celular→mesa sempre que a rede deixa (WebRTC); o servidor só
-  // apresenta um ao outro e retransmite quando a rede bloqueia. Sem servidor, segue a ordem dos caminhos diretos.
-  if(company&&(rede?(!rede.padrao||redeUp):relay?.status().brokersUp!==0))return viaCompany();
+  if(company&&pontoRelay?.status().brokersUp!==0)return viaCompany();
   if(direct&&turn.directConfirmed?.())return viaDirect();
   if(direct&&!pubV6)return viaDirect();
   if(company)return viaCompany();
   if(lanUrl){routes.set(key,{route:'rede-local',lanUrl});return lanUrl}
   return null}
  const routeOf=url=>{const k=/[0-9a-f]{48}/.exec(String(url||''))?.[0];return k&&routes.get(k)||{route:link.mode==='lan'?'rede-local':'gateway'}};
- const cameraHub=createCameraHub({sessionToken:token,iceServers,onEvent:(level,code,message,data)=>audit.event(level,'cameras',code,message,data),inviteURL:key=>inviteFor(key,''),onInvite:key=>{if(link.mode==='internet')relay.watch(key)},onInviteEnd:key=>relay?.unwatch(key),store:jsonStore(path.join(dataDir,'convites-cameras.json'))});
- const makeRelay=()=>company?createRelay({hub:cameraHub,brokers,onEvent:(level,code,message)=>audit.event(level,'cameras',code,message)}):noRelay;relay=makeRelay();
+ const deskGateway=createPontoGateway();
  // PONTO: caminho próprio da direção até apresentador e repórter (convites, canal cifrado e conexão de áudio separados das câmeras).
- // Sempre pela internet: o app do ponto é a página ponto.html, ao lado do app da câmera.
+ // Sempre pela internet: o app do ponto é a página ponto.html.
  let pontoRelay=null;const pontoHub=createPontoHub({store:jsonStore(path.join(dataDir,'convites-ponto.json')),sessionToken:token,iceServers,onEvent:(level,code,message,data)=>audit.event(level,'ponto',code,message,data),inviteURL:key=>inviteFor(key,'ponto.html')||(lanServer?directOrigin(link.address||lanIps()[0]||'')+'/cam/ponto.html#r='+key:null),onInvite:key=>pontoRelay.watch(key),onInviteEnd:key=>pontoRelay?.unwatch(key)});
  const makePontoRelay=()=>!company?noRelay:createRelay({hub:pontoHub,brokers,onEvent:(level,code,message)=>audit.event(level,'ponto',code==='camera-sem-resposta'?'ponto-sem-resposta':code,code==='camera-sem-resposta'?'Celular do ponto parou de responder pela internet':message)});pontoRelay=makePontoRelay();
- if(rede&&!rede.padrao){turn.setNetwork({urls:rede.turnUrls,secret:rede.secret});audit.info('cameras','rede-andromeda','Rede Andrômeda ligada ('+redeSource+'): '+rede.origin+' · câmeras de qualquer rede, sem configurar o roteador')}
- else if(redeError)audit.warn('cameras','rede-andromeda-chave',redeError);
- // Servidor padrão: credenciais temporárias pedidas ao servidor (renovadas a cada 6 h; se ele cair, nova tentativa a cada minuto).
- async function pollPadrao(){if(!rede?.padrao||closed)return;const was=redeUp;
-  try{const r=await fetch(rede.origin+'/credenciais',{method:'POST',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();if(!Array.isArray(j.iceServers))throw Error('resposta inválida');
-   if(!rede?.padrao)return;turn.setNetwork({iceServers:j.iceServers});redeUp=true;credAt=Date.now();if(!was)audit.info('cameras','rede-andromeda','Servidor Andrômeda no ar ('+rede.origin+'): câmeras de qualquer rede, automático')}
-  catch(e){redeUp=false;if(rede?.padrao)turn.setNetwork(null);if(was)audit.warn('cameras','rede-andromeda-fora','Servidor Andrômeda fora do ar ('+e.message+'): as câmeras seguem pelo Wi-Fi e pela conexão direta')}}
- const padraoTimer=setInterval(()=>{if(!redeUp||Date.now()-credAt>6*3600000)pollPadrao()},60000);padraoTimer.unref();setImmediate(pollPadrao);
- // Troca da chave com o programa aberto: refaz o ponto de encontro e a retransmissão; os convites já emitidos continuam (mesma chave
- // de convite) e passam a ser vigiados no servidor novo. Gere convites novos para o link apontar ao servidor.
- function setRede(key){
-  const text=String(key||'').trim();let next=null;
-  if(text){next=redeKey.decode(text);fs.mkdirSync(dataDir,{recursive:true});fs.writeFileSync(redeFile,JSON.stringify({key:text}),{mode:0o600})}
-  else{try{fs.unlinkSync(redeFile)}catch{}const r=readRede();if(r){next=r.cfg}}
-  const keys=cameraHub.keys(),pkeys=pontoHub.keys?.()||[];relay.close();pontoRelay.close();
-  rede=next;redeSource=text?'operador':next?readRede()?.source||'':'';redeError='';
-  brokers=rede?[rede.broker]:relayBrokers;company=rede?rede.broker:(relayBrokers.length&&/^wss:\/\//.test(relayBrokers[0])?relayBrokers[0]:'');camPageNow=rede?rede.camPage:camPage;
-  redeUp=false;turn.setNetwork(rede&&!rede.padrao?{urls:rede.turnUrls,secret:rede.secret}:null);if(rede?.padrao)pollPadrao();
-  relay=makeRelay();pontoRelay=makePontoRelay();if(link.mode==='internet'){for(const k of keys)relay.watch(k);for(const k of pkeys)pontoRelay.watch(k)}
-  audit.info('cameras','rede-andromeda',rede?'Rede Andrômeda ligada: '+rede.origin+' · câmeras de qualquer rede':'Rede Andrômeda desligada nesta mesa');
-  return redeState()}
- const redeState=()=>({configured:!!rede&&(!rede.padrao||redeUp),padrao:!!rede?.padrao,origin:rede?.origin||'',source:redeSource,error:redeError,brokersUp:rede?relay.status().brokersUp:0});
  // PONTO pela conexão direta: as páginas do ponto e o canal /ponto-signal no mesmo endereço HTTPS da mesa.
  const PONTO_FILES={'/cam/ponto.html':['ponto.html','text/html; charset=utf-8'],'/cam/ponto.js':['ponto.js','text/javascript; charset=utf-8'],'/cam/ponto.css':['ponto.css','text/css'],'/cam/remoto.html':['remoto.html','text/html; charset=utf-8'],'/cam/remoto.js':['remoto.js','text/javascript; charset=utf-8'],'/cam/remoto.css':['remoto.css','text/css']};
  // Mesa remota (retorno do PGM, controle e mesa de áudio por link): ponto de encontro Andrômeda dentro desta mesa (/mqtt),
@@ -105,7 +63,7 @@ function createBridge({dataDir=process.env.ANDROMEDA_DATA_DIR||path.join(__dirna
  let directBusy=Promise.resolve(),closed=false;
  function startDirect(){const run=async()=>{if(closed||link.mode!=='internet')return;const pub=turn.publicAddress?.()||'',ips=lanIps(),cover=[...new Set([pub,...ips].filter(Boolean))],want=cover.join(',');if(!cover.length)return;
    if(lanServer&&directCover===want)return;if(lanServer){await lanServer.close();lanServer=null}directCover='';
-   try{lanServer=await lan.startLan({hub:cameraHub,dataDir,address:cover[0],port:lanPort,cover,handler:directHandler});if(closed){lanServer.close();lanServer=null;return}directCover=want;cameraHub.allowOrigins([...cover,'127.0.0.1'].map(directOrigin));
+   try{lanServer=await lan.startLan({hub:deskGateway,dataDir,address:cover[0],port:lanPort,cover,handler:directHandler});if(closed){lanServer.close();lanServer=null;return}directCover=want;
     audit.info('cameras','conexao-direta',pub?'Conexão direta Andrômeda: as câmeras chegam em '+directOrigin(pub)+' (Wi-Fi, 4G e 5G), sem servidores de terceiros':'Conexão direta Andrômeda no Wi-Fi da mesa ('+directOrigin(cover[0])+'). Para o 4G/5G, o roteador precisa abrir as portas '+lanPort+' e '+(turn.status().port||3478)+'.')}
    catch(e){audit.warn('cameras','conexao-direta-falhou','Conexão direta Andrômeda indisponível: '+(e.code==='EADDRINUSE'?'a porta '+lanPort+' está em uso por outro programa':e.message))}};
   return directBusy=directBusy.then(run,run)}
@@ -116,20 +74,19 @@ function createBridge({dataDir=process.env.ANDROMEDA_DATA_DIR||path.join(__dirna
  // a mesa passa a atender pelo IP novo (os convites antigos apontam para o IP velho: gere convites novos).
  async function networkChanged(){
   if(link.mode==='lan'&&link.address&&!lan.lanAddresses().some(a=>a.address===link.address)){const old=link.address;await setLink({mode:'lan'});audit.warn('cameras','rede-local-trocada','Rede local: o IP '+old+' saiu; a mesa agora atende em '+(lanServer?.origin||'')+'. Gere convites novos para as câmeras.')}
-  await relay.reconnect().catch(()=>{});await pontoRelay.reconnect().catch(()=>{});pontoHub.renegotiate();const n=cameraHub.renegotiate();if(n)audit.info('cameras','cameras-reconectando',n+' câmera(s) reconectando pelo endereço novo da mesa')}
+  await pontoRelay.reconnect().catch(()=>{});pontoHub.renegotiate()}
  async function setLink(next){const mode=['internet','lan','gateway'].includes(next.mode)?next.mode:'internet';
   if(lanServer&&(mode==='gateway'||(mode==='lan'&&(link.mode!=='lan'||next.address!==link.address)))){await lanServer.close();lanServer=null;directCover=''}
-  if(mode==='lan'){const addresses=lanIps();const address=next.address||addresses[0];if(!address)throw Error('Nenhuma rede local encontrada. Conecte o computador ao Wi-Fi ou ao cabo.');if(!lanServer){try{lanServer=await lan.startLan({hub:cameraHub,dataDir,address,port:lanPort,handler:directHandler});cameraHub.allowOrigins([])}catch(e){throw Error(e.code==='EADDRINUSE'?'A porta '+lanPort+' está em uso por outro programa.':'Não foi possível abrir a rede local: '+e.message)}}link={mode,address}}
+  if(mode==='lan'){const addresses=lanIps();const address=next.address||addresses[0];if(!address)throw Error('Nenhuma rede local encontrada. Conecte o computador ao Wi-Fi ou ao cabo.');if(!lanServer){try{lanServer=await lan.startLan({hub:deskGateway,dataDir,address,port:lanPort,handler:directHandler})}catch(e){throw Error(e.code==='EADDRINUSE'?'A porta '+lanPort+' está em uso por outro programa.':'Não foi possível abrir a rede local: '+e.message)}}link={mode,address}}
   else{link={mode,address:null};if(mode==='internet')await startDirect()}
   try{fs.mkdirSync(dataDir,{recursive:true});fs.writeFileSync(modeFile,JSON.stringify(link))}catch{}
   audit.info('cameras','modo-conexao','Conexão das câmeras: '+({internet:'internet (Wi-Fi, 4G, 5G)',lan:'rede local '+(lanServer?.origin||''),gateway:'gateway próprio'})[mode]);return linkState()}
- const linkState=()=>({...cameraHub.state(),mode:link.mode,lan:lanServer?{origin:lanServer.origin,fingerprint:lanServer.fingerprint}:null,lanAddresses:lan.lanAddresses(),relay:relay.status(),page:camPageNow,relayBrokers:brokers,company:company||null,rede:redeState(),direct:(()=>{const pub=turn.publicAddress?.()||'';return {port:lanServer?.port||lanPort,public:pub&&directCover.split(',').includes(pub)?directOrigin(pub):'',confirmed:!!turn.directConfirmed?.(),lan:lanServer&&link.mode==='internet'?directOrigin(lanIps()[0]||''):''}})(),turn:process.env.ANDROMEDA_ICE_SERVERS?{provider:'env',ready:true}:turn.status()});
+ const linkState=()=>({mode:link.mode,lan:lanServer?{origin:lanServer.origin,fingerprint:lanServer.fingerprint}:null,lanAddresses:lan.lanAddresses(),relay:pontoRelay.status(),page:camPageNow,relayBrokers:brokers,company:company||null,direct:(()=>{const pub=turn.publicAddress?.()||'';return {port:lanServer?.port||lanPort,public:pub&&directCover.split(',').includes(pub)?directOrigin(pub):'',confirmed:!!turn.directConfirmed?.(),lan:lanServer&&link.mode==='internet'?directOrigin(lanIps()[0]||''):''}})(),turn:process.env.ANDROMEDA_ICE_SERVERS?{provider:'env',ready:true}:turn.status()});
  const audioProxy=createAudioProxy({agent:'AndromedaLive/'+version});
  const slides=createSlidesConverter({dataDir,onEvent:(level,code,message)=>audit.event(level,'slides',code,message)});
  audit.info('servico','ffmpeg',ffmpeg?'FFmpeg pronto':'FFmpeg ausente',{versao:version});
  const json=(res,data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data))};
  const readBody=(req,res,limit,fn)=>{let text='';req.on('data',d=>{text+=d;if(text.length>limit)req.destroy()});req.on('end',async()=>{let data;try{data=JSON.parse(text||'{}')}catch{res.writeHead(400).end();return}try{await fn(data)}catch(e){json(res,{error:e.message},400)}})};if(process.env.ANDROMEDA_CAM_URL)cameraHub.configure(process.env.ANDROMEDA_CAM_URL);
- const cloud=process.env.ANDROMEDA_CLOUD_URL?createCloudClient({url:process.env.ANDROMEDA_CLOUD_URL,token:process.env.ANDROMEDA_CLOUD_TOKEN}):null;
  const hosts=new Set(['localhost:'+port,'127.0.0.1:'+port]);const origins=new Set([...hosts].map(x=>'http://'+x));
  const files={'/stage.js':'stage.js','/native-monitors.js':'native-monitors.js','/arte.js':'arte.js','/arte-modelos.js':'arte-modelos.js','/broadcast.js':'broadcast.js','/ponto-desk.js':'ponto-desk.js','/gc-playlist.js':'gc-playlist.js','/gc-modelos.js':'gc-modelos.js','/whip.js':'whip.js','/diagnostics.js':'diagnostics.js','/brand/andromeda-icon.png':'brand/andromeda-icon.png','/andromeda-ui.js':'andromeda-ui.js','/andromeda-ui.css':'andromeda-ui.css','/andromeda-pro.css':'andromeda-pro.css','/vendor/qrcode.js':'vendor/qrcode.js','/workspace-custom.js':'workspace-custom.js','/pro-ui.js':'pro-ui.js','/workspace-custom.css':'workspace-custom.css','/':'index.html','/index.html':'index.html','/live-client.js':'live-client.js','/live.css':'live.css','/blackmagic-client.js':'blackmagic-client.js','/operation.js':'operation.js','/cam-desk.js':'cam-desk.js','/composition.js':'composition.js','/effects.js':'effects.js','/program-audio.js':'program-audio.js','/remote-desk.js':'remote-desk.js','/vertical.js':'vertical.js','/rundown.js':'rundown.js','/slides.js':'slides.js','/slides-pptx.js':'slides-pptx.js','/trilha.js':'trilha.js','/tracking-worker.js':'tracking-worker.js','/pgm-quality.js':'pgm-quality.js','/fades.js':'fades.js','/commands.js':'commands.js','/arrange.js':'arrange.js','/syncprobe.js':'syncprobe.js','/mkvmux.js':'mkvmux.js','/engine.js':'engine.js','/preflight.js':'preflight.js','/cam/relay.js':'cam/relay.js'};
  // Leitor de PDF dos slides (pdf.js, embutido para funcionar sem internet): pasta inteira, com subpastas.
@@ -139,7 +96,6 @@ function createBridge({dataDir=process.env.ANDROMEDA_DATA_DIR||path.join(__dirna
  const server=http.createServer((req,res)=>{
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');
   if(!hosts.has(req.headers.host)||req.headers.origin&&!origins.has(req.headers.origin)){res.writeHead(403).end();return}
-  if(cloud&&req.url.startsWith('/api/cam/')){if(req.method!=='GET'&&req.headers['x-andromeda-token']!==token){res.writeHead(403).end();return}const action=req.url.slice('/api/cam/'.length);if(!['status','config','invite','revoke'].includes(action)||!['GET','POST'].includes(req.method)||(action==='status')!==(req.method==='GET')){res.writeHead(404).end();return}const forward=async body=>{res.setHeader('Content-Type','application/json');try{const data=await cloud.request(action,body);if(action==='invite')receivers.stop(Number(body.slot));res.end(JSON.stringify(data))}catch(e){res.writeHead(502).end(JSON.stringify({error:'Gateway: '+e.message}))}};if(req.method==='GET'){forward();return}let body='';req.on('data',d=>{body+=d;if(body.length>4096)req.destroy()});req.on('end',()=>{try{forward(JSON.parse(body))}catch{res.writeHead(400).end()}});return}
   if(req.url==='/api/cam/status'&&req.method==='GET'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(linkState()));return}
   // Trilha: áudio de um link (rádio na internet, arquivo em um endereço) entregue pelo serviço local; o <audio> não envia cabeçalhos, então o token vai na URL.
   if(req.url.startsWith('/api/trilha/stream')&&req.method==='GET'){const u=new URL(req.url,'http://localhost');if(u.searchParams.get('t')!==token){res.writeHead(403).end();return}audioProxy.stream(req,res,u.searchParams.get('url'));return}
@@ -158,15 +114,13 @@ function createBridge({dataDir=process.env.ANDROMEDA_DATA_DIR||path.join(__dirna
   if(req.url==='/api/firewall'&&req.method==='GET'){firewall.check().then(st=>json(res,st),()=>json(res,{supported:false}));return}
   if(req.url==='/api/firewall/fix'&&req.method==='POST'){if(req.headers['x-andromeda-token']!==token){res.writeHead(403).end();return}firewall.fix().then(r=>{audit.event(r.ok?'info':'warn','cameras',r.ok?'firewall-liberado':'firewall-falhou',r.ok?'Firewall do Windows liberado para as câmeras (todas as redes)':r.error);json(res,r)},e=>json(res,{ok:false,error:e.message}));return}
   if(req.url==='/api/ice'&&req.method==='GET'){if(req.headers['x-andromeda-token']!==token){res.writeHead(403).end();return}json(res,{iceServers:typeof iceServers==='function'?iceServers():iceServers});return}
-  if(req.url==='/api/rede'&&req.method==='GET'){json(res,redeState());return}
-  if(req.url==='/api/rede'&&req.method==='POST'){if(req.headers['x-andromeda-token']!==token){res.writeHead(403).end();return}readBody(req,res,4096,m=>json(res,setRede(m.key)));return}
   if(req.url==='/api/turn'&&req.method==='POST'){if(req.headers['x-andromeda-token']!==token){res.writeHead(403).end();return}readBody(req,res,4096,async m=>json(res,await turn.save(m)));return}
   if(req.url==='/api/cam/mode'&&req.method==='POST'){if(req.headers['x-andromeda-token']!==token){res.writeHead(403).end();return}readBody(req,res,1024,async m=>json(res,await setLink(m)));return}
   // 0.42.0: recepção de câmeras de celular removida: não há mais convites de câmera.
   if(req.method==='POST'&&['/api/cam/config','/api/cam/invite','/api/cam/revoke'].includes(req.url)){json(res,{error:'A recepção de câmeras de celular (Andrômeda Cam) foi removida desta mesa.'},410);return}
   if(req.method==='POST'&&['/api/input/start','/api/input/stop','/api/input/preset'].includes(req.url)){
    if(req.headers['x-andromeda-token']!==token){res.writeHead(403).end();return}
-   let body='',tooLarge=false;req.on('data',d=>{body+=d;if(body.length>2048){tooLarge=true;req.destroy()}});req.on('end',async()=>{if(tooLarge)return;res.setHeader('Content-Type','application/json');try{const input=JSON.parse(body||'{}');const receiver=receivers.get(input.slot);if(req.url.endsWith('/preset')){const st=receiver.status();if(!st.enabled||!st.host)throw Error('Ative a recepção antes de exportar o XML.');res.end(JSON.stringify({xml:streamPreset({host:st.host,port:st.port,key:st.key,quality:input.quality,slot:receivers.slotOf(input.slot)})}));return;}let out;if(req.url.endsWith('/start')){if(cloud)await cloud.request('revoke',{slot:receivers.slotOf(input.slot)});out=receivers.start(input);cameraHub.revoke(receivers.slotOf(input.slot));}else out=receiver.stop();res.end(JSON.stringify(out))}catch(e){res.writeHead(400).end(JSON.stringify({error:e.message}))}});return;
+   let body='',tooLarge=false;req.on('data',d=>{body+=d;if(body.length>2048){tooLarge=true;req.destroy()}});req.on('end',async()=>{if(tooLarge)return;res.setHeader('Content-Type','application/json');try{const input=JSON.parse(body||'{}');const receiver=receivers.get(input.slot);if(req.url.endsWith('/preset')){const st=receiver.status();if(!st.enabled||!st.host)throw Error('Ative a recepção antes de exportar o XML.');res.end(JSON.stringify({xml:streamPreset({host:st.host,port:st.port,key:st.key,quality:input.quality,slot:receivers.slotOf(input.slot)})}));return;}let out;if(req.url.endsWith('/start')){out=receivers.start(input);}else out=receiver.stop();res.end(JSON.stringify(out))}catch(e){res.writeHead(400).end(JSON.stringify({error:e.message}))}});return;
   }
   if(req.method==='POST'&&['/api/audit','/api/storage/check','/api/license'].includes(req.url)){if(req.headers['x-andromeda-token']!==token){res.writeHead(403).end();return}readBody(req,res,16384,m=>{
    if(req.url==='/api/audit'){audit.event(m.level,'mesa',m.code||'evento',m.message||'',m.data);res.writeHead(204).end()}
@@ -193,8 +147,8 @@ function createBridge({dataDir=process.env.ANDROMEDA_DATA_DIR||path.join(__dirna
  // Envio: uma codificação por formato de tela (16:9 e 9:16), em publish.cjs.
  wss.on('connection',ws=>handlePublish(ws,{ffmpeg,spawnProcess,audit,license,storage,shared}));
  server.on('error',e=>{console.error(e.code==='EADDRINUSE'?'A porta '+port+' já está em uso. Feche a outra instância do Andromeda.':'Não foi possível iniciar o serviço local: '+e.code)});
- function shutdown(){closed=true;clearInterval(padraoTimer);directBusy.then(()=>lanServer?.close());turn.stop();deskBroker.close();for(const ws of directWss.clients)ws.terminate();cloud?.close();relay.close();pontoRelay.close();pontoHub.close();lanServer?.close();for(const ws of inputWss.clients)ws.terminate();inputWss.close();cameraHub.close();receivers.close();for(const ws of wss.clients)ws.close();wss.close();server.close()}
- return {server,wss,cameraHub,pontoHub,turn,audit,port,shutdown,setLink,ready:()=>link.mode==='lan'?setLink(link).catch(e=>{audit.warn('cameras','rede-local-falhou',e.message);return setLink({mode:'internet'})}):link.mode==='internet'?startDirect().then(()=>linkState()):Promise.resolve(linkState()),listen:()=>{if(camPort!==null)cameraHub.gateway.listen(camPort,'127.0.0.1');return server.listen(port,'127.0.0.1',()=>{console.log('Andromeda Live — saída real YouTube');console.log('Abra http://localhost:'+port);console.log(ffmpeg?'FFmpeg pronto. Inicie o envio pela mesa.':'FFmpeg ausente. Execute INSTALAR.bat ou configure FFMPEG_PATH.');console.log('Mantenha esta janela aberta. Ctrl+C para encerrar.');if(process.env.ANDROMEDA_OPEN_BROWSER==='1'&&process.platform==='win32'){const browser=spawn('cmd.exe',['/c','start','','http://localhost:'+port],{windowsHide:true,stdio:'ignore'});browser.on('error',()=>{})}})}};
+ function shutdown(){closed=true;directBusy.then(()=>lanServer?.close());turn.stop();deskBroker.close();for(const ws of directWss.clients)ws.terminate();pontoRelay.close();pontoHub.close();lanServer?.close();for(const ws of inputWss.clients)ws.terminate();inputWss.close();deskGateway.close();receivers.close();for(const ws of wss.clients)ws.close();wss.close();server.close()}
+ return {server,wss,pontoHub,turn,audit,port,shutdown,setLink,ready:()=>link.mode==='lan'?setLink(link).catch(e=>{audit.warn('cameras','rede-local-falhou',e.message);return setLink({mode:'internet'})}):link.mode==='internet'?startDirect().then(()=>linkState()):Promise.resolve(linkState()),listen:()=>{return server.listen(port,'127.0.0.1',()=>{console.log('Andromeda Live — saída real YouTube');console.log('Abra http://localhost:'+port);console.log(ffmpeg?'FFmpeg pronto. Inicie o envio pela mesa.':'FFmpeg ausente. Execute INSTALAR.bat ou configure FFMPEG_PATH.');console.log('Mantenha esta janela aberta. Ctrl+C para encerrar.');if(process.env.ANDROMEDA_OPEN_BROWSER==='1'&&process.platform==='win32'){const browser=spawn('cmd.exe',['/c','start','','http://localhost:'+port],{windowsHide:true,stdio:'ignore'});browser.on('error',()=>{})}})}};
 }
 if(require.main===module){const bridge=createBridge({camPort:3185});bridge.listen();bridge.ready();process.on('SIGINT',()=>{bridge.shutdown();setTimeout(()=>process.exit(),4000).unref()});process.on('SIGTERM',()=>{bridge.shutdown();setTimeout(()=>process.exit(),4000).unref()})}
 module.exports={createBridge};

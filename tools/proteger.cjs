@@ -19,7 +19,7 @@ const OPTIONS = { ecma: 2022, compress: { passes: 2, keep_fargs: true }, mangle:
 
 function files() {
   const out = [];
-  for (const f of fs.readdirSync(root)) if (/\.cjs$/.test(f) && !['check.cjs', 'cloud-server.cjs'].includes(f)) out.push(path.join(root, f));
+  for (const f of fs.readdirSync(root)) if (/\.cjs$/.test(f) && f !== 'check.cjs') out.push(path.join(root, f));
   for (const f of ['desktop/main.cjs', 'desktop/closeguard.cjs']) out.push(path.join(root, f));
   const walk = dir => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) { if (e.name !== 'vendor') walk(p); } else if (/\.(c?js|mjs)$/.test(e.name)) out.push(p); } };
   walk(path.join(root, 'public'));
