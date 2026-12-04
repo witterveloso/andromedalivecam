@@ -21,3 +21,8 @@ Sem nenhum servidor no meio, um celular no 4G/5G só alcança a mesa se a rede d
 - **Testes automáticos:** todos passaram (1 é só do Windows); interface: 13 testes passaram.
 - **No navegador real:** câmera ao vivo (convite direto, troca de rede sem cair, retorno do DTV), layout Estúdio, conexão rápida, PONTO, e os ensaios do app (ajustes e fluidez).
 - **Simulação de rede:** celular no 4G/5G com UPnP no roteador → **vídeo chegou direto**; roteador fechado → não chega (esperado, a tela orienta); Wi-Fi da mesa → **vídeo chegou**.
+
+## 0.44.1 — câmera em pé reconhecida sozinha, convite em primeiro
+- **Câmera que vira para 9:16 é reconhecida automaticamente.** O enquadramento escolhido à mão (Preencher / Imagem inteira) passa a valer só para o formato em que foi escolhido. Quando o celular vira (16:9 ↔ 9:16), a mesa volta sozinha ao automático: em pé, a imagem aparece inteira no PREVIEW e no PGM, sem cortar a cabeça; deitada, preenche a tela. O registro de eventos avisa a troca.
+  - Escolhas de versões anteriores (feitas com câmera deitada) também se ajustam na primeira vez que a câmera chegar em pé.
+- **Página Câmera:** o **Convite Andrômeda Cam** fica sempre em primeiro e as **Entradas Blackmagic** logo abaixo, mesmo com layout salvo de versão antiga.

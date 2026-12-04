@@ -123,7 +123,9 @@
  function snapshot(){return {version:3,items:items.map(({id,page,width,order,rect,scale,operatorHidden})=>({id,page,width,order,rect,operatorHidden:!!operatorHidden,...(scale?{scale}:{})}))}}
  function validRect(r){return r===null||(r&&[r.x,r.y,r.w,r.h].every(Number.isInteger)&&r.x>=0&&r.y>=0&&r.y<1000&&r.w>=MIN_W&&r.h>=MIN_H&&r.h<=400&&r.x+r.w<=COLS)}
  function validate(data){if(data?.version!==3||!Array.isArray(data.items)||!data.items.length||data.items.length>items.length)throw Error('Layout inválido');const seen=new Set();for(const r of data.items){if(!byId(r.id)||seen.has(r.id)||!pages[r.page]||!['half','full'].includes(r.width)||!Number.isFinite(r.order)||!validRect(r.rect)||(r.page==='operation'&&!r.rect)||(r.scale!==undefined&&!(Number.isInteger(r.scale)&&r.scale>=SCALE_MIN&&r.scale<=SCALE_MAX)))throw Error('Painel inválido');seen.add(r.id)}return data}
- function load(data){validate(data);for(const r of data.items){const item=byId(r.id);Object.assign(item,{operatorHidden:r.operatorHidden===true,page:r.page,width:r.width,order:r.order,rect:r.rect&&{...r.rect}});if(item.scaleOut)item.scale=r.scale||SCALE_MAX}}
+ function load(data){validate(data);for(const r of data.items){const item=byId(r.id);Object.assign(item,{operatorHidden:r.operatorHidden===true,page:r.page,width:r.width,order:r.order,rect:r.rect&&{...r.rect}});if(item.scaleOut)item.scale=r.scale||SCALE_MAX}
+  // Página Câmera: o convite do Andrômeda Cam vem sempre antes das entradas Blackmagic, mesmo com layout salvo de outra versão.
+  const camLinks=byId('camera-links'),bmItem=byId('blackmagic');if(camLinks&&bmItem&&camLinks.page===bmItem.page&&camLinks.order>bmItem.order)camLinks.order=bmItem.order-.5}
  let applying=false;
  function save(keepModel=false){if(!keepModel&&!applying&&currentModel){currentModel='';paintModels()}try{localStorage.setItem(key,JSON.stringify({...snapshot(),model:currentModel}));$('#layoutMessage').textContent='Layout salvo neste computador.'}catch{$('#layoutMessage').textContent='Armazenamento indisponível. Exporte o layout para guardar.'}}
  const overlap=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;

@@ -15,6 +15,22 @@
   };
   const clampMonitors = n => Math.max(1, Math.min(10, Math.round(Number(n)) || 10));
   const stage = window.andromedaStage = { monitors: clampMonitors(store.get('monitors', 10)), members: [], fit: store.get('fit', {}), names: store.get('names', true) };
+  // Enquadramento manual vale só para o formato em que foi escolhido: a câmera virou (16:9 ↔ 9:16), a mesa volta ao automático
+  // e mostra a imagem inteira sozinha, sem o operador mexer em nada.
+  stage.fitFor = store.get('fitFor', {});
+  // Escolhas de versões antigas (sem o formato anotado) foram feitas com câmera deitada.
+  for (const k of Object.keys(stage.fit)) if (stage.fit[k] && stage.fit[k] !== 'auto' && !stage.fitFor[k]) stage.fitFor[k] = '16:9';
+  const orientOf = i => { const [w, h] = dims(media[i]?.element); return w && h ? (h > w ? '9:16' : '16:9') : null; };
+  stage.orientOf = orientOf;
+  function followOrientation(i) {
+    const o = orientOf(i); if (!o) return;
+    const was = stage.fitFor[i]; stage.fitFor[i] = o;
+    if (was && was !== o) {
+      if (stage.fit[i] && stage.fit[i] !== 'auto') { stage.fit[i] = 'auto'; store.set('fit', stage.fit); const sel = document.querySelectorAll('.fit-mode')[i]; if (sel) sel.value = 'auto'; }
+      log((sources[i] || 'CAM ' + (i + 1)) + (o === '9:16' ? ' em pé (9:16): imagem inteira, enquadramento automático' : ' deitada (16:9): tela cheia, enquadramento automático'));
+    }
+    if (was !== o) store.set('fitFor', stage.fitFor);
+  }
   const hub = () => typeof camDesk === 'undefined' ? null : camDesk; // câmeras por convite (cam-desk.js)
   const make = (tag, className, text) => { const el = document.createElement(tag); if (className) el.className = className; if (text) el.textContent = text; return el; };
 
@@ -123,6 +139,7 @@
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h);
     if (i === 10 || !cams[i]) return;
     if (!live(i)) { slate(ctx, 0, 0, w, h, sources[i], cams[i].conn ? 'SEM SINAL' : 'DESLIGADA', clean); return; }
+    followOrientation(i);
     drawFit(ctx, media[i].element, 0, 0, w, h, stage.fit[i]);
   };
 
@@ -240,7 +257,7 @@
       else if (i === 10) text.textContent = 'PRETO';
       else if (i === 14) text.textContent = 'BARRAS DE COR · 75%' + (window.andromedaRundown?.bars.tone ? ' · TOM 1 kHz' : '');
       else if (!live(i)) text.textContent = 'Aguardando fonte neste canal';
-      else { const [w, h] = dims(media[i].element); text.textContent = kind(i) + ' · ' + w + '×' + h + (h > w ? ' · VERTICAL' : ''); }
+      else { followOrientation(i); const [w, h] = dims(media[i].element); text.textContent = kind(i) + ' · ' + w + '×' + h + (h > w ? ' · VERTICAL' : ''); }
       badge.textContent = ok ? 'VÍDEO OK' : 'SEM SINAL'; el.dataset.ok = String(ok);
     }
   }
@@ -265,7 +282,7 @@
     const fit = make('select', 'fit-mode'); fit.setAttribute('aria-label', 'Enquadramento de ' + cams[i].id);
     for (const [value, text] of [['auto', 'Enquadrar: automático'], ['cover', 'Preencher (corta bordas)'], ['contain', 'Imagem inteira']]) fit.add(new Option(text, value));
     fit.value = stage.fit[i] || 'auto';
-    fit.onchange = () => { stage.fit[i] = fit.value; store.set('fit', stage.fit); };
+    fit.onchange = () => { stage.fit[i] = fit.value; store.set('fit', stage.fit); const o = orientOf(i); if (o) { stage.fitFor[i] = o; store.set('fitFor', stage.fitFor); } };
     remove.after(test, fit);
   });
   $$('.sim-footer span').filter(el => /demonstração|Unsplash/.test(el.textContent)).forEach(el => el.remove());
