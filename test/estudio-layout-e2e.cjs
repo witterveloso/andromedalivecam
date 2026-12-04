@@ -20,15 +20,16 @@ const { createBridge } = require('../server.cjs'), { createAudit } = require('..
       const m = await p.evaluate(() => {
         const box = e => e.getBoundingClientRect(), tabs = document.querySelector('.op-drawer-tabs'), limit = tabs ? box(tabs).top : innerHeight;
         const panels = [...document.querySelectorAll('.free-grid > .dock-panel')].filter(e => !e.hidden).map(e => ({ id: e.dataset.tool, bottom: Math.round(box(e).bottom), cut: e.scrollHeight - e.clientHeight }));
-        const inner = ['.btn-cut', '.btn-auto', '.transition-lever', '#masterFade', '.mv-grid'].map(s => { const e = document.querySelector(s); return { s, bottom: e ? Math.round(box(e).bottom) : -1 }; });
-        return { scroll: document.documentElement.scrollHeight - innerHeight, limit: Math.round(limit), panels, inner, drawer: [...document.querySelectorAll('.op-drawer-tab')].map(b => b.dataset.tool) };
+        const inner = ['#masterFade', '.mv-grid', '.cmd-btn[data-cmd="ponto"]'].map(s => { const e = document.querySelector(s); return { s, bottom: e ? Math.round(box(e).bottom) : -1 }; });
+        return { funcs: [...document.querySelectorAll('.effects-page > .dock-panel')].map(e => e.dataset.tool), scroll: document.documentElement.scrollHeight - innerHeight, limit: Math.round(limit), panels, inner, drawer: [...document.querySelectorAll('.op-drawer-tab')].map(b => b.dataset.tool) };
       });
       report.push(w + '×' + h + ': rolagem ' + m.scroll + ' px · painéis até ' + Math.max(...m.panels.map(x => x.bottom)) + ' px (abas em ' + m.limit + ') · gaveta: ' + m.drawer.join(', '));
       assert(m.scroll <= 2, w + '×' + h + ': a Operação não rola (' + m.scroll + ' px)');
       for (const x of m.panels) assert(x.bottom <= m.limit + 1, w + '×' + h + ': ' + x.id + ' passa da tela (' + x.bottom + ' > ' + m.limit + ')');
       for (const x of m.inner) assert(x.bottom > 0 && x.bottom <= m.limit + 1, w + '×' + h + ': ' + x.s + ' cortado (' + x.bottom + ')');
-      assert.deepEqual([...m.drawer].sort(), ['audio', 'camctl', 'intercom', 'trilha', 'vt'], 'painéis de apoio na gaveta');
-      assert(m.panels.some(x => x.id === 'marks'), 'caixa Posições de câmera na tela da Operação');
+      assert.deepEqual([...m.drawer].sort(), ['audio', 'trilha', 'vt'], 'painéis de apoio na barra (padrão 0.45)');
+      for (const id of ['cut', 'marks', 'camctl', 'intercom']) assert(m.funcs.includes(id), id + ' em Funções no padrão 0.45');
+      assert.deepEqual(m.panels.map(x => x.id).sort(), ['bus', 'cameras', 'layers', 'preview', 'program'], 'Operação no desenho do operador');
       assert.equal(await p.evaluate(() => document.querySelectorAll('.marks-dock .pos-btn').length), 4, 'quatro posições');
       // Gaveta: abre o VT por cima da mesa; o mesmo botão recolhe; Esc também.
       await p.click('.op-drawer-tab[data-tool="vt"]'); await p.waitForTimeout(200);

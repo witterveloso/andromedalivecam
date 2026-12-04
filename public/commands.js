@@ -93,7 +93,12 @@
   function openIntercom() { openWorkspace('operation'); const panel = $('[data-tool=intercom]'); panel?.scrollIntoView({ block: 'center', behavior: 'smooth' }); panel?.classList.add('flash'); setTimeout(() => panel?.classList.remove('flash'), 1600); }
   const LAYOUT_KEY = 'andromeda.commands.v1';
   let cmdLayout = store.get(LAYOUT_KEY, null);
-  if (!cmdLayout || !Array.isArray(cmdLayout.order)) cmdLayout = { order: COMMANDS.map(c => c.id), hidden: [] };
+  // Padrão Andrômeda (0.45, desenho do operador): 3 por linha, GC · LOGO · ARTE / REGRESSIVA · JANELA · VINHETA /
+  // TRILHA · VT · BARRAS / BLACK · MOSAICO · PONTO. TRACKING, MARCAÇÕES e INTERCOM ficam em Funções (voltam com um toque).
+  const DEFAULT_ORDER = ['gc0', 'logo', 'arte', 'countdown', 'pip', 'vinheta', 'trilha', 'vt', 'bars', 'black', 'mosaic', 'ponto', 'tracking', 'marks', 'intercom'];
+  const DEFAULT_HIDDEN = ['tracking', 'marks', 'intercom'], DEFAULT_COLS = 3;
+  const defaultOrder = () => [...DEFAULT_ORDER.filter(id => COMMANDS.some(c => c.id === id)), ...COMMANDS.map(c => c.id).filter(id => !DEFAULT_ORDER.includes(id))];
+  if (!cmdLayout || !Array.isArray(cmdLayout.order)) cmdLayout = { order: defaultOrder(), hidden: [...DEFAULT_HIDDEN], cols: DEFAULT_COLS };
   // Comando novo entra ao lado do que o originou (VT PRÓXIMO fica depois do VT), não no fim da fila.
   for (const [add, after] of [['pip', 'countdown'], ['arte', 'logo'], ['trilha', 'mosaic'], ['tracking', 'trilha'], ['marks', 'tracking'], ['ponto', 'intercom']]) if (!cmdLayout.order.includes(add) && cmdLayout.order.includes(after)) cmdLayout.order.splice(cmdLayout.order.indexOf(after) + 1, 0, add);
   cmdLayout.order = [...cmdLayout.order.filter(byId), ...COMMANDS.map(c => c.id).filter(id => !cmdLayout.order.includes(id))];
@@ -127,7 +132,7 @@
   function setStyle(v) { cmdLayout.style = styleOk(v); saveCmdLayout(); }
   // O estilo vale nos painéis Comandos e Master, mesmo que estejam na segunda tela.
   function applyStyle() { for (const el of [grid, document.querySelector('.master-panel')]) if (el) el.dataset.btnStyle = cmdLayout.style; }
-  function resetLook() { cmdLayout = { order: COMMANDS.map(c => c.id), hidden: [], size: 100, cols: 4, wide: [], custom: false, style: cmdLayout.style }; saveCmdLayout(); }
+  function resetLook() { cmdLayout = { order: defaultOrder(), hidden: [...DEFAULT_HIDDEN], size: 100, cols: DEFAULT_COLS, wide: [], custom: false, style: cmdLayout.style }; saveCmdLayout(); }
   // Todos os botões usam a MESMA fonte: o tamanho acompanha a largura da coluna (e a barra de tamanho), igual para todos.
   function fitFont() {
     const cs = getComputedStyle(grid), inner = grid.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), gap = parseFloat(cs.columnGap) || 0, col = (inner - gap * (cmdLayout.cols - 1)) / cmdLayout.cols;

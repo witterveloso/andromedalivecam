@@ -1,0 +1,52 @@
+/* Andrômeda Live 0.45: barra de ajustes com arrastar, Funções, botões centralizados e entrada de áudio USB. */
+
+/* ---------- texto centralizado nos botões (padrão da mesa) ---------- */
+button { text-align: center; }
+.master-switch, .master-panel .master-switch { justify-content: center !important; text-align: center; }
+.master-switch span { justify-items: center; text-align: center; }
+.master-panel .master-switch .ms-led { top: 50%; transform: translateY(-50%); }
+.master-fade, .op-drawer-tab, .op-drawer-close { display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+.source-strip select, .cell-audio { text-align: center; text-align-last: center; }
+
+/* ---------- títulos dos painéis: tirar da Operação / voltar ---------- */
+.dock-handle .dock-remove, .dock-handle .dock-back { display: none; min-height: 0; height: 20px; padding: 0 8px; font-size: 10px; letter-spacing: .06em; line-height: 1; }
+.dock-handle .dock-remove { margin-left: 6px; width: 22px; padding: 0; color: var(--d-pgm-text, #ff6b7d); }
+body.layout-editing .dock-panel[data-page="operation"] > .dock-handle .dock-remove,
+body.layout-editing .dock-panel[data-page="second"] > .dock-handle .dock-remove,
+body.layout-editing .dock-panel[data-page="drawer"] > .dock-handle .dock-remove { display: inline-flex; align-items: center; justify-content: center; }
+.dock-panel[data-page="effects"]:not([data-home="effects"]) > .dock-handle .dock-back { display: inline-flex; align-items: center; margin-left: auto; }
+
+/* ---------- barra de ajustes (gaveta) no Personalizar ---------- */
+.op-drawer-drop { align-self: center; margin-left: 12px; padding: 0 10px; color: var(--d-faint); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; border: 1px dashed var(--d-line-2); border-radius: var(--d-r-sm); line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.layout-editing .op-drawer-tab { cursor: grab; }
+.op-drawer-remove { margin-left: 8px; color: var(--d-pgm-text, #ff6b7d); font-size: 11px; }
+.op-drawer.drop-target .op-drawer-tabs { background: var(--d-raise); box-shadow: inset 0 0 0 2px var(--d-accent); }
+.op-drawer.drop-target .op-drawer-drop { color: var(--d-text); border-color: var(--d-accent); }
+.dock-panel.to-bar { opacity: .45; }
+.free-grid.drop-target { outline: 2px dashed var(--d-accent); outline-offset: -4px; }
+.bar-ghost { position: fixed; z-index: 200; pointer-events: none; padding: 6px 12px; border-radius: var(--d-r-sm); background: var(--d-raise); color: var(--d-text); border: 1px solid var(--d-accent); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
+
+/* ---------- Funções: o que saiu da Operação ---------- */
+.funcs-return { grid-column: 1 / -1; padding: 14px 16px; border: 1px solid var(--d-line); border-radius: var(--d-r, 10px); background: var(--d-panel); display: grid; gap: 10px; }
+.funcs-return h2 { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--d-muted); }
+.funcs-return > p { margin: 0; color: var(--d-faint); font-size: 12px; max-width: 90ch; }
+.funcs-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.funcs-row { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--d-line); border-radius: var(--d-r-sm); background: var(--d-inset); }
+.funcs-row strong { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.funcs-row small { grid-row: 2; color: var(--d-faint); font-size: 10.5px; }
+.funcs-row button { grid-row: 1 / span 2; grid-column: 2; }
+.funcs-empty { margin: 0; color: var(--d-faint); font-size: 12px; }
+
+/* ---------- entrada de áudio USB (mesa de som) ---------- */
+.usb-audio { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; margin: 0 0 8px; border: 1px solid var(--d-line); border-radius: var(--d-r-sm); background: var(--d-inset); }
+.usb-audio > strong { font-size: 10.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--d-muted); }
+.usb-audio .usb-origin { display: inline-flex; gap: 4px; }
+.usb-audio .usb-origin button { min-height: 26px; padding: 0 12px; font-size: 11px; letter-spacing: .05em; }
+.usb-audio .usb-origin button[aria-pressed="true"] { border-color: var(--d-accent); color: var(--d-text); background: var(--d-raise); box-shadow: inset 0 -2px 0 var(--d-accent); }
+.usb-audio select { max-width: 280px; }
+.usb-audio small { color: var(--d-faint); font-size: 11px; flex-basis: 100%; }
+.usb-audio small[data-tone="warn"] { color: #ffc65c; }
+.source-strip.usb-strip strong { color: var(--d-accent); }
+
+/* Comandos no padrão 0.45: a grade segue a ordem, sem quebra forçada antes do VT. */
+.cmd-grid:not([data-custom="true"]) .cmd-btn[data-cmd="vt"] { grid-column-start: auto; }
