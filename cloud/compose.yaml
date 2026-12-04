@@ -1,21 +1,4 @@
 services:
-  gateway:
-    build:
-      context: ..
-      dockerfile: cloud/Dockerfile
-    restart: unless-stopped
-    environment:
-      CLOUD_ORIGIN: https://${CAM_DOMAIN:?Set CAM_DOMAIN}
-      CAM_PAGE_URL: ${CAM_PAGE_URL:-}
-      CLOUD_TOKEN: ${CLOUD_TOKEN:?Set CLOUD_TOKEN}
-      TURN_HOST: ${TURN_HOST:?Set TURN_HOST}
-      TURN_SECRET: ${TURN_SECRET:?Set TURN_SECRET}
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-    networks: [control]
   https:
     image: caddy:2
     restart: unless-stopped
@@ -27,7 +10,6 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    networks: [control]
   # Rede Andrômeda: ponto de encontro das câmeras (/mqtt) + retransmissão STUN/TURN própria (andromeda-rede.cjs).
   # Rede do host: a retransmissão abre portas UDP para a mídia e precisa do IP público direto.
   rede:
@@ -42,8 +24,6 @@ services:
       PUBLIC_IP: ${PUBLIC_IP:?Set PUBLIC_IP}
       TURN_PORT: "3478"
       REDE_PORT: "8090"
-networks:
-  control:
 volumes:
   caddy_data:
   caddy_config:

@@ -52,8 +52,6 @@ function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, p
   // Servidor da Rede Andrômeda da empresa (mesa-cloud.env): soma-se à retransmissão desta mesa como reserva
   // (mesa atrás de CGNAT). Credenciais temporárias geradas aqui com o segredo da rede.
   const networkServers = () => {
-    // Servidor Andrômeda padrão: credenciais temporárias já vêm prontas do servidor (o instalador não leva segredo).
-    if (network?.iceServers?.length) return network.iceServers;
     if (!network?.urls?.length || !network.secret) return [];
     const c = credentials(network.secret, { ttl: 24 * 3600, id: 'camera' }), hosts = [...new Set(network.urls.map(u => /^turns?:([^?]+)/.exec(u)?.[1]).filter(Boolean))];
     return [{ urls: hosts.map(h => 'stun:' + h) }, { urls: network.urls, username: c.username, credential: c.credential }];
@@ -181,8 +179,6 @@ function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, p
   return {
     // Lista enviada a cada câmera e à mesa no início da negociação: a retransmissão desta mesa e a da empresa, se houver.
     servers() { return [...STUN, ...ownServers(), ...networkServers()]; },
-    // Rede Andrômeda trocada com o programa aberto (chave colada pelo operador).
-    setNetwork(next) { network = next?.iceServers?.length ? { iceServers: next.iceServers, urls: next.iceServers.flatMap(x => [].concat(x.urls)).filter(u => /^turns?:/.test(u)) } : next?.urls?.length && next.secret ? { urls: cleanUrls(next.urls), secret: next.secret } : null; },
     publicAddress,
     // O caminho direto foi confirmado (roteador abriu as portas, IP público direto, porta informada respondeu, IPv6 liberado).
     directConfirmed: () => !!(own.server && (own.router?.reachable || manualCheck?.ok || (!own.router?.reachable && own.v6?.open))),

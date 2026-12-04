@@ -3,7 +3,7 @@
  * Trocar os botões de lugar em todas as funções.
  * Com o PERSONALIZAR aberto, os botões dos painéis deixam de disparar e podem ser arrastados, ou escolhidos com um clique e movidos
  * com ‹ › (ou as setas do teclado), com Restaurar no título do painel. Fora do Personalizar não há nenhum botão de mover. A ordem fica salva por grupo.
- * O painel Comandos tem o seu próprio modo (commands.js); aqui ficam os outros: corte e transições, áudio master, VT e
+ * O painel Comandos tem o seu próprio modo (commands.js); aqui ficam os outros: corte e transições, áudio master, VT, intercom e
  * o controle de câmera (lentes, posições salvas e exposição).
  */
 (() => {
@@ -18,6 +18,7 @@
     { key: 'transitions', panel: 'cut', container: () => document.querySelector('.ttype')?.parentElement },
     { key: 'master-switches', panel: 'layers', container: '.master-switches' },
     { key: 'vt-actions', panel: 'vt', container: '.vt-actions' },
+    { key: 'intercom', panel: 'intercom', container: '.intercom-panel', items: ':scope > button' },
     { key: 'camctl-lenses', panel: 'camctl', container: '#camCtlLenses' },
     { key: 'camctl-exposure', panel: 'camctl', container: '#camCtlExpMode' },
     { key: 'camctl-wb', panel: 'camctl', container: '#camCtlWbMode' },

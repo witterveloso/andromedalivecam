@@ -12,7 +12,7 @@
  * Variáveis: REDE_PORT (HTTP interno do ponto de encontro, padrão 8090; o HTTPS fica no Caddy), TURN_SECRET (obrigatório,
  * ≥ 32 caracteres), TURN_PORT (3478), PUBLIC_IP (IP público do servidor, anunciado na retransmissão).
  */
-const http = require('node:http'), https = require('node:https'), fs = require('node:fs'), path = require('node:path');
+const http = require('node:http');
 const { WebSocketServer } = require('ws');
 const { createTurnServer } = require('./andromeda-turn.cjs');
 
@@ -29,16 +29,14 @@ const str = (b, o) => { const n = b.readUInt16BE(o); return { s: b.subarray(o + 
 function createBroker({ onEvent = () => {}, trustProxy = false } = {}) {
   const topics = new Map(); // tópico -> Set(cliente)
   const perIp = new Map();
-  const online = new Map(); // IP -> conexões abertas: só esses endereços recebem mídia retransmitida
-  const norm = ip => String(ip || '').replace(/^::ffff:/, '');
   const stats = { connections: 0, messages: 0, refused: 0 };
   const wss = new WebSocketServer({ noServer: true, maxPayload: LIMITS.packet, handleProtocols: p => (p.has('mqtt') ? 'mqtt' : false) });
   function attach(ws, ip) {
-    stats.connections++; const who = norm(ip); online.set(who, (online.get(who) || 0) + 1);
+    stats.connections++;
     const me = { ws, subs: new Set(), connected: false, buf: Buffer.alloc(0), last: Date.now() };
     const drop = () => { for (const t of me.subs) { const set = topics.get(t); set?.delete(me); if (set && !set.size) topics.delete(t); } me.subs.clear(); };
     const idle = setInterval(() => { if (Date.now() - me.last > 90000) ws.terminate(); }, 30000); idle.unref?.();
-    ws.on('close', () => { clearInterval(idle); drop(); stats.connections--; const n = (online.get(who) || 1) - 1; if (n > 0) online.set(who, n); else online.delete(who); });
+    ws.on('close', () => { clearInterval(idle); drop(); stats.connections--; });
     ws.on('error', () => ws.terminate());
     ws.on('message', data => {
       me.last = Date.now(); me.buf = Buffer.concat([me.buf, Buffer.from(data)]);
@@ -75,99 +73,32 @@ function createBroker({ onEvent = () => {}, trustProxy = false } = {}) {
       wss.handleUpgrade(req, socket, head, ws => attach(ws, ip));
     },
     stats: () => ({ ...stats, topics: topics.size }),
-    // Mesa e celulares conectados ao ponto de encontro agora (pelo endereço de onde vieram).
-    isOnline: ip => online.has(norm(ip)),
     close() { for (const c of wss.clients) c.terminate(); wss.close(); },
   };
 }
 
-// Páginas do PONTO e da mesa remota servidas pelo próprio servidor (sem GitHub Pages nem outro terceiro): o convite abre
-// https://SERVIDOR/cam/ponto.html#r=CHAVE. config.js vazio = o app fala com a mesa pelo ponto de encontro (/mqtt) deste servidor.
-const CAM_DIR = path.join(__dirname, 'public', 'cam');
-const CAM_TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png' };
-const CAM_FILES = (() => { try { return new Set(fs.readdirSync(CAM_DIR).filter(f => CAM_TYPES[path.extname(f)])); } catch { return new Set(); } })();
-function serveCam(req, res) {
-  const u = req.url.split(/[?#]/)[0];
-  if (!u.startsWith('/cam/') || req.method !== 'GET') return false;
-  const name = u.slice(5); // 0.42.0: só PONTO e mesa remota (o app da câmera foi removido)
-  if (!CAM_FILES.has(name)) return false;
-  const headers = { 'Content-Type': CAM_TYPES[path.extname(name)], 'Cache-Control': name.endsWith('.html') ? 'no-store' : 'max-age=300', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
-  if (name.endsWith('.html')) Object.assign(headers, { 'Permissions-Policy': 'camera=(self), microphone=(self)', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' wss: ws:; frame-ancestors 'none'" });
-  res.writeHead(200, headers);
-  res.end(name === 'config.js' ? 'window.ANDROMEDA_GATEWAY = "";\n' : fs.readFileSync(path.join(CAM_DIR, name)));
-  return true;
-}
-
-// tls: { key, cert } faz o servidor atender HTTPS sozinho (sem Caddy). Em produção o Caddy entrega HTTPS com certificado
-// público e repassa para cá em HTTP.
-async function startRede({ port = 8090, bind = '0.0.0.0', turnSecret, turnPort = 3478, publicIp, tls = null, openRelay = false, onEvent = (l, c, m) => console.log(new Date().toISOString(), l, c, m) } = {}) {
-  const broker = createBroker({ onEvent, trustProxy: !tls });
-  // Credenciais temporárias da retransmissão para as mesas (POST /credenciais): o instalador não leva segredo nenhum.
-  // Limite por endereço; a retransmissão só entrega mídia para quem está conectado ao ponto de encontro deste servidor.
-  const credLimit = new Map();
-  const handler = (req, res) => {
-    if (req.url === '/credenciais' && req.method === 'POST' && turnSecret) {
-      const ip = (tls ? req.socket.remoteAddress : String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() || req.socket.remoteAddress) || '', now = Date.now();
-      const r = credLimit.get(ip) || { n: 0, at: now }; if (now - r.at > 3600000) { r.n = 0; r.at = now; } r.n++; credLimit.set(ip, r);
-      if (credLimit.size > 10000) for (const [k, v] of credLimit) if (now - v.at > 3600000) credLimit.delete(k);
-      if (r.n > 60) { res.writeHead(429).end(); return; }
-      const host = String(publicIp || (req.headers.host || '').replace(/:\d+$/, '')), at = (host.includes(':') ? '[' + host + ']' : host) + ':' + turnPort;
-      const c = require('./andromeda-turn.cjs').credentials(turnSecret, { ttl: 24 * 3600, id: 'mesa' });
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ ttl: 24 * 3600, iceServers: [{ urls: ['stun:' + at] }, { urls: ['turn:' + at + '?transport=udp', 'turn:' + at + '?transport=tcp'], username: c.username, credential: c.credential }] }));
-      return;
-    }
+async function startRede({ port = 8090, bind = '0.0.0.0', turnSecret, turnPort = 3478, publicIp, onEvent = (l, c, m) => console.log(new Date().toISOString(), l, c, m) } = {}) {
+  const broker = createBroker({ onEvent, trustProxy: true });
+  const server = http.createServer((req, res) => {
     if (req.url === '/health') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ ok: true, broker: broker.stats(), turn: turn?.stats() || null })); return; }
-    if (serveCam(req, res)) return;
     res.writeHead(404).end();
-  };
-  const server = tls ? https.createServer(tls, handler) : http.createServer(handler);
+  });
   server.on('upgrade', (req, socket, head) => { if (req.url === '/mqtt') broker.upgrade(req, socket, head); else socket.destroy(); });
   await new Promise(r => server.listen(port, bind, r));
   let turn = null;
   if (turnSecret) {
     // No servidor da empresa a mídia vai para mesas em qualquer lugar da internet, nunca para a rede interna do próprio servidor.
-    // Só retransmite para quem está conectado ao ponto de encontro (mesas e celulares da Rede Andrômeda), nunca para a rede interna.
-    const publicPeer = ip => !/^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd]|fe80)/i.test(ip);
-    turn = await createTurnServer({ secret: turnSecret, port: turnPort, relayAddress: publicIp, allowPeer: ip => publicPeer(ip) && (openRelay || broker.isOnline(ip)), maxAllocations: 500, onEvent }).listen();
+    turn = await createTurnServer({ secret: turnSecret, port: turnPort, relayAddress: publicIp, allowPeer: ip => !/^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd]|fe80)/i.test(ip), maxAllocations: 500, onEvent }).listen();
   }
   onEvent('info', 'rede-andromeda', 'Rede Andrômeda: ponto de encontro em :' + port + '/mqtt' + (turn ? ' · retransmissão em :' + turnPort + ' (UDP/TCP) · IP ' + (publicIp || 'automático') : ''));
   return { server, broker, turn, close() { broker.close(); server.close(); turn?.close(); } };
 }
 
-// Modo IP (sem domínio): HTTPS direto neste programa, com o certificado do Let's Encrypt para o IP (perfil de 6 dias, renovado pelo
-// certbot do servidor). Porta 80: só o desafio do Let's Encrypt e /health; o resto vai para o HTTPS. O certificado é recarregado sozinho.
-async function startIpMode({ secret, ip, certFile, keyFile, acmeDir, httpPort = 80, httpsPort = 443, turnPort = 3478 }) {
-  const read = () => ({ cert: fs.readFileSync(certFile), key: fs.readFileSync(keyFile) });
-  const acmeServer = http.createServer((req, res) => {
-    const u = req.url.split('?')[0];
-    if (u.startsWith('/.well-known/acme-challenge/') && /^[A-Za-z0-9_-]+$/.test(u.slice(28))) {
-      try { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end(fs.readFileSync(path.join(acmeDir, '.well-known', 'acme-challenge', u.slice(28)))); } catch { res.writeHead(404).end(); }
-      return;
-    }
-    if (u === '/health') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"ok":true,"https":' + fs.existsSync(certFile) + '}'); return; }
-    res.writeHead(301, { Location: 'https://' + ip + req.url }).end();
-  }).listen(httpPort, '0.0.0.0');
-  console.log('Aguardando o certificado do Let\'s Encrypt para ' + ip + ' (porta ' + httpPort + ' pronta para o desafio)…');
-  while (!(fs.existsSync(certFile) && fs.existsSync(keyFile))) await new Promise(r => setTimeout(r, 3000));
-  let stamp = fs.statSync(certFile).mtimeMs;
-  const rede = await startRede({ port: httpsPort, bind: '0.0.0.0', tls: read(), turnSecret: secret, turnPort, publicIp: ip });
-  const reload = setInterval(() => { try { const m = fs.statSync(certFile).mtimeMs; if (m !== stamp) { rede.server.setSecureContext(read()); stamp = m; console.log('Certificado renovado e recarregado'); } } catch { /* renovação em andamento */ } }, 600000); reload.unref();
-  const close = rede.close; rede.close = () => { clearInterval(reload); acmeServer.close(); close(); };
-  return rede;
-}
-
 if (require.main === module) {
   const secret = process.env.TURN_SECRET || '';
   if (secret.length < 32) { console.error('Defina TURN_SECRET com pelo menos 32 caracteres (o mesmo configurado nas mesas).'); process.exit(1); }
-  const ipMode = process.env.TLS_CERT_FILE && process.env.TLS_KEY_FILE && process.env.PUBLIC_IP;
-  (ipMode ? startIpMode({ secret, ip: process.env.PUBLIC_IP, certFile: process.env.TLS_CERT_FILE, keyFile: process.env.TLS_KEY_FILE, acmeDir: process.env.ACME_DIR || '/var/lib/andromeda-acme', turnPort: Number(process.env.TURN_PORT || 3478) })
-    : startRede({ port: Number(process.env.REDE_PORT || 8090), bind: process.env.REDE_BIND || '0.0.0.0', turnSecret: secret, turnPort: Number(process.env.TURN_PORT || 3478), publicIp: process.env.PUBLIC_IP || null }))
-    .then(() => {
-      // A chave que vai em cada mesa (ou embutida no instalador): uma linha só.
-      if (process.env.PUBLIC_URL) try { console.log('\nChave da Rede Andrômeda (cole na mesa, em Convites → Rede Andrômeda):\n' + require('./rede-chave.cjs').encode({ url: process.env.PUBLIC_URL, secret, turn: process.env.TURN_PUBLIC || '' }) + '\n'); } catch (e) { console.error('PUBLIC_URL inválido: ' + e.message); }
-    })
+  startRede({ port: Number(process.env.REDE_PORT || 8090), turnSecret: secret, turnPort: Number(process.env.TURN_PORT || 3478), publicIp: process.env.PUBLIC_IP || null })
     .catch(e => { console.error(e.message); process.exit(1); });
 }
 
-module.exports = { createBroker, startRede, startIpMode };
+module.exports = { createBroker, startRede };

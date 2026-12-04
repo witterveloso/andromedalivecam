@@ -6,11 +6,11 @@
   request_body {
     max_size 8KB
   }
-  # Ponto de encontro da Rede Andrômeda (WebSocket)
+  # Ponto de encontro da Rede Andrômeda (WebSocket) para o PONTO e a mesa remota
   handle /mqtt {
     reverse_proxy host.docker.internal:8090
   }
   handle {
-    reverse_proxy gateway:8080
+    respond 404
   }
 }
