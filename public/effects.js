@@ -46,3 +46,8 @@ $('#masterDb').title='RMS do master em dBFS; as barras mostram pico de amostra';
 
 // Altura real da barra do topo (ela quebra em duas linhas em telas estreitas): a prévia dos efeitos para logo abaixo dela.
 (()=>{const bar=document.querySelector('.topbar');if(!bar)return;const set=()=>document.documentElement.style.setProperty('--topbar-h',bar.offsetHeight+'px');set();if(window.ResizeObserver)new ResizeObserver(set).observe(bar);else addEventListener('resize',set)})();
+
+// 0.45.2: atalhos no topo de Funções para cada ajuste de camada (GC, Logotipo, Janela, Regressiva), sem rolar o painel inteiro.
+{const header=effectsPage.querySelector('.effects-header');if(header&&!header.querySelector('.fx-jump')){const nav=document.createElement('nav');nav.className='fx-jump';nav.setAttribute('aria-label','Ir para o ajuste');
+ for(const [label,title] of [['GC','Gerador de caracteres · camadas'],['Logotipo','Logotipo fixo'],['Janela','DVE / Picture-in-Picture'],['Regressiva','Regressiva']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{const h=[...effectsPage.querySelectorAll('h3')].find(x=>x.textContent.trim()===title);if(h){h.scrollIntoView({block:'start',behavior:'smooth'});h.classList.add('fx-jump-hit');setTimeout(()=>h.classList.remove('fx-jump-hit'),1200)}};nav.append(b)}
+ header.firstElementChild?.append(nav)}}
