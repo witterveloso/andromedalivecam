@@ -2,6 +2,34 @@
 
 Pedido do operador, com quatro prints: o layout padrão, a barra de ajustes, os botões centralizados, a entrada de áudio USB e a página Funções.
 
+## 0.45.2 — a mesa entende a câmera que vem do GitHub; câmeras CAM 1 a CAM 10
+
+### Câmera aberta pela página do GitHub chegando na mesa
+- Ensaio completo novo: a página da câmera é servida exatamente como o GitHub publica (pasta `docs/`, em outro endereço, sem ligação com a mesa). Ela fala com a mesa só pelo ponto de encontro e a imagem chega na mesa. Também conferido:
+  - reabrir o mesmo link;
+  - **fechar e abrir a mesa** (o convite salvo continua valendo, sem gerar outro);
+  - trocar o modo de conexão e voltar.
+- A mesa agora volta a escutar **todos os convites salvos** sempre que entra no modo Internet ou Rede local, e não só os criados naquela hora. Um celular com um link antigo, ainda válido, não fica mais falando sozinho.
+
+### Áudio da Andrômeda Cam chegando no programa
+- **Causa:** todo canal de câmera começava em **OFF** no Mixer. O som do celular chegava à mesa, mas ficava mudo até alguém trocar o canal para ON/AFV.
+- **Agora:** quando o som de uma Andrômeda Cam (ou webcam) chega, o canal vai sozinho para **ON**. Vale para o microfone do próprio aparelho (áudio ambiente) e para o microfone externo (com fio, USB ou Bluetooth), que o app escolhe automaticamente quando conectado. A mesa registra isso nos eventos. Se o operador puser o canal em AFV ou OFF, a escolha dele vale, mesmo quando a câmera reconecta.
+- **Corrigido:** câmera que reconectava (reabriu o link, trocou de rede) voltava com imagem, mas o Mixer continuava ouvindo a conexão antiga, já sem som. Agora ele passa para o som novo na hora.
+- Se o áudio da mesa ainda não tiver sido ativado, ele se ativa sozinho quando chega uma câmera com som.
+
+### Volume ao lado de cada canal do Mixer
+- Cada canal (câmeras, TRILHA e mesa de som USB) tem agora um **fader vertical ao lado do medidor**, como numa mesa de som, com a leitura em % e dB (ex.: "80% · −1.9 dB").
+- Duplo clique no fader volta a 80%.
+
+### Funções: GC, logotipo e janela primeiro
+- A página **Funções** abre com os ajustes de **GC, Logotipo e Janela** em cima, com atalhos **GC · Logotipo · Janela · Regressiva**.
+- As funções tiradas da Operação (Corte e transições, Controle de câmera, Intercom, Posições…) ficam **depois**, num bloco próprio, "Funções da Operação". Elas não se misturam mais com os ajustes de camadas.
+
+### Nomes das câmeras
+- Por padrão as câmeras são **CAM 1 … CAM 10**, sem "Palco", "Lateral", "Plateia", "Mesa de Som"… O operador dá nome em Configurações → Câmeras, se quiser.
+- Quem já tinha os nomes de fábrica antigos salvos passa a ver CAM n. Nome dado pelo operador fica como está.
+- O nome do convite da Andrômeda Cam acompanha o canal escolhido (ou o nome que o operador deu a ele).
+
 ## 0.45.1 — correções pedidas pelo operador
 
 ### Andrômeda Cam: tocar no link e abrir, de qualquer rede, sem instalar nada

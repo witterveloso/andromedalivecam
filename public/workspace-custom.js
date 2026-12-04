@@ -284,14 +284,19 @@
  document.addEventListener('pointerup',e=>{if(!tabDrag)return;const {item,moved}=tabDrag;tabDrag=null;ghost.hidden=true;grid.classList.remove('drop-target');if(!moved)return;tabDragged=true;setTimeout(()=>{tabDragged=false},0);
   const r=grid.getBoundingClientRect();if(e.clientY<r.top||overBar(e))return;const {cw}=cell(item),x=Math.floor((e.clientX-r.left)/cw)-8,y=Math.floor((e.clientY-r.top)/rowPx)-1;placeOnGrid(item,x,y)});
  // Funções: o que saiu da Operação (painéis e botões de Comandos) volta daqui.
- const funcs=make('section','funcs-return');funcs.innerHTML='<h2>Funções fora da Operação</h2><p>Ajustes tirados da tela de Operação ficam aqui, funcionando. Toque em <b>Voltar para a Operação</b> e o ajuste volta para a barra de baixo; no <b>Personalizar</b>, arraste a aba da barra para a mesa se quiser o painel fixo na tela. Para tirar um ajuste da Operação: Personalizar → ✕ no título do painel.</p><div class="funcs-list"></div>';
+ const funcs=make('section','funcs-return');funcs.innerHTML='<h2>Funções da Operação (fora da tela de Operação)</h2><p>Ajustes tirados da tela de Operação ficam aqui, funcionando. Toque em <b>Voltar para a Operação</b> e o ajuste volta para a barra de baixo; no <b>Personalizar</b>, arraste a aba da barra para a mesa se quiser o painel fixo na tela. Para tirar um ajuste da Operação: Personalizar → ✕ no título do painel.</p><div class="funcs-list"></div>';
  effectsPage.prepend(funcs);
  function paintFuncs(){const list=funcs.querySelector('.funcs-list'),rows=[];
   for(const item of items.filter(i=>(i.page==='effects'&&i.defaultPage!=='effects')||i.operatorHidden)){const b=make('button','','Voltar para a Operação');b.type='button';b.onclick=()=>sendToBar(item);const row=make('div','funcs-row');row.append(make('strong','',item.title),make('small','',item.operatorHidden?'oculto':'painel'),b);rows.push(row)}
   const prod=window.andromedaCommands;if(prod)for(const c of prod.COMMANDS.filter(c=>prod.layout().hidden.includes(c.id))){const b=make('button','','Voltar aos Comandos');b.type='button';b.onclick=()=>{prod.setVisible(c.id,true);paintFuncs()};const row=make('div','funcs-row');row.append(make('strong','',c.name()),make('small','','botão de Comandos'),b);rows.push(row)}
   if(!rows.length)rows.push(make('p','funcs-empty','Tudo está na Operação.'));
   const sig=rows.map(r=>r.textContent).join('|');if(list.dataset.sig!==sig){list.dataset.sig=sig;list.replaceChildren(...rows)}}
- const baseRender=render;render=function(){baseRender();paintFuncs()};
+ // 0.45.2: em Funções, GC, logotipo e janela vêm primeiro; as funções tiradas da Operação ficam depois, num bloco próprio.
+ function arrangeEffects(){const head=effectsPage.querySelector('.effects-header'),bench=effectsPage.querySelector('.effects-workbench');
+  const fxShells=items.filter(i=>i.page==='effects'&&i.defaultPage==='effects').map(i=>i.shell),opShells=items.filter(i=>i.page==='effects'&&i.defaultPage!=='effects').map(i=>i.shell);
+  const want=[head,bench,...fxShells,funcs,...opShells].filter(Boolean),now=[...effectsPage.children].filter(c=>want.includes(c));
+  if(now.length!==want.length||now.some((c,k)=>c!==want[k]))effectsPage.append(...want)}
+ const baseRender=render;render=function(){baseRender();arrangeEffects();paintFuncs()};arrangeEffects();
  setInterval(()=>{if(!effectsPage.hidden)paintFuncs()},1000);paintFuncs();
 
  // T-bar horizontal: o arrasto é relativo (clicar no trilho não corta) e os extremos se alternam.
