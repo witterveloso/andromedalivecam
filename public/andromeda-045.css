@@ -80,3 +80,7 @@ body.layout-editing .op-drawer-tab { cursor: grab; }
 .free-editbar .free-editbar-grab:hover { background: rgba(0, 163, 255, .15); }
 /* Personalizando: espaço embaixo da mesa para os cantos de baixo nunca ficarem sob a barra de ajustes. */
 body.layout-editing .free-grid { margin-bottom: 52px; }
+
+/* 0.45.1: webcam 4K — escolha 1080p / 4K ao lado de "Usar webcam" */
+.webcam-box { display: inline-flex; gap: 6px; align-items: center; }
+.webcam-res { min-height: 32px; font-size: 12px; }

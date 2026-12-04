@@ -14,9 +14,11 @@
 }(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  // Sem servidores públicos de terceiros: o ponto de encontro é só o servidor da Rede Andrômeda da empresa (vem no convite, &p=wss://…).
-  // Sem ele, o celular fala direto com a mesa (conexão direta Andrômeda) e este canal não é usado.
-  const DEFAULT_BROKERS = [];
+  // Ponto de encontro (0.45.1, como na 0.34): o link do convite abre a Andrômeda Cam no GitHub Pages (HTTPS válido, sem aviso, sem
+  // instalar nada) e a conversa inicial com a mesa passa por estes servidores públicos, de qualquer rede (Wi-Fi, 4G, 5G).
+  // Tudo vai cifrado de ponta a ponta com a chave do convite (AES-GCM): os servidores só repassam bytes e não leem nada.
+  // A imagem e o som não passam por eles. Um servidor próprio da empresa (&p=wss://…) continua aceito no lugar destes.
+  const DEFAULT_BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081'];
   const encoder = new TextEncoder(), decoder = new TextDecoder();
   const subtle = () => globalThis.crypto.subtle;
   const randomHex = bytes => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(bytes)), b => b.toString(16).padStart(2, '0')).join('');

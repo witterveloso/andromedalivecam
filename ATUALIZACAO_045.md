@@ -2,6 +2,27 @@
 
 Pedido do operador, com quatro prints: o layout padrão, a barra de ajustes, os botões centralizados, a entrada de áudio USB e a página Funções.
 
+## 0.45.1 — correções pedidas pelo operador
+
+### Andrômeda Cam: tocar no link e abrir, de qualquer rede, sem instalar nada
+- O convite volta a ser o **link do GitHub** (`witterveloso.github.io/andromedalivecam/#r=…`), como era antes: HTTPS válido, **sem aviso do navegador e sem certificado para instalar**. Isso substitui a página "Primeira vez neste celular" da 0.45.0 (item 5 abaixo), que deixa de aparecer nos convites.
+- O celular **não precisa estar na rede da mesa**: mesmo Wi-Fi, outro Wi-Fi, 4G ou 5G.
+- Como funciona: a conversa inicial entre o celular e a mesa passa por pontos de encontro públicos (MQTT), **cifrada de ponta a ponta com a chave do convite** (eles só repassam bytes que não conseguem ler). A imagem e o som vão **direto** do celular para a mesa (STUN público só descobre o endereço) ou, quando a operadora não deixa (5G com CGNAT), pela **retransmissão da própria mesa** (UPnP ligado no roteador ou porta 3478 aberta). Nenhum vídeo passa por servidor de terceiros.
+- O modo "Rede local" também passa a dar o link do GitHub.
+- Servidor da empresa (`ANDROMEDA_RELAY_URLS`) continua tendo prioridade sobre os públicos.
+- Corrigido: trocar entre "Rede local" e "Internet" logo depois de abrir a mesa podia deixar um servidor de câmera aberto em segundo plano.
+
+### Webcam na qualidade máxima, com o áudio dela
+- **Usar webcam** abre a webcam pedindo 4K e lê a **capacidade real** dela.
+- **Webcam 4K:** aparece a escolha **1080p / 4K** ao lado do botão (começa em 1080p, mais leve; a troca é na hora, sem cortar a imagem nem o som, e fica lembrada por canal).
+- **Webcam que não chega a 4K:** usa o máximo que ela entrega (ex.: 1080p ou 720p). Antes abria em 640×480.
+- **Áudio da webcam:** a mesa usa o microfone do próprio aparelho da webcam, sem os filtros de chamada (eco, ruído, ganho automático), e o som entra no **Mixer de áudio** no canal da câmera. Sem microfone, a imagem entra assim mesmo.
+- A linha da fonte mostra o que entrou, por exemplo: "Webcam local · 1920×1080 (1080p) · 30 fps · áudio da webcam no Mixer".
+
+### Personalizar: ajuste nos 4 cantos e caixa arrastável
+- Cada painel agora muda de tamanho pelos **4 cantos** (o canto oposto fica parado).
+- A caixa **Personalizando** pode ser **arrastada pelo ⠿** para sair de cima de um ajuste; a posição fica lembrada, e um duplo clique no ⠿ devolve ao lugar de sempre. Ela nunca sai da janela.
+
 ## 1. Layout padrão do Andrômeda Live
 - **Operação:** PREVIEW e PGM lado a lado em cima; **Câmeras** embaixo (3 monitores); **Áudio master** e **Comandos** à direita.
 - **Comandos (3 por linha):** GC · LOGO · ARTE / REGRESSIVA · JANELA · VINHETA / TRILHA · VT · BARRAS / BLACK · MOSAICO · PONTO.

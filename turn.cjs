@@ -15,8 +15,10 @@ const fs = require('node:fs'), path = require('node:path'), crypto = require('no
 const { createTurnServer, credentials, localAddresses, routeAddress, isCgnatIp, isLanIp } = require('./andromeda-turn.cjs');
 const upnp = require('./upnp.cjs');
 
-// Sem STUN de terceiros: a própria retransmissão Andrômeda responde STUN.
-const STUN = [];
+// STUN público (0.45.1): celular e mesa em redes diferentes (outro Wi-Fi, 4G, 5G) descobrem o próprio endereço e a imagem vai
+// direto entre eles, sem abrir porta no roteador. Só endereço passa por aqui, nunca imagem nem som. A retransmissão Andrômeda
+// da mesa (porta 3478) continua junto para as redes que não deixam ligar direto (CGNAT do 5G).
+const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 
 function cleanUrls(list) {
   // Porta 53 é bloqueada pelos navegadores.
@@ -178,7 +180,7 @@ function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, p
 
   return {
     // Lista enviada a cada câmera e à mesa no início da negociação: a retransmissão desta mesa e a da empresa, se houver.
-    servers() { return [...STUN, ...ownServers(), ...networkServers()]; },
+    servers() { return [...ownServers(), ...networkServers(), ...STUN]; },
     publicAddress,
     // O caminho direto foi confirmado (roteador abriu as portas, IP público direto, porta informada respondeu, IPv6 liberado).
     directConfirmed: () => !!(own.server && (own.router?.reachable || manualCheck?.ok || (!own.router?.reachable && own.v6?.open))),
