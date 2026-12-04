@@ -54,3 +54,33 @@ body.layout-editing .op-drawer-tab { cursor: grab; }
 /* Canal TRILHA no Mixer de áudio: volume da música de fundo junto dos outros canais. */
 .source-strip.trilha-strip strong { color: var(--d-accent); }
 .source-mixer > .source-strip.trilha-strip > .trilha-vol-out { order: 3; width: 100%; min-height: 28px; display: grid; place-items: center; border: 1px solid var(--d-line); border-radius: 6px; font-size: 11px; color: var(--d-muted); text-align: center; font-variant-numeric: tabular-nums; }
+
+/* ---------- Personalizar: ajuste de tamanho nos 4 cantos ---------- */
+.layout-editing .free-grid > .dock-panel > .free-resize-nw,
+.layout-editing .free-grid > .dock-panel > .free-resize-ne,
+.layout-editing .free-grid > .dock-panel > .free-resize-sw {
+  display: block; position: absolute; z-index: 7; width: 22px; height: 22px; touch-action: none;
+}
+.layout-editing .free-grid > .dock-panel > .free-resize-nw { left: 0; top: 0; right: auto; bottom: auto; cursor: nwse-resize;
+  background: linear-gradient(315deg, transparent 48%, var(--brand-blue) 48% 56%, transparent 56% 68%, var(--brand-blue) 68% 76%, transparent 76%); }
+.layout-editing .free-grid > .dock-panel > .free-resize-ne { right: 0; top: 0; left: auto; bottom: auto; cursor: nesw-resize;
+  background: linear-gradient(45deg, transparent 48%, var(--brand-blue) 48% 56%, transparent 56% 68%, var(--brand-blue) 68% 76%, transparent 76%); }
+.layout-editing .free-grid > .dock-panel > .free-resize-sw { left: 0; bottom: 0; right: auto; top: auto; cursor: nesw-resize;
+  background: linear-gradient(225deg, transparent 48%, var(--brand-blue) 48% 56%, transparent 56% 68%, var(--brand-blue) 68% 76%, transparent 76%); }
+/* O título deixa espaço para os cantos de cima (o ✕ e o tamanho não ficam embaixo deles). */
+.layout-editing .free-grid > .dock-panel > .dock-handle { padding-left: 24px; padding-right: 24px; }
+.layout-editing .free-grid > .dock-panel > .free-resize:hover { filter: brightness(1.4); }
+
+/* ---------- Caixa Personalizando arrastável ---------- */
+.free-editbar { cursor: grab; touch-action: none; }
+.free-editbar.moving { cursor: grabbing; opacity: .92; box-shadow: 0 18px 48px rgba(0, 0, 0, .7); }
+.free-editbar button, .free-editbar select, .free-editbar input, .free-editbar label { cursor: auto; }
+.free-editbar button { cursor: pointer; }
+.free-editbar .free-editbar-grab { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: -4px; color: var(--brand-blue); font-size: 16px; line-height: 1; cursor: grab; border-radius: 4px; }
+.free-editbar .free-editbar-grab:hover { background: rgba(0, 163, 255, .15); }
+/* Personalizando: espaço embaixo da mesa para os cantos de baixo nunca ficarem sob a barra de ajustes. */
+body.layout-editing .free-grid { margin-bottom: 52px; }
+
+/* 0.45.1: webcam 4K — escolha 1080p / 4K ao lado de "Usar webcam" */
+.webcam-box { display: inline-flex; gap: 6px; align-items: center; }
+.webcam-res { min-height: 32px; font-size: 12px; }

@@ -49,8 +49,9 @@
     const direct = !!state?.direct?.public && state?.mode === 'internet' && !(v6 && !v6.open);
     simple.dataset.tone = simple.dataset.fw === 'blocked' ? 'warn' : 'ok';
     simpleState.textContent = direct
-      ? 'Pronto, direto nesta mesa (sem servidor): Wi-Fi, 4G e 5G' + (v6 ? ' pelo IPv6' : '') + '. Na 1ª vez, o convite ensina a instalar o certificado da mesa no celular (uma vez só); depois abre direto, sem aviso.'
-      : 'Pronto no Wi-Fi/rede desta mesa, direto e sem servidor. Na 1ª vez, o convite ensina a instalar o certificado da mesa no celular (uma vez só); depois abre direto, sem aviso. Para o 4G/5G chegar direto, ligue o UPnP no roteador (e no modem, se houver dois) ou coloque o modem em modo bridge.';
+      ? 'Pronto, direto nesta mesa (sem servidor): Wi-Fi, 4G e 5G' + (v6 ? ' pelo IPv6' : '') + '.'
+      : 'Pronto no Wi-Fi/rede desta mesa, direto e sem servidor. Para o 4G/5G chegar direto, ligue o UPnP no roteador (e no modem, se houver dois) ou coloque o modem em modo bridge.';
+    if (state?.publicLink) simpleState.textContent = 'Pronto: o link abre a Andrômeda Cam direto (página do GitHub, sem aviso e sem instalar nada), no mesmo Wi-Fi, em outro Wi-Fi, no 4G ou no 5G.' + (direct ? ' A imagem também tem o caminho direto desta mesa (4G/5G garantido).' : ' Se no 5G a imagem não chegar, ligue o UPnP no roteador: a mesa abre sozinha o caminho de reserva.');
     if (simple.dataset.fw === 'blocked') simpleState.textContent = 'O firewall do Windows está bloqueando as câmeras neste computador. Toque em "Liberar no firewall do Windows" abaixo (uma vez só).';
   }
   simple.addEventListener('fw', () => paintRede());
@@ -67,7 +68,7 @@
       const t = state.turn || {}, d = state.direct || {}, mobile = t.provider === 'env' || !!d.public || !!state.company;
       const checking = !mobile && !!(t.own || t).ready && !(t.own || t).router;
       // Uma frase só: o que o operador precisa saber para mandar o link.
-      internet.textContent = d.public ? 'Pronto: conexão direta Andrômeda em ' + d.public + ' (Wi-Fi, 4G e 5G). Na 1ª vez, o convite ensina a instalar o certificado da mesa no celular (uma vez só); depois abre direto, sem aviso.'
+      internet.textContent = d.public ? 'Pronto: conexão direta Andrômeda em ' + d.public + ' (Wi-Fi, 4G e 5G).'
         : state.company ? 'Pronto: pelo servidor da Rede Andrômeda da empresa (Wi-Fi, 4G e 5G).'
         : checking ? 'Pronto no Wi-Fi da mesa. Abrindo as portas no roteador para o 4G/5G…'
         : 'Conexão direta: pronta no Wi-Fi da mesa. Para o 4G/5G sem a Rede Andrômeda, o roteador precisa abrir as portas (Rede móvel, abaixo).';
@@ -81,7 +82,7 @@
     activate.disabled = busy || !ip.value;
     activate.textContent = state.lan ? 'Trocar IP' : 'Ativar rede local';
     lanNote.textContent = state.lan
-      ? 'Ativo em ' + state.lan.origin + '. No primeiro acesso, o convite ensina a instalar o certificado da mesa no celular (uma vez só); depois abre direto, sem aviso.'
+      ? 'Ativo em ' + state.lan.origin + '. O convite abre pela página do GitHub, direto, sem instalar nada.'
       : 'Escolha o IP do Wi-Fi ou do cabo e ative. O celular precisa estar na mesma rede.';
     lanNote.dataset.tone = state.lan ? 'ok' : '';
   }

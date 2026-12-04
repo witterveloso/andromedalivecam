@@ -98,7 +98,7 @@ test('conexão direta Andrômeda: com o IP público da mesa, o convite vai diret
     const ready = new Promise(r => cam.on('message', raw => { const m = JSON.parse(raw); if (m.type === 'ready') r(m); }));
     cam.send(JSON.stringify({ type: 'join', key: inv.url.split('#')[1] }));
     const r = await ready; assert.equal(r.name, 'CAM 1');
-    assert(!JSON.stringify(r.iceServers).match(/cloudflare|google|twilio|metered/i), 'só retransmissão Andrômeda');
+    assert(!JSON.stringify(r.iceServers).replace(/stun:[^"',\]]+/g, '').match(/cloudflare|google|twilio|metered/i), 'só retransmissão Andrômeda (STUN público só descobre endereço)');
     // PONTO pela mesma conexão direta.
     const pinv = await (await post('/api/ponto/invite', { slot: 1, name: 'Repórter' })).json();
     assert.equal(pinv.route, 'direta'); assert.match(pinv.url, /^http:\/\/203\.0\.113\.7:\d+\/cam\/ponto\.html#r=[a-f0-9]{48}$/);

@@ -3,7 +3,9 @@ const { createTurn } = require('../turn.cjs');
 
 // 4G/5G 100% Andrômeda: a imagem do celular chega à mesa pela retransmissão Andrômeda da própria mesa (e pelo servidor da
 // Rede Andrômeda da empresa, se houver). Nenhum serviço de terceiros: sem Cloudflare, sem Google, sem TURN avulso.
-const THIRD = /cloudflare|google|twilio|metered|xirsys|hivemq|emqx|mosquitto/i;
+const THIRD_RE = /cloudflare|google|twilio|metered|xirsys|hivemq|emqx|mosquitto/i;
+// 0.45.1: STUN público é permitido (só endereço, nunca imagem/som); retransmissão (TURN) de terceiros continua proibida.
+const THIRD = { test: text => THIRD_RE.test(String(text).replace(/stun:[^"',\]]+/g, '')) };
 const tmp = name => fs.mkdtempSync(path.join(os.tmpdir(), 'andromeda-turn-' + name + '-'));
 
 test('só Andrômeda: chave antiga da Cloudflare é apagada do computador e nenhum terceiro entra na lista do celular', async () => {
@@ -17,7 +19,7 @@ test('só Andrômeda: chave antiga da Cloudflare é apagada do computador e nenh
     assert.equal(JSON.parse(disk).secret, 'ab'.repeat(32), 'o segredo da retransmissão desta mesa continua o mesmo (convites antigos valem)');
     await turn.start(); await new Promise(r => setTimeout(r, 30));
     assert(events.some(e => e[1] === 'rede-so-andromeda'), 'o registro avisa que os terceiros foram removidos');
-    const urls = turn.servers().flatMap(s => s.urls);
+    const urls = turn.servers().flatMap(s => s.urls).filter(u => !/^stun:stun\.(l\.google|cloudflare)\.com/.test(u)); // STUN público: só endereço
     assert(urls.length && urls.every(u => /^(stun|turn):192\.168\.1\.10:34791/.test(u)), 'só a retransmissão Andrômeda desta mesa: ' + urls.join(' '));
     assert(!THIRD.test(JSON.stringify(turn.servers())) && !THIRD.test(JSON.stringify(turn.status())));
     assert.equal(turn.status().provider, 'andromeda');

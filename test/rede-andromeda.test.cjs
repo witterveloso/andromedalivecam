@@ -78,7 +78,7 @@ test('mesa com a Rede Andrômeda: retransmissão própria por padrão, credencia
     assert(urls.includes('turn:203.0.113.9:34810?transport=udp') && urls.includes('turn:203.0.113.9:34810?transport=tcp'), 'IP público para o celular no 5G');
     assert(urls.includes('turn:127.0.0.1:34810?transport=udp'), 'endereço local para o celular no Wi-Fi');
     assert(urls.includes('stun:203.0.113.9:34810'), 'STUN próprio');
-    assert(!urls.some(u => /google|cloudflare|twilio|metered/.test(u)), 'nenhum servidor de terceiros');
+    assert(!urls.some(u => !/^stun:/.test(u) && /google|cloudflare|twilio|metered/.test(u)), 'nenhuma retransmissão de terceiros (o STUN público só descobre o endereço; imagem não passa por ele)');
     const relay = servers.find(s => s.username); assert.match(relay.username, /^\d+:camera$/);
     assert.equal(relay.credential, crypto.createHmac('sha1', JSON.parse(fs.readFileSync(path.join(dir, 'turn.json'), 'utf8')).secret).update(relay.username).digest('base64'), 'credencial temporária assinada pelo segredo da mesa');
     assert.equal(Number(relay.username.split(':')[0]) * 1000 > Date.now() + 23 * 3600 * 1000, true, 'vale 24 h');
@@ -115,7 +115,7 @@ test('mesa + servidor da empresa: retransmissão da mesa primeiro e a da Rede An
     assert(urls.includes('stun:rede.exemplo.com.br:3478'), 'STUN do próprio servidor da empresa');
     const net = servers.find(s => s.urls.includes('turn:rede.exemplo.com.br:3478?transport=udp'));
     assert.equal(net.credential, crypto.createHmac('sha1', netSecret).update(net.username).digest('base64'), 'credencial temporária válida no servidor da Rede Andrômeda');
-    assert(!urls.some(u => /google|cloudflare/.test(u)));
+    assert(!urls.some(u => !/^stun:/.test(u) && /google|cloudflare/.test(u)), 'nenhuma retransmissão de terceiros');
   } finally { turn.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
