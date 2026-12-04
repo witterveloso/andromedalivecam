@@ -18,10 +18,10 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
     // O botão PONTO está no quadro Comandos.
     assert(await desk.evaluate(() => [...document.querySelectorAll('.cmd-grid button, .cmd-grid [role=button]')].some(b => /PONTO/.test(b.textContent))), 'botão PONTO nos Comandos');
     const inv = await desk.evaluate(async () => { const s = await (await fetch('/api/session')).json(); return (await fetch('/api/ponto/invite', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Andromeda-Token': s.token }, body: JSON.stringify({ slot: 0, name: 'Apresentador' }) })).json(); });
-    assert.match(inv.url, /^https:\/\/[^/]+\/cam\/ponto\.html#r=[0-9a-f]{48}$/); assert(['direta', 'rede-local'].includes(inv.route), inv.route);
+    assert.match(inv.url, /^http:\/\/[^/]+\/cam\/ponto\.html#r=[0-9a-f]{48}$/); assert(['direta', 'rede-local'].includes(inv.route), inv.route);
     // Certificado da própria mesa; o navegador de teste abre o mesmo link pelo endereço local deste computador.
     const ponto = await (await browser.newContext({ permissions: ['microphone'], ignoreHTTPSErrors: true })).newPage(); ponto.on('pageerror', e => errors.push('ponto: ' + e.message));
-    await ponto.goto(inv.url.replace(/^https:\/\/[^/]+/, m => m.replace(/\/\/.+:/, '//127.0.0.1:'))); await ponto.click('#enter');
+    await ponto.goto(inv.url.replace(/^http:\/\/[^/]+/, m => m.replace(/\/\/.+:/, '//127.0.0.1:'))); await ponto.waitForURL(/^https:\/\//, { timeout: 10000 }); await ponto.click('#enter');
     await until(() => ponto.evaluate(() => document.body.dataset.state === 'live'), 30000, 'ponto conectado').catch(async e => { console.log('STATUS PONTO:', await ponto.textContent('#status'), '| state', await ponto.evaluate(() => document.body.dataset.state), '| pc', await ponto.evaluate(() => window.andromedaPonto?.pc?.connectionState)); throw e; });
     assert.equal(await ponto.textContent('#who'), 'Apresentador');
     // Medidor de áudio dos dois lados (o microfone falso do Chromium é um bipe contínuo).

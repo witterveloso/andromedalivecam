@@ -57,13 +57,13 @@ test('desk switches between internet and local network; internet invites need no
     const inv = await (await post('/api/cam/invite', { slot: 0, name: 'CAM 1', profile: { width: 1280, height: 720, fps: 30, bitrate: 3 } })).json();
     // Sem IP público (roteador sem portas abertas) e sem servidor da empresa: o convite é a conexão direta pelo Wi-Fi da mesa.
     // Nunca um ponto de encontro público de terceiros.
-    assert.match(inv.url, /^https:\/\/[0-9.]+:\d+\/cam\/#[a-f0-9]{48}$/); assert.equal(inv.route, 'rede-local');
+    assert.match(inv.url, /^http:\/\/[0-9.]+:\d+\/cam\/#[a-f0-9]{48}$/, 'convite pela página de entrada (http), que vai para o HTTPS'); assert.equal(inv.route, 'rede-local');
     assert.equal(first.relayBrokers.length, 0, 'nenhum servidor público de terceiros');
     assert.equal((await post('/api/cam/mode', { mode: 'lan', address: '127.0.0.1' }, 'wrong')).status, 403);
     const lanState = await (await post('/api/cam/mode', { mode: 'lan', address: '127.0.0.1' })).json();
     assert.equal(lanState.mode, 'lan'); assert.match(lanState.lan.origin, /^https:\/\/127\.0\.0\.1:\d+$/);
     const lanInvite = await (await post('/api/cam/invite', { slot: 1, name: 'CAM 2', profile: { width: 1280, height: 720, fps: 30, bitrate: 3 } })).json();
-    assert.equal(lanInvite.url.startsWith(lanState.lan.origin + '/cam/#'), true);
+    assert.equal(lanInvite.url.startsWith(lanState.lan.entry + '/cam/#'), true, 'convite pela página de entrada'); assert.equal(lanState.lan.entry, lanState.lan.origin.replace('https:', 'http:'));
     assert.equal((await get(lanState.lan.origin, '/cam/')).status, 200);
 
     bridge.shutdown(); await new Promise(r => setTimeout(r, 300));
@@ -88,10 +88,10 @@ test('conexão direta Andrômeda: com o IP público da mesa, o convite vai diret
     const { token } = await (await fetch(base + '/api/session')).json();
     const post = (url, body) => fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Andromeda-Token': token }, body: JSON.stringify(body) });
     const inv = await (await post('/api/cam/invite', { slot: 0, name: 'CAM 1', profile: { width: 1920, height: 1080, fps: 30, bitrate: 5 } })).json();
-    assert.equal(inv.route, 'direta'); assert.match(inv.url, /^https:\/\/203\.0\.113\.7:\d+\/cam\/#[a-f0-9]{48}$/);
-    assert.match(inv.lanUrl, /^https:\/\/[0-9.]+:\d+\/cam\/#[a-f0-9]{48}$/, 'link para o Wi-Fi da mesa junto');
+    assert.equal(inv.route, 'direta'); assert.match(inv.url, /^http:\/\/203\.0\.113\.7:\d+\/cam\/#[a-f0-9]{48}$/);
+    assert.match(inv.lanUrl, /^http:\/\/[0-9.]+:\d+\/cam\/#[a-f0-9]{48}$/, 'link para o Wi-Fi da mesa junto');
     // O certificado da mesa cobre o IP público e os da rede local; a página e a sinalização respondem no mesmo endereço.
-    const lanOrigin = new URL(inv.lanUrl).origin, page = await get(lanOrigin, '/cam/');
+    const lanOrigin = new URL(inv.lanUrl).origin.replace('http:', 'https:'), page = await get(lanOrigin, '/cam/');
     assert.equal(page.status, 200); assert.match(page.cert.subjectaltname, /IP Address:203\.0\.113\.7/);
     cam = new WebSocket(lanOrigin.replace('https', 'wss') + '/signal', { origin: lanOrigin, rejectUnauthorized: false });
     await once(cam, 'open');
@@ -101,7 +101,7 @@ test('conexão direta Andrômeda: com o IP público da mesa, o convite vai diret
     assert(!JSON.stringify(r.iceServers).match(/cloudflare|google|twilio|metered/i), 'só retransmissão Andrômeda');
     // PONTO pela mesma conexão direta.
     const pinv = await (await post('/api/ponto/invite', { slot: 1, name: 'Repórter' })).json();
-    assert.equal(pinv.route, 'direta'); assert.match(pinv.url, /^https:\/\/203\.0\.113\.7:\d+\/cam\/ponto\.html#r=[a-f0-9]{48}$/);
+    assert.equal(pinv.route, 'direta'); assert.match(pinv.url, /^http:\/\/203\.0\.113\.7:\d+\/cam\/ponto\.html#r=[a-f0-9]{48}$/);
     const pkey = pinv.url.split('#r=')[1];
     assert.equal((await get(lanOrigin, '/cam/ponto.html')).status, 200); assert.equal((await get(lanOrigin, '/cam/ponto.js')).status, 200);
     ponto = new WebSocket(lanOrigin.replace('https', 'wss') + '/ponto-signal', { origin: lanOrigin, rejectUnauthorized: false });

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Andrômeda Cam</title>
+<style>
+  :root { --bg: #0b0d12; --panel: #141821; --line: #262c38; --text: #eef1f6; --muted: #9aa3b2; --accent: #4da3ff; --ok: #34d17a; --warn: #ffc65c; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); display: grid; gap: 18px; }
+  .brand { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  h1 { margin: 0; font-size: 24px; line-height: 1.2; text-wrap: balance; }
+  p { margin: 0; color: var(--muted); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 14px; }
+  ol { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
+  li::marker { color: var(--accent); font-weight: 700; }
+  b { color: var(--text); }
+  .btn { display: flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--line); background: #1c2230; color: var(--text); font: inherit; font-weight: 650; text-align: center; text-decoration: none; cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #04101f; }
+  .row { display: grid; gap: 10px; }
+  .status { display: flex; gap: 10px; align-items: center; color: var(--muted); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: pulse 1s infinite alternate; flex: none; }
+  @keyframes pulse { from { opacity: .35 } to { opacity: 1 } }
+  .msg { color: var(--warn); font-size: 14px; }
+  .fine { font-size: 13px; }
+  .fine a { color: var(--muted); }
+  code { font: 13px ui-monospace, Menlo, monospace; color: var(--text); }
+  input { width: 100%; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: #0f131a; color: var(--text); font: 14px ui-monospace, Menlo, monospace; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">Andrômeda Cam</div>
+
+  <section id="checking" class="status"><span class="dot"></span><span>Abrindo a câmera…</span></section>
+
+  <section id="setup" hidden>
+    <div class="row">
+      <h1>Primeira vez neste celular</h1>
+      <p>Para a câmera abrir direto, sem aviso de segurança, o celular precisa confiar na mesa Andrômeda. Isso é feito <b>uma vez só</b>: depois, todo convite desta mesa abre a câmera na hora.</p>
+    </div>
+
+    <div class="card" id="ios" hidden>
+      <div id="iosOther" class="msg" hidden>Este passo funciona no <b>Safari</b>. Copie o endereço abaixo, abra o Safari e cole na barra:
+        <input id="copyField" readonly aria-label="Endereço deste convite"><button class="btn" id="copyBtn" type="button">Copiar endereço</button></div>
+      <ol>
+        <li>Toque em <b>Baixar certificado</b> e depois em <b>Permitir</b>.</li>
+        <li>Abra <b>Ajustes</b> → <b>Perfil Transferido</b> (logo no topo) → <b>Instalar</b> → digite o código do iPhone → <b>Instalar</b>.</li>
+        <li>Em <b>Ajustes → Geral → Sobre → Ajustes de Confiança de Certificado</b>, ative <b>Andromeda Live {{ID}}</b>.</li>
+        <li>Volte para cá: a câmera abre sozinha.</li>
+      </ol>
+      <a class="btn primary" href="/andromeda-ca.mobileconfig">Baixar certificado</a>
+    </div>
+
+    <div class="card" id="android" hidden>
+      <ol>
+        <li>Toque em <b>Baixar certificado</b>.</li>
+        <li>Abra <b>Configurações</b> e busque por <b>certificado de CA</b> (em geral: Segurança → Mais configurações → Criptografia e credenciais → <b>Instalar um certificado</b> → <b>Certificado de CA</b>).</li>
+        <li>Toque em <b>Instalar assim mesmo</b> e escolha <b>Andromeda-Live-{{ID}}.crt</b> em Downloads.</li>
+        <li>Volte para cá: a câmera abre sozinha.</li>
+      </ol>
+      <a class="btn primary" href="/andromeda-ca.crt">Baixar certificado</a>
+    </div>
+
+    <div class="card" id="other" hidden>
+      <p>Instale o certificado da mesa como <b>autoridade confiável</b> deste aparelho e volte para cá.</p>
+      <a class="btn primary" href="/andromeda-ca.crt">Baixar certificado</a>
+    </div>
+
+    <div class="row">
+      <button class="btn" id="retry" type="button">Já instalei · abrir a câmera</button>
+      <p id="notYet" class="msg" hidden></p>
+    </div>
+
+    <p class="fine">O certificado vale só para endereços de rede (IP) desta mesa: não dá acesso a sites, contas ou dados do celular. Código da mesa: <code>{{FP}}</code>. Não quer instalar agora? <a id="anyway" href="#">Abrir assim mesmo</a> (o celular mostra um aviso; toque em Avançadas → continuar).</p>
+  </section>
+</main>
+<script>
+(() => {
+  'use strict';
+  const target = 'https://' + location.host + location.pathname + location.search + location.hash;
+  const $ = id => document.getElementById(id);
+  // Confia na mesa? Só responde quando o certificado da mesa é aceito sem aviso; se não, o navegador recusa a conexão.
+  const trusted = () => new Promise(resolve => {
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = setTimeout(() => { ctrl?.abort(); resolve(false); }, 4000);
+    fetch('https://' + location.host + '/andromeda-ok?t=' + Date.now(), { cache: 'no-store', signal: ctrl?.signal })
+      .then(r => { clearTimeout(timer); resolve(r.ok); }, () => { clearTimeout(timer); resolve(false); });
+  });
+  const go = () => location.replace(target);
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), android = /Android/.test(ua);
+  function showSetup() {
+    $('checking').hidden = true; $('setup').hidden = false;
+    $(ios ? 'ios' : android ? 'android' : 'other').hidden = false;
+    if (ios && /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua)) { $('iosOther').hidden = false; $('copyField').value = location.href; }
+  }
+  let busy = false;
+  async function check(manual) {
+    if (busy) return; busy = true;
+    if (await trusted()) { go(); return; }
+    busy = false;
+    if (manual) { const n = $('notYet'); n.hidden = false; n.textContent = ios ? 'O celular ainda não confia na mesa. Confira o passo 3: a chave em "Ajustes de Confiança de Certificado" precisa estar ativada.' : 'O celular ainda não confia na mesa. Confira se o certificado foi instalado como "Certificado de CA".'; }
+  }
+  $('retry').addEventListener('click', () => check(true));
+  $('anyway').addEventListener('click', e => { e.preventDefault(); go(); });
+  $('copyBtn').addEventListener('click', () => { const f = $('copyField'); f.focus(); f.select(); f.setSelectionRange(0, f.value.length); try { document.execCommand('copy'); $('copyBtn').textContent = 'Copiado'; } catch { /* o campo fica selecionado */ } });
+  // Ao voltar dos Ajustes, confere de novo sozinho.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('setup').hidden) check(false); });
+  addEventListener('pageshow', e => { if (e.persisted) check(false); });
+  trusted().then(ok => ok ? go() : showSetup());
+})();
+</script>
+</body>
+</html>

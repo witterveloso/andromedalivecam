@@ -50,3 +50,7 @@ body.layout-editing .op-drawer-tab { cursor: grab; }
 
 /* Comandos no padrão 0.45: a grade segue a ordem, sem quebra forçada antes do VT. */
 .cmd-grid:not([data-custom="true"]) .cmd-btn[data-cmd="vt"] { grid-column-start: auto; }
+
+/* Canal TRILHA no Mixer de áudio: volume da música de fundo junto dos outros canais. */
+.source-strip.trilha-strip strong { color: var(--d-accent); }
+.source-mixer > .source-strip.trilha-strip > .trilha-vol-out { order: 3; width: 100%; min-height: 28px; display: grid; place-items: center; border: 1px solid var(--d-line); border-radius: 6px; font-size: 11px; color: var(--d-muted); text-align: center; font-variant-numeric: tabular-nums; }

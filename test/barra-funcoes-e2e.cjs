@@ -84,8 +84,17 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
     const after = await p.evaluate(() => ({ ...andromedaUsbAudio.state(), cams: audioMixer.settings.slice(0, 2).map(s => s.mode) }));
     assert.deepEqual(after.cams, ['afv', 'on'], 'modos das câmeras voltam ao sair da mesa USB');
     assert(!after.live, 'entrada USB desligada no modo Câmeras');
+    // 6) Canal TRILHA no Mixer de áudio: o volume é o da Trilha (o painel acompanha) e não entra na contagem de câmeras.
+    assert(await visible('.trilha-strip'), 'canal TRILHA no mixer');
+    await p.locator('.trilha-strip input[type=range]').fill('35');
+    assert.equal(await p.evaluate(() => andromedaTrilha.settings.volume), 35, 'volume da Trilha mudou pelo mixer');
+    assert.equal(await p.evaluate(() => document.getElementById('trVolume').value), '35', 'painel da Trilha acompanha');
+    assert.equal(await p.locator('.trilha-strip output').textContent(), '35%');
+    assert.equal(await p.evaluate(() => document.querySelectorAll('.source-strip:not(.aux-strip)').length >= 3 && !document.querySelector('.source-strip:not(.aux-strip).trilha-strip')), true, 'canais das câmeras intactos');
+    await p.evaluate(() => { const v = document.getElementById('trVolume'); v.value = '70'; v.dispatchEvent(new Event('input', { bubbles: true })); });
+    assert.equal(await p.locator('.trilha-strip input[type=range]').inputValue(), '70', 'mexer no painel da Trilha move o mixer');
     assert.deepEqual(errors, [], 'sem erros na página');
-    console.log('PASS: layout padrão, barra de ajustes com arrastar (painel → barra → mesa), Funções (tirar e voltar), Comandos 3 por linha, áudio do programa pela mesa de som USB (pico ' + level.toFixed(3) + ')');
+    console.log('PASS: layout padrão, barra de ajustes com arrastar (painel → barra → mesa), Funções (tirar e voltar), Comandos 3 por linha, áudio do programa pela mesa de som USB, volume da Trilha no mixer (pico ' + level.toFixed(3) + ')');
   } catch (e) { console.error('FALHOU', e.message, errors); process.exitCode = 1; }
   finally { await browser.close(); bridge.close?.(); process.exit(process.exitCode || 0); }
 })();

@@ -23,13 +23,13 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
     await desk.evaluate(() => startBroadcast());
     await until(() => desk.evaluate(() => liveTx.phase === 'sending'), 60000, 'live no ar');
     const inv = await desk.evaluate(async () => { const s = await (await fetch('/api/session')).json(); return (await fetch('/api/cam/invite', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Andromeda-Token': s.token }, body: JSON.stringify({ slot: 0, name: 'CAM 1 — Palco', profile: { width: 1280, height: 720, fps: 30, bitrate: 3 } }) })).json(); });
-    assert.match(inv.url || '', /^https:\/\/[^/]+\/cam\/#[0-9a-f]{48}$/, 'convite direto gerado com a live no ar: ' + JSON.stringify(inv));
+    assert.match(inv.url || '', /^http:\/\/[^/]+\/cam\/#[0-9a-f]{48}$/, 'convite direto gerado com a live no ar: ' + JSON.stringify(inv));
     assert(['direta', 'rede-local'].includes(inv.route), 'caminho Andrômeda: ' + inv.route);
     // O convite aponta para o endereço da mesa (IP público, ou o da rede local); o ensaio abre o mesmo convite pelo endereço local
     // do computador (o navegador de teste deste ambiente não alcança o IP externo da própria máquina).
     // O certificado é da própria mesa: no celular, "Avançado → Continuar" na 1ª vez; aqui, o navegador de teste aceita.
     const camCtx = await browser.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 430, height: 900 }, ignoreHTTPSErrors: true });
-    const join = async () => { const cam = await camCtx.newPage(); cam.on('pageerror', e => errors.push('câmera: ' + e.message)); await cam.goto(inv.url.replace(/^https:\/\/[^/]+/, m => m.replace(/\/\/.+:/, '//127.0.0.1:'))); await cam.waitForTimeout(800); await cam.click('#start'); return cam; };
+    const join = async () => { const cam = await camCtx.newPage(); cam.on('pageerror', e => errors.push('câmera: ' + e.message)); await cam.goto(inv.url.replace(/^http:\/\/[^/]+/, m => m.replace(/\/\/.+:/, '//127.0.0.1:'))); await cam.waitForURL(/^https:\/\//, { timeout: 10000 }); await cam.waitForTimeout(800); await cam.click('#start'); return cam; };
     const frames = () => desk.evaluate(() => { const el = media[0]?.element; return el && el.videoWidth ? el.videoWidth + 'x' + el.videoHeight : ''; });
     let cam = await join();
     await until(async () => (await desk.evaluate(() => !!cams[0].conn)) && !!(await frames()), 40000, 'imagem da câmera na mesa com a live no ar');

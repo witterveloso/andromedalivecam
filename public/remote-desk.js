@@ -71,13 +71,13 @@
   }
   // Mixer: modo e volume de cada fonte, master e fade (os níveis vão à parte, 10 vezes por segundo).
   function audioState() {
-    const limit = (typeof config !== 'undefined' ? config?.limit : 0) || 10, strips = [...document.querySelectorAll('.source-strip:not(.usb-strip)')];
+    const limit = (typeof config !== 'undefined' ? config?.limit : 0) || 10, strips = [...document.querySelectorAll('.source-strip:not(.aux-strip)')];
     const channels = strips.slice(0, limit).map((row, i) => ({ i, name: ((typeof sources !== 'undefined' ? sources[i] : '') || 'CAM ' + (i + 1)).split('—')[0].trim(), mode: row.querySelector('select')?.value || 'off', volume: Number(row.querySelector('input[type=range]')?.value || 0) / 100, has: !/Sem mídia/.test(row.querySelector('small')?.textContent || '') }));
     const fade = window.andromedaCommands?.fade;
     return { channels, master: { volume: Number(document.querySelector('#masterFader')?.value || 100) / 100, fadeOut: !!fade?.out, fading: !!fade?.running, fadeTime: Number(document.querySelector('#masterFadeTime')?.value || 3) } };
   }
   function audioLevels() {
-    const strips = [...document.querySelectorAll('.source-strip:not(.usb-strip)')].slice(0, (typeof config !== 'undefined' ? config?.limit : 0) || 10);
+    const strips = [...document.querySelectorAll('.source-strip:not(.aux-strip)')].slice(0, (typeof config !== 'undefined' ? config?.limit : 0) || 10);
     const peak = id => Number(document.querySelector(id)?.value || 0);
     return { type: 'levels', ch: strips.map(row => Math.round(Number(row.querySelector('meter')?.value || 0) * 100) / 100), m: [peak('#pgmLeft'), peak('#pgmRight')].map(v => Math.round(v * 100) / 100) };
   }
@@ -104,8 +104,8 @@
       // Slides: o celular vira o "passador" da apresentação aberta na mesa (também funciona com os slides no PREVIEW).
       case 'trilha': { const T = window.andromedaTrilha; if (!T) return false; if (!T.info().total && !T.info().on) { refusal = 'A playlist da trilha está vazia. Adicione músicas na mesa (painel Trilha).'; return false; } done = !!T.toggle(); what = T.info().on || T.info().state === 'in' ? 'Trilha: ligada' : 'Trilha: desligada'; break; }
       case 'trilhanext': { const T = window.andromedaTrilha; if (!T?.info().total) return false; done = !!T.next(); what = 'Trilha: próxima faixa'; break; }
-      case 'amode': { const sel = document.querySelectorAll('.source-strip:not(.usb-strip)')[i]?.querySelector('select'); if (!sel || !['off', 'afv', 'on'].includes(cmd.value)) return false; sel.value = cmd.value; sel.dispatchEvent(new Event('change')); done = true; what = 'Áudio ' + ((typeof sources !== 'undefined' ? sources[i] : '') || i) + ': ' + cmd.value.toUpperCase(); break; }
-      case 'avol': { const r = document.querySelectorAll('.source-strip:not(.usb-strip)')[i]?.querySelector('input[type=range]'); if (!r || !Number.isFinite(cmd.value)) return false; r.value = String(Math.round(Math.min(1, Math.max(0, cmd.value)) * 100)); r.dispatchEvent(new Event('input')); return true; }
+      case 'amode': { const sel = document.querySelectorAll('.source-strip:not(.aux-strip)')[i]?.querySelector('select'); if (!sel || !['off', 'afv', 'on'].includes(cmd.value)) return false; sel.value = cmd.value; sel.dispatchEvent(new Event('change')); done = true; what = 'Áudio ' + ((typeof sources !== 'undefined' ? sources[i] : '') || i) + ': ' + cmd.value.toUpperCase(); break; }
+      case 'avol': { const r = document.querySelectorAll('.source-strip:not(.aux-strip)')[i]?.querySelector('input[type=range]'); if (!r || !Number.isFinite(cmd.value)) return false; r.value = String(Math.round(Math.min(1, Math.max(0, cmd.value)) * 100)); r.dispatchEvent(new Event('input')); return true; }
       case 'mvol': { const r = document.querySelector('#masterFader'); if (!r || !Number.isFinite(cmd.value) || window.andromedaCommands?.fade?.running) return false; r.value = String(Math.round(Math.min(1, Math.max(0, cmd.value)) * 100)); r.dispatchEvent(new Event('input')); return true; }
       case 'fade': if (!window.andromedaCommands) return false; window.andromedaCommands.runFade(); done = true; what = window.andromedaCommands.fade.out ? 'FADE OUT do master' : 'FADE IN do master'; break;
       case 'fadetime': { const t = document.querySelector('#masterFadeTime'); if (!t || !Number.isFinite(cmd.value)) return false; t.value = String(Math.min(30, Math.max(.5, cmd.value))); t.dispatchEvent(new Event('change')); return true; }

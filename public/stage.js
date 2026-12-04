@@ -239,7 +239,7 @@
       if (i < 10) b.hidden = i >= n;
       if (i === MOSAIC) { b.hidden = false; b.textContent = 'MOSAICO' + (stage.members.length ? ' · ' + stage.members.length : ''); b.disabled = state.busy || state.progress > 0 || !stage.members.length; }
     }));
-    $$('.source-strip:not(.usb-strip)').forEach((row, i) => { row.hidden = i >= n; });
+    $$('.source-strip:not(.aux-strip)').forEach((row, i) => { row.hidden = i >= n; });
     $$('.media-row').forEach((row, i) => { row.hidden = i >= n; });
     const cols = n <= 5 ? n : Math.ceil(n / 2);
     grid?.style.setProperty('--mv-cols', cols); grid?.style.setProperty('--mv-tile', (cols >= 5 ? 15 : cols === 4 ? 18 : cols === 3 ? 22 : 27) + 'vh');

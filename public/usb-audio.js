@@ -30,7 +30,7 @@
   const legend = panel.querySelector('.mixer-legend') || panel.querySelector('.mixer-toolbar');
   (legend || panel.firstChild)?.after ? (legend || panel.firstChild).after(box) : panel.prepend(box);
 
-  const strip = make('div', 'source-strip usb-strip'); strip.dataset.usb = '1';
+  const strip = make('div', 'source-strip usb-strip aux-strip'); strip.dataset.usb = '1';
   strip.innerHTML = '<strong title="Mesa de som pela entrada USB">MESA USB</strong><meter min="0" max="1" value="0" aria-label="Áudio da mesa de som USB"></meter><select aria-label="Modo de áudio da mesa USB"><option value="off">OFF</option><option value="on">ON</option></select><input type="range" min="0" max="100" aria-label="Volume da mesa USB"><em class="strip-state"></em><small>Mesa de som desligada</small>';
   const meter = strip.querySelector('meter'), modeSel = strip.querySelector('select'), vol = strip.querySelector('input'), stateEl = strip.querySelector('.strip-state'), stripNote = strip.querySelector('small');
   try { window.installVu?.(meter); } catch { /* medidor simples */ }
