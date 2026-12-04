@@ -258,7 +258,7 @@
   // Restaura links e entradas salvos
   for (const s of saved.saved || []) if (s?.kind === 'url' && s.url) addLink(s.url, s.name); else if (s?.kind === 'device') addDevice(s.deviceId, s.name);
   const info = () => ({ state: tr.state, on: tr.state === 'in' || tr.state === 'on', out: tr.state === 'out', index: tr.cur, total: tr.items.length, name: tr.items[tr.cur] ? nameOf(tr.items[tr.cur]) : '', gain: tr.bus ? tr.bus.gain.value : 0, level: tr.analyser ? meterValue(tr.analyser) : 0 });
-  const api = { decks: () => tr.decks, start, stop, toggle, next, prev, go, addFiles, addLink, addDevice, info, settings, items: tr.items, openPanel, paint, setLoop, loop: () => !!settings.loopOne };
+  const api = { decks: () => tr.decks, analyser: () => tr.analyser || null, start, stop, toggle, next, prev, go, addFiles, addLink, addDevice, info, settings, items: tr.items, openPanel, paint, setLoop, loop: () => !!settings.loopOne };
   Object.assign(R, { trilha: api }); window.andromedaTrilha = api;
   paint();
 })();

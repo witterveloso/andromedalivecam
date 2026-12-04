@@ -1,6 +1,6 @@
 {
   "name": "andromeda-live",
-  "version": "0.44.1",
+  "version": "0.45.0",
   "private": true,
   "description": "Mesa de corte ao vivo com câmeras por convite (WebRTC), entradas Blackmagic RTMP, mosaico, transmissão multiplataforma e gravação",
   "engines": {
@@ -17,6 +17,9 @@
     "dist:dir": "electron-builder --dir --publish never"
   },
   "dependencies": {
+    "@peculiar/asn1-schema": "^2.11.1",
+    "@peculiar/asn1-x509": "^2.11.1",
+    "@peculiar/x509": "^1.14.3",
     "selfsigned": "^5.5.0",
     "ws": "8.23.0"
   },

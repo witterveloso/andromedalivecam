@@ -14,7 +14,7 @@
     set(name, value) { try { localStorage.setItem('andromeda.stage.' + name, JSON.stringify(value)); } catch { /* sem armazenamento */ } },
   };
   const clampMonitors = n => Math.max(1, Math.min(10, Math.round(Number(n)) || 10));
-  const stage = window.andromedaStage = { monitors: clampMonitors(store.get('monitors', 10)), members: [], fit: store.get('fit', {}), names: store.get('names', true) };
+  const stage = window.andromedaStage = { monitors: clampMonitors(store.get('monitors', 3)), members: [], fit: store.get('fit', {}), names: store.get('names', true) };
   // Enquadramento manual vale só para o formato em que foi escolhido: a câmera virou (16:9 ↔ 9:16), a mesa volta ao automático
   // e mostra a imagem inteira sozinha, sem o operador mexer em nada.
   stage.fitFor = store.get('fitFor', {});
@@ -239,7 +239,7 @@
       if (i < 10) b.hidden = i >= n;
       if (i === MOSAIC) { b.hidden = false; b.textContent = 'MOSAICO' + (stage.members.length ? ' · ' + stage.members.length : ''); b.disabled = state.busy || state.progress > 0 || !stage.members.length; }
     }));
-    $$('.source-strip').forEach((row, i) => { row.hidden = i >= n; });
+    $$('.source-strip:not(.aux-strip)').forEach((row, i) => { row.hidden = i >= n; });
     $$('.media-row').forEach((row, i) => { row.hidden = i >= n; });
     const cols = n <= 5 ? n : Math.ceil(n / 2);
     grid?.style.setProperty('--mv-cols', cols); grid?.style.setProperty('--mv-tile', (cols >= 5 ? 15 : cols === 4 ? 18 : cols === 3 ? 22 : 27) + 'vh');

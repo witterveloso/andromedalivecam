@@ -15,7 +15,7 @@
  // Com a janela fechada eles ficam guardados aqui, ocultos, e continuam funcionando.
  const secondHolder=make('div','second-holder');secondHolder.hidden=true;document.body.append(secondHolder);
  const pages={operation:grid,configuration,transmission,effects:effectsPage,second:secondHolder};
- const pageNames={operation:'Operação',second:'Segunda tela',configuration:'Câmera',transmission:'Transmissão',effects:'GC e efeitos'};
+ const pageNames={operation:'Operação',second:'Segunda tela',configuration:'Câmera',transmission:'Transmissão',effects:'Funções'};
  // Gaveta da Operação (layout Estúdio): os painéis de apoio (mixer, VT, trilha, controle de câmera, intercom) ficam em abas
  // presas embaixo da tela. Um clique abre o painel por cima da mesa; outro clique (ou Esc) recolhe. A superfície de corte
  // (monitores, câmeras, comandos, CUT/AUTO/T-bar) cabe inteira numa tela, sem rolagem, como numa mesa de corte física.
@@ -24,23 +24,28 @@
  drawer.setAttribute('aria-label','Painéis de apoio da Operação');drawerTabs.setAttribute('role','tablist');drawer.append(drawerBody,drawerTabs);operation.append(drawer);drawer.hidden=true;
  pages.drawer=drawerBody;pageNames.drawer='Gaveta · abas da Operação';
  let drawerOpen=null;try{drawerOpen=localStorage.getItem(DRAWER_KEY)||null}catch{/* sem armazenamento */}
- function paintDrawer(){const list=items.filter(i=>i.page==='drawer'&&!i.operatorHidden).sort((a,b)=>a.order-b.order);drawer.hidden=!list.length||!operationVisible();
+ function paintDrawer(){const list=items.filter(i=>i.page==='drawer'&&!i.operatorHidden).sort((a,b)=>a.order-b.order);drawer.hidden=(!list.length&&!editing)||!operationVisible();
   if(drawerOpen&&!list.some(i=>i.id===drawerOpen))drawerOpen=null;
   const foot=$('.sim-footer'),ft=foot?foot.getBoundingClientRect().top:window.innerHeight;drawer.style.bottom=Math.max(0,Math.round(window.innerHeight-ft))+'px';
   drawerTabs.replaceChildren(...list.map(item=>{const b=make('button','op-drawer-tab',item.title);b.type='button';b.setAttribute('role','tab');b.setAttribute('aria-selected',String(item.id===drawerOpen));b.dataset.tool=item.id;
-   b.onclick=()=>{drawerOpen=drawerOpen===item.id?null:item.id;try{localStorage.setItem(DRAWER_KEY,drawerOpen||'')}catch{/* sem armazenamento */}paintDrawer();requestAnimationFrame?.(()=>fitContents())};return b}));
-  const close=make('button','op-drawer-close','Recolher ▾');close.type='button';close.hidden=!drawerOpen;close.onclick=()=>{drawerOpen=null;try{localStorage.setItem(DRAWER_KEY,'')}catch{/* sem armazenamento */}paintDrawer()};drawerTabs.append(close);
+   b.addEventListener('pointerdown',e=>startTabDrag(item,b,e));
+   if(editing){const x=make('span','op-drawer-remove','✕');x.title='Tirar da Operação (fica em Funções)';x.setAttribute('aria-label','Tirar '+item.title+' da Operação');x.addEventListener('pointerdown',e=>e.stopPropagation());x.onclick=e=>{e.stopPropagation();sendToFunctions(item)};b.append(x)}
+   b.onclick=()=>{if(tabDragged){tabDragged=false;return}drawerOpen=drawerOpen===item.id?null:item.id;try{localStorage.setItem(DRAWER_KEY,drawerOpen||'')}catch{/* sem armazenamento */}paintDrawer();requestAnimationFrame?.(()=>fitContents())};return b}));
+  if(editing)drawerTabs.append(make('span','op-drawer-drop','Solte aqui um painel para levar à barra · arraste uma aba para a mesa'));const close=make('button','op-drawer-close','Recolher ▾');close.type='button';close.hidden=!drawerOpen;close.onclick=()=>{drawerOpen=null;try{localStorage.setItem(DRAWER_KEY,'')}catch{/* sem armazenamento */}paintDrawer()};drawerTabs.append(close);
   for(const item of items)item.shell.classList.toggle('drawer-active',item.page==='drawer'&&item.id===drawerOpen);
   drawer.classList.toggle('open',!!drawerOpen)}
  const operationVisible=()=>!operation.hidden&&getComputedStyle(operation).display!=='none';
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drawerOpen&&!e.target?.closest?.('input,select,textarea')){drawerOpen=null;try{localStorage.setItem(DRAWER_KEY,'')}catch{/* sem armazenamento */}paintDrawer()}});
- setInterval(()=>{const hide=!items.some(i=>i.page==='drawer'&&!i.operatorHidden)||!operationVisible();if(drawer.hidden!==hide)paintDrawer()},500);
+ setInterval(()=>{const hide=(!items.some(i=>i.page==='drawer'&&!i.operatorHidden)&&!editing)||!operationVisible();if(drawer.hidden!==hide)paintDrawer()},500);
  const definitions=[['preview','Preview',$('#monPreview'),'operation','half'],['program','PGM / AR',programCard,'operation','half'],['cameras','Câmeras',multiview,'operation','full'],['cut','Corte e transições',controls,'operation','full'],['bus','Comandos',bus,'operation','full'],['layers','Áudio master',fxQuick,'operation','full'],['vt','VT · Playlist',typeof vtPanel!=='undefined'?vtPanel:null,'operation','full'],['camctl','Controle de câmera',typeof camCtlPanel!=='undefined'?camCtlPanel:null,'operation','full'],['trilha','Trilha · Música de fundo',window.trilhaPanel||null,'operation','full'],['intercom','Intercom',intercom,'operation','full'],['audio','Mixer de áudio',audioPanel,'operation','full'],['marks','Posições de câmera',(()=>{let el=document.getElementById('marksDock');if(!el){el=document.createElement('section');el.id='marksDock';el.className='marks-dock'}return el})(),'operation','full'],['camera-links','Convites Andromeda Cam',camSettings,'configuration','full'],['blackmagic','Entradas Blackmagic',bmPanel,'configuration','full'],['transport','Codificador',transportPanel,'transmission','full'],['destinations','Destinos',$('.stream-panel'),'transmission','full'],['events','Eventos',$('.events'),'configuration','full'],['fx-editor','Ajustes GC / PiP',$('.effects-editor'),'effects','half'],['fx-preview','Prévia dos efeitos',$('.effects-preview'),'effects','half'],['remote','Mesa na nuvem',$('.remote-panel'),'configuration','full']];
  // [coluna, linha, largura, altura] na grade de 48 × 48 (uma tela).
  const PRESETS={
   // Estúdio (padrão 0.37): uma tela só, como uma mesa de corte. PREVIEW e PGM grandes, áudio master ao lado; câmeras e corte
   // embaixo; Comandos à direita. Mixer, VT, Trilha, Controle de câmera e Intercom vão para a gaveta de abas.
-  estudio:{name:'Estúdio · tudo numa tela (recomendado)',rects:{preview:[0,0,17,22],program:[17,0,17,22],layers:[34,0,14,17],marks:[34,17,14,10],cameras:[0,22,34,15],cut:[0,37,34,11],bus:[34,27,14,21]},drawer:['audio','vt','trilha','camctl','intercom']},
+  // Estúdio (padrão 0.45, desenho do operador): PREVIEW e PGM lado a lado, câmeras embaixo; áudio master e Comandos à direita.
+  // Ajustes de apoio (VT, Trilha, Mixer) ficam na barra de baixo e entram em cena com um clique. Corte e transições, posições,
+  // controle de câmera e intercom ficam em Funções (voltam para a Operação com um toque). Todo ajuste novo entra na barra.
+  estudio:{name:'Estúdio · padrão Andrômeda (recomendado)',rects:{preview:[0,0,17,22],program:[17,0,17,22],layers:[34,0,14,17],cameras:[0,22,34,26],bus:[34,17,14,31]},drawer:['vt','trilha','audio'],funcoes:['cut','marks','camctl','intercom'],newTo:'drawer'},
   piano:{name:'Broadcast',rects:{preview:[0,0,20,22],program:[20,0,20,22],layers:[40,0,8,22],cut:[0,42,48,6],cameras:[0,22,32,20],bus:[32,22,16,20],audio:[0,48,28,18],intercom:[28,48,20,18],vt:[0,66,20,22],camctl:[20,66,28,22],trilha:[0,88,48,28]}},
   // Padrão: comandos à esquerda, PREVIEW e PGM no meio, áudio master à direita.
   padrao:{name:'Padrão · monitores menores',rects:{bus:[0,0,13,18],preview:[13,0,12,18],program:[25,0,12,18],layers:[37,0,11,18],cameras:[0,18,48,21],cut:[0,39,48,9],audio:[0,48,28,18],intercom:[28,48,20,18],vt:[0,66,20,22],camctl:[20,66,28,22],trilha:[0,88,48,28]}},
@@ -49,7 +54,7 @@
   duas:{name:'Duas telas · câmeras e mixer na segunda tela',rects:{bus:[0,0,13,18],preview:[13,0,12,18],program:[25,0,12,18],layers:[37,0,11,18],cut:[0,18,48,9],vt:[0,27,30,16],camctl:[30,27,18,16]},second:{cameras:[0,0,48,30],audio:[0,30,28,18],intercom:[28,30,20,18]}},
   grandes:{name:'Monitores grandes',rects:{preview:[0,0,24,26],program:[24,0,24,26],cameras:[0,26,48,13],cut:[0,39,48,9],bus:[0,48,24,11],layers:[24,48,24,11],audio:[0,59,28,18],intercom:[28,59,20,18],vt:[0,77,30,16],camctl:[30,77,18,16]}},
  };
- let items=definitions.filter(d=>d[2]).map(([id,title,content,page,width],order)=>{const shell=make('section','dock-panel');shell.dataset.tool=id;const header=make('div','dock-handle',title);const size=make('span','free-size');header.append(size);const grip=make('span','free-resize');grip.title='Arraste para mudar o tamanho';shell.append(header,content,grip);return {id,title,shell,header,size,grip,page,width,order,rect:null,defaultPage:page,defaultWidth:width}});
+ let items=definitions.filter(d=>d[2]).map(([id,title,content,page,width],order)=>{const shell=make('section','dock-panel');shell.dataset.tool=id;shell.dataset.home=page;const header=make('div','dock-handle',title);const size=make('span','free-size');header.append(size);const grip=make('span','free-resize');grip.title='Arraste para mudar o tamanho';const back=make('button','dock-back','↩ Voltar para a Operação');back.type='button';back.title='Leva este ajuste para a barra de baixo da Operação';header.append(back);if(!['preview','program'].includes(id)){const rm=make('button','dock-remove','✕');rm.type='button';rm.title='Tirar da Operação (fica em Funções)';rm.setAttribute('aria-label','Tirar '+title+' da Operação');header.append(rm)}shell.append(header,content,grip);return {id,title,shell,header,size,grip,page,width,order,rect:null,defaultPage:page,defaultWidth:width}});
  // Mover os nós existentes, nunca recriar mídia ou áudio. O monitor de chave do PiP fica no painel de camadas.
  items.find(i=>i.id==='layers')?.shell.append(keyPanel);
  // Monitores: a imagem ocupa o espaço que o painel dá (encaixe por CSS, sem medir e sem realimentação) vezes a escala
@@ -68,7 +73,7 @@
  const GRID_PAGES=['operation','second'],onGrid=item=>GRID_PAGES.includes(item.page);
  const opItems=(page='operation')=>items.filter(i=>i.page===page);
  const bottomRow=(except,page=except?.page==='second'?'second':'operation')=>Math.max(0,...opItems(page).filter(i=>i!==except&&i.rect).map(i=>i.rect.y+i.rect.h));
- function applyPreset(name){const preset=PRESETS[name];for(const item of items){if(item.scaleOut)item.scale=SCALE_MAX;item.operatorHidden=false;const r=preset.rects[item.id],r2=preset.second?.[item.id];if(r){item.page='operation';item.rect={x:r[0],y:r[1],w:r[2],h:r[3]};}else if(r2){item.page='second';item.rect={x:r2[0],y:r2[1],w:r2[2],h:r2[3]};}else if(preset.drawer?.includes(item.id)){item.page='drawer';item.rect=null;}else{item.page=item.defaultPage;item.width=item.defaultWidth;if(item.page==='operation')item.rect={x:0,y:bottomRow(item),w:COLS,h:12};}item.order=definitions.findIndex(d=>d[0]===item.id);}}
+ function applyPreset(name){const preset=PRESETS[name];for(const item of items){if(item.scaleOut)item.scale=SCALE_MAX;item.operatorHidden=false;const r=preset.rects[item.id],r2=preset.second?.[item.id];if(r){item.page='operation';item.rect={x:r[0],y:r[1],w:r[2],h:r[3]};}else if(r2){item.page='second';item.rect={x:r2[0],y:r2[1],w:r2[2],h:r2[3]};}else if(preset.drawer?.includes(item.id)){item.page='drawer';item.rect=null;}else if(preset.funcoes?.includes(item.id)){item.page='effects';item.rect=null;}else if(preset.newTo==='drawer'&&item.defaultPage==='operation'){item.page='drawer';item.rect=null;}else{item.page=item.defaultPage;item.width=item.defaultWidth;if(item.page==='operation')item.rect={x:0,y:bottomRow(item),w:COLS,h:12};}item.order=definitions.findIndex(d=>d[0]===item.id);}}
  const panel=make('section','layout-settings');
  panel.innerHTML='<h2>Personalizar a mesa</h2><p>Na Operação, cada painel tem o tamanho e o lugar que você quiser. Toque em <b>Personalizar</b> no topo: arraste o painel pelo título para mover e pelo canto inferior direito para mudar o tamanho. Com o título selecionado, as setas movem e Shift + setas mudam o tamanho. A grade tem 48 colunas e 48 linhas por tela. <b>Dois monitores:</b> escolha <b>Segunda tela</b> na coluna Página de um painel (ou o modelo <b>Duas telas</b>) e toque em <b>Abrir segunda tela</b>; no programa instalado ela abre sozinha no outro monitor, e lá também dá para arrastar os painéis. Os ajustes ficam salvos neste computador e não mudam o sinal do AR.</p><div class="layout-actions"><button id="layoutEdit">Editar posições</button><label>Modelo <select id="layoutPreset"></select></label><span class="layout-save"><input id="layoutName" maxlength="40" placeholder="Nome do layout" aria-label="Nome do layout para salvar"><button id="layoutSave">Salvar layout</button><button id="layoutDelete">Excluir</button></span><button id="layoutSecond">Abrir segunda tela</button><button id="layoutPack">Juntar painéis</button><button id="layoutRestore">Restaurar padrão</button><button id="layoutExport">Exportar layout</button><label>Importar layout <input id="layoutImport" type="file" accept="application/json,.json"></label></div><div class="layout-head" aria-hidden="true"><span>Painel</span><span>Página</span><span>Coluna · Linha</span><span>Largura · Altura</span><span>Ordem · imagem</span></div><div id="layoutRows"></div><p id="layoutMessage" role="status"></p>';
  configuration.prepend(panel);
@@ -175,9 +180,11 @@
  // Arrastar: título move, canto redimensiona. A grade mostra o encaixe enquanto arrasta.
  function cell(item){const g=item?.page==='second'&&second?second.grid:grid,r=g.getBoundingClientRect();return {cw:(r.width+GAP)/COLS,rh:item?.page==='second'&&second?second.rowPx:rowPx}}
  function startGesture(item,mode,e){if(!editing||!onGrid(item)||e.button!==0)return;e.preventDefault();const {cw,rh}=cell(item);drag={item,mode,px:e.clientX,py:e.clientY,start:{...item.rect},cw,rh};item.shell.classList.add('free-active');e.currentTarget.setPointerCapture?.(e.pointerId)}
- function moveGesture(e){if(!drag)return;const {item,mode,start,cw,rh}=drag,dx=Math.round((e.clientX-drag.px)/cw),dy=Math.round((e.clientY-drag.py)/rh),r=item.rect;
+ function overBar(e){if(drawer.hidden)return false;const r=drawerTabs.getBoundingClientRect();return e.clientY>=r.top-6&&e.clientY<=r.bottom+6}
+ function moveGesture(e){if(!drag)return;if(drag.mode==='move'&&drag.item.page==='operation'){drag.bar=overBar(e);drawer.classList.toggle('drop-target',drag.bar);item_shell_dim(drag.item,drag.bar)}const {item,mode,start,cw,rh}=drag,dx=Math.round((e.clientX-drag.px)/cw),dy=Math.round((e.clientY-drag.py)/rh),r=item.rect;
   if(mode==='move'){r.x=Math.min(COLS-r.w,Math.max(0,start.x+dx));r.y=Math.max(0,start.y+dy)}else{r.w=Math.min(COLS-r.x,Math.max(MIN_W,start.w+dx));r.h=Math.max(MIN_H,start.h+dy)}place(item);if(mode==='size')fitContents()}
- function endGesture(){if(!drag)return;const {item}=drag;drag=null;item.shell.classList.remove('free-active');settle(item);render();save()}
+ function item_shell_dim(item,on){item.shell.classList.toggle('to-bar',!!on)}
+ function endGesture(){if(!drag)return;const {item,bar}=drag;drag=null;item.shell.classList.remove('free-active');item_shell_dim(item,false);drawer.classList.remove('drop-target');if(bar){sendToBar(item);return}settle(item);render();save()}
  for(const item of items){item.header.addEventListener('pointerdown',e=>startGesture(item,'move',e));item.grip.addEventListener('pointerdown',e=>startGesture(item,'size',e));
   for(const el of [item.header,item.grip]){el.addEventListener('pointermove',moveGesture);el.addEventListener('pointerup',endGesture);el.addEventListener('pointercancel',endGesture)}
   item.header.addEventListener('keydown',e=>{if(!editing||!onGrid(item))return;const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!d)return;e.preventDefault();e.stopPropagation();const r=item.rect;
@@ -222,7 +229,7 @@
  for(const [input,button] of [['layoutName','layoutSave'],['freeName','freeSave']]){$('#'+button).onclick=()=>saveNamed($('#'+input));$('#'+input).addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();saveNamed($('#'+input))}})}
  for(const id of ['layoutDelete','freeDelete'])$('#'+id).onclick=deleteSaved;
  for(const id of ['layoutPack','freePack'])$('#'+id).onclick=()=>{pack();render();save()};
- for(const id of ['layoutRestore','freeRestore'])$('#'+id).onclick=()=>{currentModel='piano';usePreset('piano');paintModels()};
+ for(const id of ['layoutRestore','freeRestore'])$('#'+id).onclick=()=>{currentModel='estudio';usePreset('estudio');paintModels()};
  document.addEventListener('keydown',e=>{if(editing&&e.key==='Escape')setEditing(false)});
  $('#layoutExport').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot(),null,2)],{type:'application/json'}));const a=make('a');a.href=url;a.download='andromeda-layout.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
  $('#layoutImport').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>50000)throw Error('Arquivo muito grande');load(JSON.parse(await f.text()));render();save()}catch(err){$('#layoutMessage').textContent='Não importado: '+err.message}finally{e.target.value=''}};
@@ -245,6 +252,34 @@
  settle(null);render();paintModels();
  // A barra do topo termina de se montar depois deste script: medir de novo quando a página assenta.
  window.addEventListener('load',()=>{paintDrawer();fitRows();fitContents()});setTimeout(()=>{paintDrawer();fitRows();fitContents()},400);
+
+ // ---------- 0.45: barra de ajustes, Funções e arrastar ----------
+ // Todo ajuste de apoio vive na barra de baixo da Operação: fica oculto e entra em cena com um clique. No Personalizar, um painel
+ // arrastado pelo título até a barra vai para ela; uma aba da barra arrastada para a mesa volta a ser painel. O ✕ tira o ajuste da
+ // Operação e o guarda em Funções, de onde ele volta com "Voltar para a Operação".
+ function sendToBar(item){if(drawerOpen===item.id)drawerOpen=null;item.operatorHidden=false;item.page='drawer';item.rect=null;item.order=Math.max(...items.map(i=>i.order))+1;render();save();flash(item.title+' está na barra de ajustes.');window.andromedaAudit?.('info','layout-barra',item.title+' na barra de ajustes')}
+ function sendToFunctions(item){if(drawerOpen===item.id)drawerOpen=null;item.operatorHidden=false;item.page='effects';item.rect=null;item.order=Math.max(...items.map(i=>i.order))+1;render();save();flash(item.title+' saiu da Operação: para voltar, Funções → Voltar para a Operação.');window.andromedaAudit?.('info','layout-funcoes',item.title+' guardado em Funções')}
+ window.andromedaWorkspace={sendToBar:id=>{const i=byId(id);if(i)sendToBar(i)},sendToFunctions:id=>{const i=byId(id);if(i)sendToFunctions(i)},where:id=>{const i=byId(id);return i?(i.operatorHidden?'hidden':i.page):null},setEditing:on=>setEditing(on),dropOnGrid:(id,x,y)=>{const i=byId(id);if(i)placeOnGrid(i,x,y)}};
+ function placeOnGrid(item,x,y){const w=Math.min(COLS,16),h=14;if(drawerOpen===item.id)drawerOpen=null;item.operatorHidden=false;item.page='operation';item.rect={x:Math.min(COLS-w,Math.max(0,x)),y:Math.max(0,y),w,h};settle(item);render();save();flash(item.title+' voltou para a mesa.')}
+ for(const item of items){const rm=item.header.querySelector('.dock-remove'),back=item.header.querySelector('.dock-back');
+  for(const b of [rm,back])b?.addEventListener('pointerdown',e=>e.stopPropagation());
+  if(rm)rm.onclick=e=>{e.stopPropagation();sendToFunctions(item)};back.onclick=e=>{e.stopPropagation();sendToBar(item)}}
+ // Aba da barra arrastada (só no Personalizar) para a mesa: vira painel onde foi solta.
+ let tabDrag=null,tabDragged=false;const ghost=make('div','bar-ghost');ghost.hidden=true;document.body.append(ghost);
+ function startTabDrag(item,tab,e){if(!editing||e.button!==0)return;tabDrag={item,tab,x:e.clientX,y:e.clientY,moved:false};tab.setPointerCapture?.(e.pointerId)}
+ document.addEventListener('pointermove',e=>{if(!tabDrag)return;if(!tabDrag.moved&&Math.hypot(e.clientX-tabDrag.x,e.clientY-tabDrag.y)<6)return;tabDrag.moved=true;ghost.hidden=false;ghost.textContent=tabDrag.item.title;ghost.style.left=e.clientX+12+'px';ghost.style.top=e.clientY-28+'px';const r=grid.getBoundingClientRect();grid.classList.toggle('drop-target',e.clientY<r.bottom&&e.clientY>r.top&&!overBar(e))});
+ document.addEventListener('pointerup',e=>{if(!tabDrag)return;const {item,moved}=tabDrag;tabDrag=null;ghost.hidden=true;grid.classList.remove('drop-target');if(!moved)return;tabDragged=true;setTimeout(()=>{tabDragged=false},0);
+  const r=grid.getBoundingClientRect();if(e.clientY<r.top||overBar(e))return;const {cw}=cell(item),x=Math.floor((e.clientX-r.left)/cw)-8,y=Math.floor((e.clientY-r.top)/rowPx)-1;placeOnGrid(item,x,y)});
+ // Funções: o que saiu da Operação (painéis e botões de Comandos) volta daqui.
+ const funcs=make('section','funcs-return');funcs.innerHTML='<h2>Funções fora da Operação</h2><p>Ajustes tirados da tela de Operação ficam aqui, funcionando. Toque em <b>Voltar para a Operação</b> e o ajuste volta para a barra de baixo; no <b>Personalizar</b>, arraste a aba da barra para a mesa se quiser o painel fixo na tela. Para tirar um ajuste da Operação: Personalizar → ✕ no título do painel.</p><div class="funcs-list"></div>';
+ effectsPage.prepend(funcs);
+ function paintFuncs(){const list=funcs.querySelector('.funcs-list'),rows=[];
+  for(const item of items.filter(i=>(i.page==='effects'&&i.defaultPage!=='effects')||i.operatorHidden)){const b=make('button','','Voltar para a Operação');b.type='button';b.onclick=()=>sendToBar(item);const row=make('div','funcs-row');row.append(make('strong','',item.title),make('small','',item.operatorHidden?'oculto':'painel'),b);rows.push(row)}
+  const prod=window.andromedaCommands;if(prod)for(const c of prod.COMMANDS.filter(c=>prod.layout().hidden.includes(c.id))){const b=make('button','','Voltar aos Comandos');b.type='button';b.onclick=()=>{prod.setVisible(c.id,true);paintFuncs()};const row=make('div','funcs-row');row.append(make('strong','',c.name()),make('small','','botão de Comandos'),b);rows.push(row)}
+  if(!rows.length)rows.push(make('p','funcs-empty','Tudo está na Operação.'));
+  const sig=rows.map(r=>r.textContent).join('|');if(list.dataset.sig!==sig){list.dataset.sig=sig;list.replaceChildren(...rows)}}
+ const baseRender=render;render=function(){baseRender();paintFuncs()};
+ setInterval(()=>{if(!effectsPage.hidden)paintFuncs()},1000);paintFuncs();
 
  // T-bar horizontal: o arrasto é relativo (clicar no trilho não corta) e os extremos se alternam.
  const wrap=$('.tbar-wrap'),track=$('.tbar-track'),native=$('#tbar');wrap.classList.add('lever-wrap');track.hidden=true;
