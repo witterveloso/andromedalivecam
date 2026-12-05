@@ -2,6 +2,41 @@
 
 Pedido do operador, com quatro prints: o layout padrão, a barra de ajustes, os botões centralizados, a entrada de áudio USB e a página Funções.
 
+## 0.45.3 — Andrômeda Cam em pé já sai vertical; contato direto do DTV com o operador da câmera
+
+### Celular em pé = imagem vertical desde o primeiro quadro
+- O app reconhece sozinho como o celular está ao **abrir** a câmera, não só quando o operador gira o aparelho. Ele usa a orientação da tela e, como reserva, a proporção da janela.
+- Alguns navegadores entregam a primeira captura **deitada** mesmo com o celular em pé. Agora o app confere o tamanho real do quadro e endireita a imagem para 9:16 na hora: primeiro sem fechar a câmera, e reabrindo se o aparelho não girar.
+- Se uma câmera não consegue entregar a imagem em pé naquele aparelho, o app avisa, em vez de dizer que está vertical.
+- Na mesa, a câmera vertical aparece **inteira** no enquadramento automático, sem cortar, e com o selo VERTICAL.
+
+### Canal de contato: DTV ↔ operador da Andrômeda Cam
+Em cada Andrômeda Cam no multiview da **Operação** há dois botões, sem precisar abrir Funções:
+- **FALAR** (segurar): o DTV fala só com aquele operador. A voz vai pelo intercom, separado do áudio do programa. No primeiro toque a mesa pede o microfone. No celular aparece "DTV FALANDO".
+- **MSG**: recado escrito com um toque, para aquela câmera ou para todas:
+  - VOCÊ ESTÁ NO AR;
+  - PREPARA, É A PRÓXIMA;
+  - ABRE O PLANO;
+  - FECHA O PLANO;
+  - SEGURA O PLANO;
+  - LIBERADO, PODE MEXER.
+  Também dá para escrever um texto livre.
+
+O celular mostra o recado grande, no meio da tela, e vibra. O operador responde com um toque: **OK, PRONTO, AGUARDE ou PROBLEMA**.
+- A resposta aparece em cima da câmera no multiview (em vermelho se for PROBLEMA).
+- Recados e respostas ficam no histórico do painel e no log.
+- Quando o operador segura "SEGURE P/ FALAR" no celular, a câmera dele mostra "OPERADOR FALANDO" na mesa.
+
+O canal funciona por qualquer caminho da câmera: link do GitHub, rede local ou modo Internet.
+
+### Testado
+- Novo ensaio ponta a ponta, pelo mesmo caminho do link do GitHub (`test/contato-cam-e2e.cjs`), num celular simulado em pé:
+  - a imagem abre em 1080×1920 e chega vertical na mesa;
+  - um recado vai da mesa ao celular e a resposta PRONTO/OK volta à câmera na mesa;
+  - segurar FALAR abre a voz do DTV só para a CAM 1, o celular mostra DTV FALANDO, e soltar fecha o microfone.
+- Conferido à parte: com a primeira captura forçada deitada (1920×1080), o app endireita sozinho para 1080×1920.
+- Não testado num celular físico. A detecção depende do que o navegador informa (Safari/Chrome atuais informam).
+
 ## 0.45.2 — a mesa entende a câmera que vem do GitHub; câmeras CAM 1 a CAM 10
 
 ### Câmera aberta pela página do GitHub chegando na mesa

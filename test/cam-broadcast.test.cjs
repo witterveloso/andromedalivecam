@@ -57,7 +57,10 @@ test('imagem acompanha o celular: em pé sai 9:16 (1080×1920), deitado sai 16:9
   assert.deepEqual([flat.width.ideal, flat.height.ideal], [1920, 1080]); assert.equal(flat.aspectRatio.ideal, 1920 / 1080);
   fields['#resolution'].value = '3840x2160'; assert.deepEqual([make(true)().width.ideal, make(true)().height.ideal], [2160, 3840]);
   assert.match(cam, /uprightQuery\?\.addEventListener\?\.\('change'/, 'girar o celular refaz a imagem na hora');
-  assert.match(cam, /async function followOrientation\(\)[\s\S]*?applyConstraints[\s\S]*?reopenVideo/, 'primeiro sem fechar a câmera; se o aparelho não girar, reabre');
+  assert.match(cam, /async function followOrientation\(opening = false\)[\s\S]*?applyConstraints[\s\S]*?reopenVideo/, 'primeiro sem fechar a câmera; se o aparelho não girar, reabre');
+  // 0.45.3: confere também na ABERTURA (celular em pé com a 1ª captura deitada) e pelo tamanho real do quadro.
+  assert.match(cam, /await followOrientation\(true\)/, 'abrir com o celular em pé já sai vertical');
+  assert.match(cam, /screen\?\.orientation\?\.addEventListener\?\.\('change'/, 'orientação da tela também é ouvida');
 });
 
 test('microfone externo reconhecido sozinho: com fio/USB/receptor/Bluetooth vão para a mesa; o do celular é o áudio ambiente', () => {

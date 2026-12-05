@@ -287,12 +287,20 @@ function audioConstraints() {
 // A imagem acompanha o celular: em pé, sai em pé (9:16, ex. 1080×1920); deitado, sai deitada (16:9, ex. 1920×1080).
 function videoConstraints(deviceId = q('#lens').value) {
   const [long, short] = q('#resolution').value.split('x').map(Number);
-  const upright = typeof matchMedia === 'function' && matchMedia('(orientation: portrait)').matches;
+  const upright = isPortrait();
   const width = upright ? short : long, height = upright ? long : short;
   return {
     width: { ideal: width }, height: { ideal: height }, aspectRatio: { ideal: width / height }, frameRate: { ideal: 30, max: 30 },
     ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }),
   };
+}
+
+// Celular em pé? Três sinais (algum navegador não informa um deles): orientação da tela, media query e proporção da janela.
+function isPortrait() {
+  const type = globalThis.screen?.orientation?.type || '';
+  if (type) return type.startsWith('portrait');
+  if (typeof matchMedia === 'function' && matchMedia('(orientation: portrait)').matches) return true;
+  return (globalThis.innerHeight || 0) > (globalThis.innerWidth || 0);
 }
 
 function showCapabilities() {
@@ -398,19 +406,51 @@ function setResolution(w, h) { const v = w + 'x' + h, sel = q('#resolution'); se
 // Girou o celular com a câmera ligada: a imagem gira junto (em pé ↔ deitada), sem desligar a câmera nem cair da mesa.
 const uprightQuery = typeof matchMedia === 'function' ? matchMedia('(orientation: portrait)') : null;
 let orientTimer = null;
-async function followOrientation() {
+// 0.45.3: também na ABERTURA. Celular em pé ao ligar a câmera = imagem vertical já de saída, mesmo quando o navegador entrega
+// a primeira captura deitada (acontece em vários Android). Confere a imagem de verdade (tamanho do quadro), não só o pedido.
+const frameUpright = track => {
+  const v = q('#view'), st = track.getSettings?.() || {};
+  const w = v?.videoWidth || st.width || 0, h = v?.videoHeight || st.height || 0;
+  return w && h ? h > w : null;
+};
+async function followOrientation(opening = false) {
   const track = cam.stream?.getVideoTracks()[0]; if (!track || track.readyState !== 'live') return;
-  const upright = !!uprightQuery?.matches, isUpright = st => (st.height || 0) > (st.width || 0);
-  if (isUpright(track.getSettings()) === upright) return;
+  const upright = isPortrait(), now = frameUpright(track);
+  cam.orientation = upright ? 'portrait' : 'landscape';
+  if (now === null || now === upright) { if (opening && upright) say('Celular em pé: imagem vertical (9:16) reconhecida automaticamente.', 'info'); return; }
   const c = videoConstraints();
   const ok = await track.applyConstraints({ width: c.width, height: c.height, aspectRatio: c.aspectRatio, frameRate: c.frameRate }).then(() => true, () => false);
-  if (!ok || isUpright(track.getSettings()) !== upright) { if (!(await reopenVideo(q('#lens').value))) return; }
+  await new Promise(r => setTimeout(r, 250));
+  if (!ok || frameUpright(track) !== upright) { if (!(await reopenVideo(q('#lens').value))) return; }
   else { showCapabilities(); await bitrate().catch(() => {}); }
+  await new Promise(r => setTimeout(r, 300));
+  const got = frameUpright(cam.stream.getVideoTracks()[0]);
+  if (got !== null && got !== upright) { say('Esta câmera só entrega a imagem ' + (got ? 'em pé' : 'deitada') + ' neste aparelho.', 'warn'); return; }
   say(upright ? 'Celular em pé: imagem vertical (9:16).' : 'Celular deitado: imagem horizontal (16:9).', 'info');
 }
-uprightQuery?.addEventListener?.('change', () => { clearTimeout(orientTimer); orientTimer = setTimeout(() => followOrientation().catch(() => {}), 400); });
+const orientChanged = () => { clearTimeout(orientTimer); orientTimer = setTimeout(() => followOrientation().catch(() => {}), 400); };
+uprightQuery?.addEventListener?.('change', orientChanged);
+globalThis.screen?.orientation?.addEventListener?.('change', orientChanged);
 q('#resolution').onchange = q('#fps').onchange = () => { if (cam.running) applyFormat().catch(e => say(e.message, 'warn')); };
 q('#input').onchange = () => { if (cam.running) applyMic().catch(e => say(e.message, 'warn')); };
+
+/* ---------- recado do DTV (0.45.3) ----------
+ * A mesa manda um recado escrito (VOCÊ ESTÁ NO AR, PREPARA, ABRE O PLANO…): aparece grande no meio da tela, o celular vibra
+ * e o operador responde com um toque. A resposta aparece na câmera dele no multiview da mesa. Voz continua no SEGURE P/ FALAR. */
+const note = { id: '', timer: null };
+function showNote(m) {
+  const box = q('#dtvNote'); if (!box) return;
+  note.id = String(m.id || ''); q('#dtvNoteText').textContent = String(m.text || '');
+  q('#dtvNoteTime').textContent = '· ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  box.hidden = false; box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
+  try { navigator.vibrate?.([120, 80, 120]); } catch { /* sem vibração */ }
+  clearTimeout(note.timer); note.timer = setTimeout(() => { box.hidden = true; }, 30000);
+}
+for (const b of (document.querySelectorAll?.('#dtvNote [data-reply]') || [])) b.onclick = () => {
+  send({ type: 'reply', text: b.dataset.reply, id: note.id });
+  q('#dtvNote').hidden = true; clearTimeout(note.timer);
+  say('Resposta enviada ao DTV: ' + b.dataset.reply + '.', 'ok');
+};
 
 /* ---------- WebRTC ---------- */
 
@@ -481,6 +521,7 @@ async function message(m) {
   if (m.type === 'desk-offline') { cleanPeers(); tally('offline'); say('Mesa desconectada. Aguardando o operador abrir a mesa.', 'warn'); return; }
   if (m.type === 'tally') { cam.lastTally = Date.now(); tally(m.state); return; }
   if (m.type === 'control') { window.AndromedaOptics?.remote(m); return; }
+  if (m.type === 'note') { showNote(m); return; }
   if (m.type === 'signal') {
     const p = cam.pcs.get(m.lane); if (!p) return;
     if (m.signal.description) {
@@ -622,6 +663,7 @@ async function start() {
     });
     q('#view').srcObject = cam.stream; await q('#view').play();
     await enumerate(); showCapabilities(); await preferPhysicalLens();
+    await followOrientation(true).catch(() => {});
     cam.ac = new AudioContext(); await cam.ac.resume();
     cam.meter = cam.ac.createAnalyser(); cam.ac.createMediaStreamSource(cam.stream).connect(cam.meter);
     // Microfone externo já conectado ao abrir: é ele que vai para a mesa (os nomes só aparecem depois da permissão).

@@ -100,3 +100,37 @@ body.layout-editing .free-grid { margin-bottom: 52px; }
 .source-mixer > .source-strip > .strip-vol { order: 3; width: 100%; min-height: 22px; display: grid; place-items: center; color: var(--d-muted); font: 600 10.5px var(--d-mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .source-mixer > .source-strip > select { order: 4; }
 .source-mixer > .source-strip > button { order: 6; }
+
+/* 0.45.3 · Contato DTV ↔ operador da Andrômeda Cam, em cada câmera do multiview */
+.mv-cell > .cam-contact { position: absolute; z-index: 5; right: 4px; bottom: 26px; display: flex; gap: 4px; }
+.cam-contact button { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 0 8px; border: 1px solid rgba(200, 182, 255, .55);
+  border-radius: 4px; background: rgba(12, 6, 26, .82); color: #e3ccff; font: 700 10px/1 var(--d-mono, monospace); letter-spacing: .08em; cursor: pointer; touch-action: none; }
+.cam-contact button:hover, .cam-contact button:focus-visible { border-color: #c8b6ff; background: rgba(40, 18, 80, .92); outline: none; }
+.cam-contact svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cam-contact .cc-talk.active { background: #7c4dff; border-color: #fff; color: #fff; box-shadow: 0 0 0 3px rgba(124, 77, 255, .35); }
+.cam-contact .cc-talk.arming { opacity: .7; }
+@container (max-width: 190px) { .cam-contact button span { display: none; } .cam-contact button { padding: 0 6px; } }
+.mv-cell > .cam-reply { position: absolute; z-index: 4; left: 6px; right: 6px; top: 30px; padding: 5px 8px; border-radius: 4px; background: rgba(4, 30, 14, .9);
+  border: 1px solid #36d27a; color: #c9ffdf; font: 800 11px/1.2 var(--d-mono, monospace); letter-spacing: .06em; text-align: center; pointer-events: none; }
+.mv-cell > .cam-reply[data-kind="bad"] { background: rgba(48, 6, 10, .92); border-color: #ff4d5e; color: #ffd6da; }
+.mv-cell[data-op-talk="on"]::after { content: "OPERADOR FALANDO"; position: absolute; z-index: 4; left: 50%; top: 30px; transform: translateX(-50%); padding: 4px 8px;
+  border-radius: 4px; background: #7c4dff; color: #fff; font: 800 10px/1 var(--d-mono, monospace); letter-spacing: .12em; pointer-events: none; }
+.cam-contact-pop { position: fixed; z-index: 1200; width: min(360px, calc(100vw - 16px)); display: grid; gap: 10px; padding: 12px; border-radius: 8px;
+  background: var(--d-panel, #12141a); color: var(--d-text, #e8eaf0); border: 1px solid var(--d-line-2, #2a2f3a); box-shadow: 0 18px 48px rgba(0, 0, 0, .55); }
+.cam-contact-pop header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cam-contact-pop header strong { font: 800 12px var(--d-mono, monospace); letter-spacing: .1em; text-transform: uppercase; }
+.cam-contact-pop .cc-close { width: 28px; height: 28px; border: 0; border-radius: 4px; background: transparent; color: inherit; font-size: 18px; cursor: pointer; }
+.cam-contact-pop .cc-to { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--d-muted, #9aa0ad); }
+.cam-contact-pop .cc-to select { flex: 1; min-width: 0; }
+.cam-contact-pop .cc-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.cam-contact-pop .cc-quick button { min-height: 34px; padding: 4px 6px; border: 1px solid var(--d-line-2, #2a2f3a); border-radius: 4px; background: var(--d-raise, #1b1f27);
+  color: inherit; font: 700 10.5px/1.15 var(--d-mono, monospace); letter-spacing: .05em; cursor: pointer; }
+.cam-contact-pop .cc-quick button:hover { border-color: #c8b6ff; color: #fff; }
+.cam-contact-pop .cc-form { display: flex; gap: 6px; }
+.cam-contact-pop .cc-text { flex: 1; min-width: 0; min-height: 32px; }
+.cam-contact-pop .cc-form button { min-height: 32px; padding: 0 12px; border: 0; border-radius: 4px; background: #7c4dff; color: #fff; font: 800 11px var(--d-mono, monospace); cursor: pointer; }
+.cam-contact-pop .cc-log { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; max-height: 150px; overflow: auto; font: 500 11px/1.35 var(--d-mono, monospace); }
+.cam-contact-pop .cc-log:empty { display: none; }
+.cam-contact-pop .cc-log li { padding: 4px 6px; border-radius: 4px; background: var(--d-raise, #1b1f27); color: var(--d-muted, #9aa0ad); }
+.cam-contact-pop .cc-log li[data-dir="in"] { color: #c9ffdf; border-left: 3px solid #36d27a; }
+.cam-contact-pop .cc-hint { margin: 0; font-size: 11px; color: var(--d-muted, #9aa0ad); }
