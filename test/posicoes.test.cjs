@@ -1,10 +1,10 @@
 const { test } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-test('caixa POSIÇÕES (0.37.3): 4 posições da câmera do PREVIEW, gravar e chamar, no layout Estúdio', () => {
+test('0.45.7: caixa POSIÇÕES removida da mesa; banco de posições segue no Controle de câmera', () => {
   const marks = read('public/marks.js'), ws = read('public/workspace-custom.js');
-  assert.match(ws, /\['marks','Posições de câmera'/, 'painel registrado na mesa');
-  assert.match(ws, /funcoes:\['cut','marks','camctl','intercom'\]/, 'no Estúdio 0.45 (desenho do operador), fica em Funções e volta para a Operação com um toque');
+  assert.doesNotMatch(ws, /\['marks','Posições de câmera'/, '0.45.7: a caixa Posições de câmera saiu da mesa (pedido do operador)');
+  assert.match(ws, /funcoes:\['cut','camctl','intercom'\]/, 'no Estúdio 0.45.7: corte, controle de câmera e intercom em Funções');
   assert.match(marks, /for \(let n = 0; n < MARKS; n\+\+\)[\s\S]*?pos-btn/, 'um botão por posição (MARKS = 4)');
   assert.match(marks, /const MARKS = 4/);
   assert.match(marks, /if \(armed\) \{ if \(P\.saveFor\(slot, n\)\)/, 'GRAVAR + número guarda o enquadramento atual');

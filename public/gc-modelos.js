@@ -79,7 +79,7 @@
     t.button.setAttribute('aria-pressed', String(!s.custom && l.style === s.style));
   }
   let pending = 0;
-  const repaint = () => { cancelAnimationFrame(pending); pending = requestAnimationFrame(() => { if (!effectsPage.hidden) thumbs.forEach(paintThumb); }); };
+  const repaint = () => { cancelAnimationFrame(pending); pending = requestAnimationFrame(() => { if (!ajustePage.hidden) thumbs.forEach(paintThumb); }); };
 
   function commit(name) {
     document.querySelector('#fxApply')?.click();
@@ -116,7 +116,7 @@
   document.querySelector('#fxLayer').addEventListener('change', repaint);
   // Aplicar ao programa: o visual das camadas fica lembrado para a próxima vez.
   document.querySelector('#fxApply').addEventListener('click', () => remember());
-  new MutationObserver(repaint).observe(effectsPage, { attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(repaint).observe(ajustePage, { attributes: true, attributeFilter: ['hidden'] });
   window.andromedaGcModels = { templates: C.TEMPLATES, apply: id => { const t = C.TEMPLATES.find(x => x.id === id); if (t) apply({ style: t.id, name: t.name, defaults: t.defaults }); }, remember };
   build(); loadForm();
 })();

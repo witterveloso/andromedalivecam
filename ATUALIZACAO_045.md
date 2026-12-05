@@ -2,6 +2,38 @@
 
 Pedido do operador, com quatro prints: o layout padrão, a barra de ajustes, os botões centralizados, a entrada de áudio USB e a página Funções.
 
+## 0.45.7 — conexão travada, alta definição no Wi-Fi e no 5G, AJUSTE e FUNÇÕES
+
+Pedido do operador: "ficou perfeita a conexão — bloqueie essa função para que não aconteça nenhuma alteração sem minha autorização. Agora a imagem precisa chegar em alta definição tanto no 5G quanto no Wi-Fi. Pode remover a opção posições de câmera. Toda opção fora da página inicial (corte e transições, controle de câmera, intercom) deixe em Funções. GC, logo, arte e janela num novo campo, como ajuste, com as mesmas configurações. Todos os campos da parte de cima em caixa alta."
+
+**Conexão travada.** O caminho câmera → mesa (ponto de encontro, ligação direta, imagem pelo 5G, escolha do mensageiro, confirmação da mesa, alta definição) está travado:
+- `scripts/conexao-travada.cjs` lista os trechos travados e `conexao-travada.json` guarda a impressão digital (SHA-256) de cada um.
+- `test/conexao-travada.test.cjs` roda no CI: qualquer mudança nesses trechos reprova o CI e a versão não sai.
+- Para mudar com autorização do dono, existe `--autorizar`, que registra quem autorizou e quando no histórico, à vista no PR.
+- `CLAUDE.md` deixa a regra escrita para qualquer sessão futura.
+- Conferido: uma linha a mais em `nuvem-cam.js` reprova o teste.
+
+**Alta definição no Wi-Fi.** Antes, a ligação direta começava em ~300 kb/s e a imagem subia aos poucos: 480×270 → 640×360 → 960×540 → 1280×720 → 1920×1080 em 18 s (medido). Agora:
+- A imagem já começa em alta definição: o celular parte de até 6 Mbps, com piso de 1,5 Mbps e teto no bitrate do convite.
+- A rede apertada sacrifica quadros, não resolução (`maintain-resolution`).
+- Medido: 1920×1080 desde o primeiro quadro.
+
+**Alta definição no 5G.** O 1080p segura até 1,2 Mbps (antes, 2 Mbps). Só abaixo disso desce para 720p, que ainda é HD.
+
+**Mesa:**
+- A caixa "Posições de câmera" saiu da mesa. Layouts salvos com ela continuam valendo, só sem a caixa.
+- **FUNÇÕES** guarda o que fica fora da tela inicial: Corte e transições, Controle de câmera e Intercom, cada um com "Voltar para a Operação".
+- **AJUSTE** é uma aba nova com GC, Logotipo, Arte e Janela (e a Regressiva), com as mesmas configurações de antes. A Arte é o mesmo painel do botão ARTE dos Comandos.
+- As abas e botões do topo estão em caixa alta: OPERAÇÃO, TRANSMISSÃO, CÂMERA, FUNÇÕES, AJUSTE, DIAGNÓSTICO, PERSONALIZAR.
+
+**Testes:**
+- Novo `test/cam-hd-e2e.cjs`: 1080p no Wi-Fi em até 6 s. Com o código da 0.45.6 levava 18 s.
+- `barra-funcoes-e2e` confere AJUSTE, FUNÇÕES e a caixa alta.
+- A imagem na mesa nos outros testes de câmera passou de 320×180 / 480×270 para 1920×1080.
+- 230 testes unitários e 9 e2e passando.
+
+**Limite honesto:** testado com câmera e rede simuladas. Num Wi-Fi ou 5G real fraco, o WebRTC ainda pode reduzir os quadros por segundo para manter a resolução.
+
 ## 0.45.6 — a imagem da câmera chega à mesa por qualquer rede
 
 Pedido do operador, com o log da mesa: "o celular conecta pelo link do GitHub; a mesa, em qualquer rede, recebe o sinal independente da conexão do celular. Do jeito que está, o sinal não chega."

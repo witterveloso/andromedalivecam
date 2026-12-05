@@ -198,10 +198,10 @@
 
   /* ---------- ajustes de cada comando ---------- */
   function openFx(selector) {
-    populatePipSources(); openWorkspace('effects');
+    populatePipSources(); openWorkspace('ajuste');
     const el = $(selector); if (el) { el.closest('.fx-card')?.scrollIntoView({ block: 'center' }); setTimeout(() => el.focus(), 50); }
   }
-  function openGC(n) { openWorkspace('effects'); $('#fxLayer').value = String(n); loadForm(); $('#fxLayer').closest('.fx-card')?.scrollIntoView({ block: 'center' }); setTimeout(() => $('#gcTitle').focus(), 50); }
+  function openGC(n) { openWorkspace('ajuste'); $('#fxLayer').value = String(n); loadForm(); $('#fxLayer').closest('.fx-card')?.scrollIntoView({ block: 'center' }); setTimeout(() => $('#gcTitle').focus(), 50); }
   function openVT() {
     openWorkspace('operation');
     const panel = $('.vt-panel')?.closest('.dock-panel') || $('.vt-panel');

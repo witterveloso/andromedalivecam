@@ -21,9 +21,21 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
     // 1) Layout padrão: PREVIEW, PGM, Câmeras, Áudio master e Comandos na tela; VT, Trilha e Mixer na barra; o resto em Funções.
     for (const id of ['preview', 'program', 'cameras', 'layers', 'bus']) assert.equal(await where(id), 'operation', id + ' na Operação');
     for (const id of ['vt', 'trilha', 'audio']) assert.equal(await where(id), 'drawer', id + ' na barra');
-    for (const id of ['cut', 'marks', 'camctl', 'intercom']) assert.equal(await where(id), 'effects', id + ' em Funções');
+    for (const id of ['cut', 'camctl', 'intercom']) assert.equal(await where(id), 'effects', id + ' em Funções');
+    assert.equal(await p.evaluate(() => !!document.querySelector('.dock-panel[data-tool="marks"], #marksDock')), false, '0.45.7: Posições de câmera removida');
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.op-drawer-tab')].map(b => b.dataset.tool)), ['vt', 'trilha', 'audio'], 'abas da barra');
-    assert.equal(await p.evaluate(() => document.querySelector('[data-page="effects"]').textContent.trim()), 'Funções', 'aba GC e efeitos virou Funções');
+    assert.equal(await p.evaluate(() => document.querySelector('[data-page="effects"]').textContent.trim()), 'FUNÇÕES', 'aba FUNÇÕES');
+    // 0.45.7: aba AJUSTE com GC, logotipo, arte e janela (mesmo editor de antes); abas do topo em caixa alta.
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.workspace-tabs button[data-page]')].map(b => b.textContent.trim())), ['OPERAÇÃO', 'TRANSMISSÃO', 'CÂMERA', 'FUNÇÕES', 'AJUSTE', 'DIAGNÓSTICO'], 'abas em caixa alta, AJUSTE nova');
+    assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#layoutNavButton')).textTransform), 'uppercase', 'Personalizar em caixa alta');
+    for (const id of ['fx-editor', 'fx-preview']) assert.equal(await where(id), 'ajuste', id + ' no AJUSTE');
+    await p.click('[data-page="ajuste"]'); await p.waitForTimeout(500);
+    assert(await visible('#gcTitle') && await visible('#logoFile') && await visible('#pipSource'), 'GC, logotipo e janela no AJUSTE');
+    assert(await visible('.ajuste-arte .arte-panel'), 'Arte no AJUSTE');
+    assert.equal(await p.evaluate(() => document.querySelector('.effects-page.funcoes-page #gcTitle')), null, 'GC saiu de FUNÇÕES');
+    await p.click('[data-page="effects"]'); await p.waitForTimeout(300);
+    assert(await visible('.dock-panel[data-tool="cut"]') && await visible('.dock-panel[data-tool="camctl"]') && await visible('.dock-panel[data-tool="intercom"]'), 'corte, controle de câmera e intercom em FUNÇÕES');
+    await p.click('[data-page="operation"]'); await p.waitForTimeout(300);
     const cmds = await p.evaluate(() => [...document.querySelectorAll('.cmd-btn')].filter(b => b.offsetParent).map(b => b.dataset.cmd));
     assert.deepEqual(cmds, ['gc0', 'logo', 'arte', 'countdown', 'pip', 'vinheta', 'trilha', 'vt', 'bars', 'black', 'mosaic', 'ponto'], 'Comandos no padrão');
     const rows = await p.evaluate(() => { const ys = [...document.querySelectorAll('.cmd-btn')].filter(b => b.offsetParent).map(b => Math.round(b.getBoundingClientRect().top)); return [...new Set(ys)].length; });

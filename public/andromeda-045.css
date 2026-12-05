@@ -134,3 +134,8 @@ body.layout-editing .free-grid { margin-bottom: 52px; }
 .cam-contact-pop .cc-log li { padding: 4px 6px; border-radius: 4px; background: var(--d-raise, #1b1f27); color: var(--d-muted, #9aa0ad); }
 .cam-contact-pop .cc-log li[data-dir="in"] { color: #c9ffdf; border-left: 3px solid #36d27a; }
 .cam-contact-pop .cc-hint { margin: 0; font-size: 11px; color: var(--d-muted, #9aa0ad); }
+
+/* 0.45.7: todos os campos da parte de cima em CAIXA ALTA (abas e botões do topo); a marca mantém a grafia. */
+.topbar, .topbar button, .workspace-tabs, .workspace-tabs button { text-transform: uppercase; }
+.topbar .logo-name { text-transform: none; }
+.ajuste-page .ajuste-arte .ajuste-hint { margin: 0 0 8px; opacity: .75; font-size: 12px; }
