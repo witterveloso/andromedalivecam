@@ -2,6 +2,35 @@
 
 Pedido do operador, com quatro prints: o layout padrão, a barra de ajustes, os botões centralizados, a entrada de áudio USB e a página Funções.
 
+## 0.45.5 — 5G estável e imagem em 1080p / 4K por qualquer rede
+
+Pedido do operador (com vídeo da tela): "em 5G o sinal está instável, a imagem chega mas não sustenta" e "prepare para que a imagem chegue em 1920x1080 e 4K, em Wi-Fi ou 5G".
+
+**Por que caía (visto no vídeo: imagem ↔ DESLIGADA a cada poucos segundos):**
+1. A cada 0,5 s a mesa conferia só a ligação direta. No 5G ela está fechada e a imagem vem pelo ponto de encontro, então a mesa marcava a câmera DESLIGADA e o quadro seguinte a ligava de novo. Agora, com a câmera no ponto de encontro, quem diz se ela está viva são os quadros que chegam por lá (4 s sem quadro = sem sinal).
+2. Quando a ligação direta abria por um instante, a mesa trocava a imagem boa por uma ainda preta. Agora ela só troca quando a ligação direta está conectada de verdade. Um tropeço da ligação direta (troca de antena) tem 6 s de tolerância antes de marcar sem sinal.
+3. O celular largava o ponto de encontro assim que a ligação direta abria, e ela caía logo depois. Agora ele só volta para a direta depois de 8 s estável. Se a direta cair por mais de 2 s, a imagem segue pelo ponto de encontro sem apagar na mesa.
+4. O celular desistia da mesa depois de 9 s sem resposta, e a rede móvel engasga mais que isso. O limite agora é 20 s.
+
+**1080p e 4K também no 5G.** O caminho do ponto de encontro estava limitado a 1280 px e 2,5 Mbps. Agora ele segue a resolução escolhida no convite ou no app, como o Wi-Fi:
+- Escada de qualidade: 720p (0,6 a 4 Mbps), 1080p (2 a 8 Mbps) e 4K (6 a 20 Mbps), sempre limitada ao bitrate alvo.
+- Começa em 1080p. Se foi pedido 4K, sobe sozinho depois de 20 s de rede folgada.
+- Se a rede aperta, primeiro baixa a taxa e, abaixo do mínimo nítido, desce um degrau (4K → 1080p → 720p) sem cortar a imagem. Quando a rede folga, sobe de novo.
+- A fila é medida em segundos de vídeo, então vale igual para 720p e para 4K.
+- Mantém a orientação: em pé sai 1080×1920. Se o celular girar, o codificador se refaz.
+- H.264 com o nível certo para cada resolução (4.0 para 1080p, 5.1 para 4K), com VP8 como reserva.
+- O celular mostra, por exemplo, "1.30 Mbps · 4K · PONTO DE ENCONTRO".
+
+No Wi-Fi (ligação direta) nada mudou: 1080p e 4K já saíam pelo WebRTC com o bitrate do convite (5 e 16 Mbps).
+
+**Testes:**
+- `test/cam-5g-e2e.cjs` agora confere que, durante 8 s, a câmera não pisca DESLIGADA nem perde o quadro, e que o convite 1080p chega em 1920×1080.
+- Com `CAM_5G_4K=1`, o mesmo teste confere que o convite 4K sobe sozinho até 3840×2160 (avc1.640033). Passou 3 de 3.
+
+**Limites honestos:**
+- Testado com celular e mesa simulados (Chromium, ligação direta bloqueada), não num 5G de operadora real.
+- 4K pelo ponto de encontro precisa de 6 a 20 Mbps de subida constante. Em 5G fraco a escada desce para 1080p ou 720p, e isso é o esperado.
+
 ## 0.45.4 — câmera no 5G chega na mesa igual ao Wi-Fi
 
 ### Por que o Wi-Fi chegava e o 5G não

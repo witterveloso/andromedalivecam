@@ -492,12 +492,18 @@ async function makePeer(lane) {
   }
   pc.onconnectionstatechange = () => {
     if (lane !== 'media') return;
-    if (pc.connectionState === 'connected') { stopCloud('direct'); bitrate().catch(() => {}); say('Vídeo conectado à mesa. O tally indica o barramento PGM, não a confirmação do YouTube.', 'ok'); q('#ptt').disabled = false; }
+    if (pc.connectionState === 'connected') {
+      // 0.45.5: no 5G a ligação direta às vezes abre e cai em segundos. Só larga o ponto de encontro depois de 8 s estável.
+      clearTimeout(cam.backToDirect);
+      if (cloud.on) cam.backToDirect = setTimeout(() => { if (cam.pcs.get('media')?.pc === pc && pc.connectionState === 'connected') stopCloud('direct'); }, 8000); bitrate().catch(() => {}); say('Vídeo conectado à mesa. O tally indica o barramento PGM, não a confirmação do YouTube.', 'ok'); q('#ptt').disabled = false; }
     if (['failed', 'disconnected'].includes(pc.connectionState)) {
       tally('offline'); ptt(false);
       // Retransmissão alcançável de fora do Wi-Fi da mesa = algum turn: com endereço público (porta aberta no roteador ou servidor da Rede Andrômeda).
       const publicRelay = (cam.ice || []).some(s => [].concat(s.urls || []).some(u => /^turns?:/.test(u) && !/^turns?:(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[?f[cd]|\[?fe80)/i.test(u)));
+      clearTimeout(cam.backToDirect);
       if (pc.connectionState === 'failed' && cam.relay && cloudReady()) { startCloud('failed'); return; }
+      // Tropeço da ligação direta (troca de antena no 5G): se não voltar em 2 s, a imagem segue pelo ponto de encontro sem apagar na mesa.
+      if (pc.connectionState === 'disconnected' && cam.relay && cloudReady() && !cloud.on) setTimeout(() => { if (cam.running && cam.pcs.get('media')?.pc === pc && pc.connectionState !== 'connected') startCloud('drop'); }, 2000);
       if (cam.cloud) return; // imagem já seguindo pelo ponto de encontro
       if (pc.connectionState === 'failed') {
         send({ type: 'path', reach: publicRelay ? 'public' : 'local' });
@@ -546,66 +552,113 @@ async function message(m) {
  * leva o convite (o link do GitHub), cifrados com a chave do convite: o celular codifica (H.264 ou VP8 + Opus) e manda em pedaços
  * por um mensageiro; a mesa monta e mostra como qualquer câmera. A qualidade se ajusta à rede: quando a saída acumula, descarta
  * quadros e baixa a taxa; quando folga, sobe de novo. Se a ligação direta abrir depois, volta para ela sozinha. */
-const cloud = { on: false, enc: null, aenc: null, timer: null, frame: 0, seq: 0, aseq: 0, bitrate: 1200000, forceKey: false, lastAdapt: 0, drops: 0, sent: 0, el: null, canvas: null, audio: null };
+const cloud = { on: false, enc: null, aenc: null, timer: null, frame: 0, seq: 0, aseq: 0, bitrate: 3000000, forceKey: false, lastAdapt: 0, lastStep: 0, drops: 0, sent: 0, el: null, canvas: null, audio: null, rung: 0, w: 0, h: 0, calm: 0 };
 const cloudReady = () => cam.relay && typeof VideoEncoder === 'function' && typeof VideoFrame === 'function' && !!cam.channel;
 const CHUNK = 30000; // pedaço de cada mensagem (os mensageiros públicos aceitam pacotes pequenos)
+/* 0.45.5: o caminho do 5G segue a resolução escolhida (1080p ou 4K), como o Wi-Fi. Escada de qualidade: cada degrau tem a taxa
+ * mínima para ficar nítido; se a rede não sustenta, baixa a taxa e, no limite, desce um degrau (4K → 1080p → 720p) sem
+ * cortar a imagem; quando a rede folga por 20 s, sobe de novo até o que foi pedido. */
+const CLOUD_RUNGS = [
+  { short: 2160, min: 6000000, start: 10000000, max: 20000000, levels: ['640033', '4D0033', '42E033'] },
+  { short: 1080, min: 2000000, start: 4000000, max: 8000000, levels: ['640028', '4D0028', '42E028'] },
+  { short: 720, min: 600000, start: 2000000, max: 4000000, levels: ['64001F', '4D001F', '42E01F', '42001F'] },
+];
+function cloudLadder() { const short = Number((q('#resolution').value || '1920x1080').split('x')[1]) || 1080; return CLOUD_RUNGS.filter(r => r.short <= short); }
+const cloudTargetBps = () => Math.max(1, Math.min(MAX_MBPS, Number(q('#bitrate').value) || 5)) * 1000000;
 async function cloudSend(kind, meta, data) {
   const ch = cam.channel; if (!ch || !cloud.on) return;
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data), parts = Math.max(1, Math.ceil(bytes.length / CHUNK)), id = kind === 'v' ? ++cloud.seq : ++cloud.aseq;
   for (let i = 0; i < parts; i++) await ch.sendMedia({ sid: cam.sid, k: kind, id, n: i, of: parts, ...meta }, bytes.subarray(i * CHUNK, (i + 1) * CHUNK));
   cloud.sent += bytes.length;
 }
-async function pickCodec(w, h, bitrate) {
-  for (const codec of ['avc1.42E01F', 'avc1.42001F', 'vp8']) {
-    const config = { codec, width: w, height: h, bitrate, framerate: 30, latencyMode: 'realtime', ...(codec.startsWith('avc') ? { avc: { format: 'annexb' } } : {}) };
+async function pickCodec(w, h, bitrate, rung) {
+  const list = [...(rung?.levels || ['42E01F']).map(l => 'avc1.' + l), 'vp8'];
+  for (const codec of list) {
+    const config = { codec, width: w, height: h, bitrate, framerate: 30, latencyMode: 'realtime', bitrateMode: 'variable', ...(codec.startsWith('avc') ? { avc: { format: 'annexb' } } : {}) };
     try { if ((await VideoEncoder.isConfigSupported(config)).supported) return config; } catch { /* próximo */ }
+    try { const c = { ...config }; delete c.bitrateMode; if ((await VideoEncoder.isConfigSupported(c)).supported) return c; } catch { /* próximo */ }
   }
   return null;
+}
+// Tamanho do degrau mantendo a orientação e a proporção da câmera (em pé sai em pé).
+function cloudSize(rung) {
+  const el = cloud.el, vw = el?.videoWidth || 1920, vh = el?.videoHeight || 1080;
+  const scale = Math.min(1, rung.short / Math.min(vw, vh));
+  return [Math.round(vw * scale / 2) * 2, Math.round(vh * scale / 2) * 2];
+}
+// (Re)configura o codificador no degrau pedido. Tenta o degrau e, se o aparelho não codifica nele, desce.
+async function cloudConfigure(rungIndex, bitrate) {
+  const ladder = cloudLadder();
+  for (let i = Math.min(rungIndex, ladder.length - 1); i < ladder.length; i++) {
+    const rung = ladder[i], [w, h] = cloudSize(rung), bps = Math.round(Math.min(cloudTargetBps(), rung.max, Math.max(rung.min, bitrate ?? rung.start)));
+    const config = await pickCodec(w, h, bps, rung);
+    if (!config || !cloud.on) continue;
+    try { cloud.enc.configure(config); } catch { continue; }
+    cloud.config = config; cloud.rung = i; cloud.bitrate = bps; cloud.w = w; cloud.h = h; cloud.forceKey = true; cloud.lastStep = Date.now();
+    cloud.canvas.width = w; cloud.canvas.height = h;
+    return true;
+  }
+  return false;
 }
 async function startCloud(reason) {
   if (cloud.on || !cam.running) return;
   const track = window.AndromedaOptics?.output?.() || cam.stream?.getVideoTracks()[0]; if (!track) return;
-  cloud.on = true; cam.cloud = true; cloud.frame = 0; cloud.sent = 0; cloud.drops = 0; cloud.bitrate = 1200000;
+  cloud.on = true; cam.cloud = true; cloud.frame = 0; cloud.sent = 0; cloud.drops = 0; cloud.calm = 0;
   const el = cloud.el = document.createElement('video'); el.muted = true; el.playsInline = true; el.srcObject = new MediaStream([track]);
   await el.play().catch(() => {});
   for (let i = 0; i < 40 && !el.videoWidth; i++) await new Promise(r => setTimeout(r, 50));
-  const vw = el.videoWidth || 1280, vh = el.videoHeight || 720, scale = Math.min(1, 1280 / Math.max(vw, vh));
-  const w = Math.round(vw * scale / 2) * 2, h = Math.round(vh * scale / 2) * 2;
-  const config = await pickCodec(w, h, cloud.bitrate);
-  if (!config || !cloud.on) { cloud.on = false; cam.cloud = false; say('Este navegador não consegue mandar a imagem pelo caminho alternativo. Use o Chrome atualizado.', 'error'); return; }
-  cloud.config = config;
-  const canvas = cloud.canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; const ctx = canvas.getContext('2d');
+  const canvas = cloud.canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d');
   let description = null;
   cloud.enc = new VideoEncoder({
     output: (chunk, meta) => {
       if (meta?.decoderConfig?.description) description = new Uint8Array(meta.decoderConfig.description);
       const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data);
-      cloudSend('v', { key: chunk.type === 'key', ts: chunk.timestamp, codec: config.codec, w, h, ...(chunk.type === 'key' && description ? { d: btoa(String.fromCharCode(...description)) } : {}) }, data).catch(() => {});
+      cloudSend('v', { key: chunk.type === 'key', ts: chunk.timestamp, codec: cloud.config.codec, w: cloud.w, h: cloud.h, ...(chunk.type === 'key' && description ? { d: btoa(String.fromCharCode(...description)) } : {}) }, data).catch(() => {});
     },
     error: e => say('Imagem pelo caminho alternativo: ' + e.message, 'warn'),
   });
-  cloud.enc.configure(config);
+  // Começa um degrau abaixo do pedido (4K pedido → começa em 1080p) e sobe quando a rede provar que aguenta.
+  const ladder = cloudLadder();
+  if (!(await cloudConfigure(Math.max(0, ladder.findIndex(r => r.short <= 1080))))) { try { cloud.enc.close(); } catch { /* fechado */ } cloud.on = false; cam.cloud = false; say('Este navegador não consegue mandar a imagem pelo caminho alternativo. Use o Chrome atualizado.', 'error'); return; }
   const t0 = performance.now();
+  let busy = false;
   cloud.timer = setInterval(() => {
-    if (!cloud.on || cloud.enc?.state !== 'configured' || el.readyState < 2) return;
-    // Rede apertada: a saída acumula. Descarta este quadro (a mesa repete o último) e baixa a taxa; o próximo sai como quadro-chave.
-    const backlog = cam.channel?.mediaBacklog?.() ?? 0;
-    if (backlog > 400000 || cloud.enc.encodeQueueSize > 3) { cloud.drops++; cloud.forceKey = true; adaptCloud(-1); return; }
-    if (backlog < 50000) adaptCloud(+1);
-    ctx.drawImage(el, 0, 0, w, h);
-    const frame = new VideoFrame(canvas, { timestamp: Math.round((performance.now() - t0) * 1000) });
+    if (!cloud.on || busy || cloud.enc?.state !== 'configured' || el.readyState < 2) return;
+    // Celular girou: a câmera agora entrega na outra orientação. Refaz o codificador no mesmo degrau.
+    if (el.videoWidth && (el.videoWidth > el.videoHeight) !== (cloud.w > cloud.h)) { busy = true; cloudConfigure(cloud.rung, cloud.bitrate).finally(() => { busy = false; }); return; }
+    // Rede apertada: a saída acumula. Mede em SEGUNDOS de vídeo na fila (vale para 720p e para 4K).
+    const backlog = cam.channel?.mediaBacklog?.() ?? 0, secs = backlog / (cloud.bitrate / 8);
+    if (secs > 0.5 || cloud.enc.encodeQueueSize > 2) { cloud.drops++; cloud.calm = 0; cloud.forceKey = true; busy = true; adaptCloud(-1).finally(() => { busy = false; }); return; }
+    if (secs < 0.08) { cloud.calm++; if (cloud.calm > 30) { busy = true; adaptCloud(+1).finally(() => { busy = false; }); } } else cloud.calm = 0;
+    let frame;
+    if (el.videoWidth === cloud.w && el.videoHeight === cloud.h) frame = new VideoFrame(el, { timestamp: Math.round((performance.now() - t0) * 1000) });
+    else { ctx.drawImage(el, 0, 0, cloud.w, cloud.h); frame = new VideoFrame(canvas, { timestamp: Math.round((performance.now() - t0) * 1000) }); }
     const key = cloud.forceKey || cloud.frame % 60 === 0; cloud.forceKey = false; cloud.frame++;
     try { cloud.enc.encode(frame, { keyFrame: key }); } finally { frame.close(); }
   }, 1000 / 30);
   startCloudAudio();
-  send({ type: 'cloud', on: true, w, h, codec: config.codec });
-  say('Imagem seguindo pelo ponto de encontro (a ligação direta não abriu nesta rede' + (reason === 'failed' ? '' : ', como no 5G') + '). Está chegando na mesa.', 'ok');
+  send({ type: 'cloud', on: true, w: cloud.w, h: cloud.h, codec: cloud.config.codec });
+  say('Imagem seguindo pelo ponto de encontro (a ligação direta não abriu nesta rede' + (reason === 'failed' ? '' : ', como no 5G') + '): ' + cloudLabel() + '. A qualidade sobe sozinha até a pedida se a rede aguentar.', 'ok');
 }
-function adaptCloud(dir) {
-  const now = Date.now(); if (now - cloud.lastAdapt < (dir < 0 ? 1500 : 6000)) return; cloud.lastAdapt = now;
-  const next = Math.round(Math.min(2500000, Math.max(300000, cloud.bitrate * (dir < 0 ? 0.7 : 1.15))));
-  if (next === cloud.bitrate || cloud.enc?.state !== 'configured') return;
-  cloud.bitrate = next; try { cloud.enc.configure({ ...cloud.config, bitrate: next }); cloud.forceKey = true; } catch { /* mantém */ }
+const cloudLabel = () => (Math.min(cloud.w, cloud.h) >= 2160 ? '4K' : Math.min(cloud.w, cloud.h) + 'p') + ' · ' + (cloud.bitrate / 1e6).toFixed(1) + ' Mbps';
+async function adaptCloud(dir) {
+  const now = Date.now(); if (now - cloud.lastAdapt < (dir < 0 ? 1500 : 5000)) return; cloud.lastAdapt = now;
+  const ladder = cloudLadder(), rung = ladder[cloud.rung] || ladder[ladder.length - 1], cap = Math.min(cloudTargetBps(), rung.max);
+  if (dir < 0) {
+    const next = Math.round(cloud.bitrate * 0.7);
+    // Abaixo do mínimo nítido deste degrau: desce um degrau (menos pixels, imagem limpa) em vez de borrar.
+    if (next < rung.min && cloud.rung < ladder.length - 1) { await cloudConfigure(cloud.rung + 1, ladder[cloud.rung + 1].start * 0.7); return; }
+    cloud.bitrate = Math.max(300000, next);
+  } else {
+    if (cloud.bitrate >= cap * 0.95) {
+      // Degrau no teto e a rede folgada por 20 s: sobe um degrau (ex.: 1080p → 4K).
+      if (cloud.rung > 0 && now - cloud.lastStep > 20000) { const up = ladder[cloud.rung - 1]; if (cloudTargetBps() >= up.min) await cloudConfigure(cloud.rung - 1, up.min * 1.2); }
+      return;
+    }
+    cloud.bitrate = Math.round(Math.min(cap, cloud.bitrate * 1.15));
+  }
+  if (cloud.enc?.state !== 'configured') return;
+  try { cloud.enc.configure({ ...cloud.config, bitrate: cloud.bitrate }); cloud.config.bitrate = cloud.bitrate; } catch { /* mantém */ }
 }
 // Som: Opus (AudioEncoder) quando o navegador tem; senão PCM 16 kHz (mais pesado, mas sai em qualquer navegador moderno).
 function startCloudAudio() {
@@ -639,6 +692,7 @@ function stopCloud(reason) {
   cloud.on = false; cam.cloud = false; clearInterval(cloud.timer);
   try { cloud.enc?.close(); } catch { /* fechado */ } cloud.enc = null;
   const a = cloud.audio; if (a) { try { a.proc.onaudioprocess = null; a.src.disconnect(); a.proc.disconnect(); a.mute.disconnect(); a.aenc?.close(); } catch { /* fechado */ } cloud.audio = null; }
+  clearTimeout(cam.backToDirect);
   if (cloud.el) { cloud.el.srcObject = null; cloud.el = null; }
   if (reason === 'direct') { send({ type: 'cloud', on: false }); say('Ligação direta aberta: a imagem voltou a ir direto para a mesa.', 'ok'); }
 }
@@ -673,7 +727,7 @@ function relaySocket() {
   const sock = { readyState: 0, send(text) { if (sock.readyState === 1) channel.send({ sid, msg: JSON.parse(text) }); }, close(code = 1000) { if (sock.readyState > 1) return; sock.readyState = 3; channel.send({ sid, msg: { type: 'leave' } }); finish(code); } };
   let off = null, ping = null, quiet = null;
   const finish = code => { off?.(); clearInterval(ping); clearTimeout(quiet); sock.readyState = 3; sock.onclose?.({ code }); };
-  const alive = () => { clearTimeout(quiet); quiet = setTimeout(() => { if (sock.readyState === 1) { sock.readyState = 3; channel.send({ sid, msg: { type: 'leave' } }); finish(1006); } }, 9000); };
+  const alive = () => { clearTimeout(quiet); quiet = setTimeout(() => { if (sock.readyState === 1) { sock.readyState = 3; channel.send({ sid, msg: { type: 'leave' } }); finish(1006); } }, 20000); }; // 0.45.5: rede móvel engasga alguns segundos; 9 s derrubava a câmera
   off = channel.on(env => {
     if (env.sid !== sid || !env.msg) return; alive();
     if (env.msg.type === 'closed') { if (sock.readyState < 2) finish(env.msg.code || 1000); return; }
@@ -892,7 +946,7 @@ setInterval(async () => {
   const p = cam.pcs.get('media'); if (!p) return;
   try {
     // Imagem pelo ponto de encontro: mostra o que sai por ele (a ligação direta está parada).
-    if (cam.cloud) { const now = Date.now(); if (cam.lastStatsAt) q('#stats').textContent = (Math.max(0, cloud.sent - cam.lastBytes) * 8 / (now - cam.lastStatsAt) / 1000).toFixed(2) + ' Mbps · PONTO DE ENCONTRO'; cam.lastBytes = cloud.sent; cam.lastStatsAt = now; return; }
+    if (cam.cloud) { const now = Date.now(); if (cam.lastStatsAt) q('#stats').textContent = (Math.max(0, cloud.sent - cam.lastBytes) * 8 / (now - cam.lastStatsAt) / 1000).toFixed(2) + ' Mbps · ' + (Math.min(cloud.w, cloud.h) >= 2160 ? '4K' : Math.min(cloud.w, cloud.h) + 'p') + ' · PONTO DE ENCONTRO'; cam.lastBytes = cloud.sent; cam.lastStatsAt = now; return; }
     const reports = await p.pc.getStats(); let bytes = 0, rtt = null, lost = null, out = null;
     reports.forEach(r => {
       if (r.type === 'outbound-rtp' && r.kind === 'video') { bytes += r.bytesSent || 0; if (!out || (r.frameWidth || 0) > (out.frameWidth || 0)) out = r; }

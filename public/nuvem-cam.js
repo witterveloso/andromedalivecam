@@ -49,7 +49,7 @@
     st.codec = meta.codec; st.w = meta.w; st.h = meta.h;
     st.decoder = new VideoDecoder({
       output: frame => {
-        st.frames++;
+        st.frames++; st.lastAt = Date.now();
         if (!cams[st.slot].conn && media[st.slot]?.element === st.el) { cams[st.slot].conn = true; try { sync(); } catch { /* idem */ } }
         if (st.writer) st.writer.write(frame).catch(() => frame.close());
         else { if (st.canvas.width !== frame.displayWidth || st.canvas.height !== frame.displayHeight) { st.canvas.width = frame.displayWidth; st.canvas.height = frame.displayHeight; } st.ctx.drawImage(frame, 0, 0); frame.close(); }
@@ -123,7 +123,7 @@
         else reset(m.slot);
       } else if (m.type === 'camera' || m.type === 'camera-left') reset(m.slot);
     },
-    stats(slot) { const st = slots.get(slot); if (!st) return null; const s = (now() - st.since) / 1000; return { frames: st.frames, kbps: Math.round(st.bytes * 8 / 1000 / Math.max(1, s)), codec: st.codec, w: st.w, h: st.h }; },
+    stats(slot) { const st = slots.get(slot); if (!st) return null; const s = (now() - st.since) / 1000; return { lastAt: st.lastAt || 0, frames: st.frames, kbps: Math.round(st.bytes * 8 / 1000 / Math.max(1, s)), codec: st.codec, w: st.w, h: st.h }; },
     slots,
   };
 })();
