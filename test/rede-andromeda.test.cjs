@@ -97,7 +97,7 @@ test('ponto de encontro próprio: celular e mesa conversam pelo servidor da Rede
     assert.equal(await cam.send({ type: 'join', sid: 'abc' }), 1, 'enviado por 1 ponto de encontro (o próprio)');
     const env = await got; assert.equal(env.type, 'join'); assert.equal(env.from, 'cam');
     const reply = new Promise(r => cam.on(env => r(env))); await desk.send({ type: 'session', ok: true }); assert.equal((await reply).type, 'session');
-    const st = rede.broker.stats(); assert.equal(st.topics, 1); assert(st.messages >= 2);
+    const st = rede.broker.stats(); assert.equal(st.topics, 2, 'tópico do convite + tópico da imagem (/m, 0.45.4)'); assert(st.messages >= 2);
     // outro convite não ouve esta conversa
     const intruder = new Channel({ inviteKey: 'outro-convite', role: 'desk', brokers, WebSocketImpl: WebSocket }); let leaked = false; intruder.on(() => { leaked = true; });
     await intruder.whenConnected(5000); await cam.send({ type: 'ping' }); await new Promise(r => setTimeout(r, 300)); intruder.close(); assert.equal(leaked, false);

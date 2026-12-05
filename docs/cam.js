@@ -492,11 +492,13 @@ async function makePeer(lane) {
   }
   pc.onconnectionstatechange = () => {
     if (lane !== 'media') return;
-    if (pc.connectionState === 'connected') { bitrate().catch(() => {}); say('Vídeo conectado à mesa. O tally indica o barramento PGM, não a confirmação do YouTube.', 'ok'); q('#ptt').disabled = false; }
+    if (pc.connectionState === 'connected') { stopCloud('direct'); bitrate().catch(() => {}); say('Vídeo conectado à mesa. O tally indica o barramento PGM, não a confirmação do YouTube.', 'ok'); q('#ptt').disabled = false; }
     if (['failed', 'disconnected'].includes(pc.connectionState)) {
       tally('offline'); ptt(false);
       // Retransmissão alcançável de fora do Wi-Fi da mesa = algum turn: com endereço público (porta aberta no roteador ou servidor da Rede Andrômeda).
       const publicRelay = (cam.ice || []).some(s => [].concat(s.urls || []).some(u => /^turns?:/.test(u) && !/^turns?:(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[?f[cd]|\[?fe80)/i.test(u)));
+      if (pc.connectionState === 'failed' && cam.relay && cloudReady()) { startCloud('failed'); return; }
+      if (cam.cloud) return; // imagem já seguindo pelo ponto de encontro
       if (pc.connectionState === 'failed') {
         send({ type: 'path', reach: publicRelay ? 'public' : 'local' });
         say(publicRelay ? 'A imagem não achou caminho até a mesa. Confira a internet do celular e peça para a mesa conferir o firewall do Windows (Permitir o Andrômeda Live). Tentando de novo…'
@@ -510,6 +512,8 @@ async function makePeer(lane) {
       cam.retry = setTimeout(() => { const now = cam.pcs.get('media')?.pc; if (cam.running && (!now || now.connectionState !== 'connected')) cam.ws?.close(); }, pc.connectionState === 'failed' ? 1000 : 8000);
     }
   };
+  // Ligação direta não abriu em 10 s (5G atrás do CGNAT, rede que bloqueia): a imagem segue pelo ponto de encontro, sem esperar.
+  if (lane === 'media' && cam.relay) setTimeout(() => { if (cam.running && cam.pcs.get('media')?.pc === pc && pc.connectionState !== 'connected' && cloudReady()) startCloud('timeout'); }, 10000);
   const offer = await pc.createOffer(); if (lane === 'media') offer.sdp = opusBroadcast(offer.sdp);
   await pc.setLocalDescription(offer);
   send({ type: 'signal', lane, signal: { description: pc.localDescription.toJSON() } });
@@ -522,6 +526,7 @@ async function message(m) {
   if (m.type === 'tally') { cam.lastTally = Date.now(); tally(m.state); return; }
   if (m.type === 'control') { window.AndromedaOptics?.remote(m); return; }
   if (m.type === 'note') { showNote(m); return; }
+  if (m.type === 'cloud-key') { cloud.forceKey = true; return; }
   if (m.type === 'signal') {
     const p = cam.pcs.get(m.lane); if (!p) return;
     if (m.signal.description) {
@@ -533,6 +538,109 @@ async function message(m) {
       if (p.pc.remoteDescription) await p.pc.addIceCandidate(m.signal.candidate); else p.queue.push(m.signal.candidate);
     }
   }
+}
+
+/* ---------- imagem pelo ponto de encontro (0.45.4) ----------
+ * No Wi-Fi da mesa a imagem vai direto (WebRTC). No 5G a operadora põe o celular atrás de um endereço compartilhado (CGNAT) e o
+ * roteador da mesa não deixa entrar: a ligação direta não abre. Então a imagem e o som seguem pelo MESMO ponto de encontro que já
+ * leva o convite (o link do GitHub), cifrados com a chave do convite: o celular codifica (H.264 ou VP8 + Opus) e manda em pedaços
+ * por um mensageiro; a mesa monta e mostra como qualquer câmera. A qualidade se ajusta à rede: quando a saída acumula, descarta
+ * quadros e baixa a taxa; quando folga, sobe de novo. Se a ligação direta abrir depois, volta para ela sozinha. */
+const cloud = { on: false, enc: null, aenc: null, timer: null, frame: 0, seq: 0, aseq: 0, bitrate: 1200000, forceKey: false, lastAdapt: 0, drops: 0, sent: 0, el: null, canvas: null, audio: null };
+const cloudReady = () => cam.relay && typeof VideoEncoder === 'function' && typeof VideoFrame === 'function' && !!cam.channel;
+const CHUNK = 30000; // pedaço de cada mensagem (os mensageiros públicos aceitam pacotes pequenos)
+async function cloudSend(kind, meta, data) {
+  const ch = cam.channel; if (!ch || !cloud.on) return;
+  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data), parts = Math.max(1, Math.ceil(bytes.length / CHUNK)), id = kind === 'v' ? ++cloud.seq : ++cloud.aseq;
+  for (let i = 0; i < parts; i++) await ch.sendMedia({ sid: cam.sid, k: kind, id, n: i, of: parts, ...meta }, bytes.subarray(i * CHUNK, (i + 1) * CHUNK));
+  cloud.sent += bytes.length;
+}
+async function pickCodec(w, h, bitrate) {
+  for (const codec of ['avc1.42E01F', 'avc1.42001F', 'vp8']) {
+    const config = { codec, width: w, height: h, bitrate, framerate: 30, latencyMode: 'realtime', ...(codec.startsWith('avc') ? { avc: { format: 'annexb' } } : {}) };
+    try { if ((await VideoEncoder.isConfigSupported(config)).supported) return config; } catch { /* próximo */ }
+  }
+  return null;
+}
+async function startCloud(reason) {
+  if (cloud.on || !cam.running) return;
+  const track = window.AndromedaOptics?.output?.() || cam.stream?.getVideoTracks()[0]; if (!track) return;
+  cloud.on = true; cam.cloud = true; cloud.frame = 0; cloud.sent = 0; cloud.drops = 0; cloud.bitrate = 1200000;
+  const el = cloud.el = document.createElement('video'); el.muted = true; el.playsInline = true; el.srcObject = new MediaStream([track]);
+  await el.play().catch(() => {});
+  for (let i = 0; i < 40 && !el.videoWidth; i++) await new Promise(r => setTimeout(r, 50));
+  const vw = el.videoWidth || 1280, vh = el.videoHeight || 720, scale = Math.min(1, 1280 / Math.max(vw, vh));
+  const w = Math.round(vw * scale / 2) * 2, h = Math.round(vh * scale / 2) * 2;
+  const config = await pickCodec(w, h, cloud.bitrate);
+  if (!config || !cloud.on) { cloud.on = false; cam.cloud = false; say('Este navegador não consegue mandar a imagem pelo caminho alternativo. Use o Chrome atualizado.', 'error'); return; }
+  cloud.config = config;
+  const canvas = cloud.canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; const ctx = canvas.getContext('2d');
+  let description = null;
+  cloud.enc = new VideoEncoder({
+    output: (chunk, meta) => {
+      if (meta?.decoderConfig?.description) description = new Uint8Array(meta.decoderConfig.description);
+      const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data);
+      cloudSend('v', { key: chunk.type === 'key', ts: chunk.timestamp, codec: config.codec, w, h, ...(chunk.type === 'key' && description ? { d: btoa(String.fromCharCode(...description)) } : {}) }, data).catch(() => {});
+    },
+    error: e => say('Imagem pelo caminho alternativo: ' + e.message, 'warn'),
+  });
+  cloud.enc.configure(config);
+  const t0 = performance.now();
+  cloud.timer = setInterval(() => {
+    if (!cloud.on || cloud.enc?.state !== 'configured' || el.readyState < 2) return;
+    // Rede apertada: a saída acumula. Descarta este quadro (a mesa repete o último) e baixa a taxa; o próximo sai como quadro-chave.
+    const backlog = cam.channel?.mediaBacklog?.() ?? 0;
+    if (backlog > 400000 || cloud.enc.encodeQueueSize > 3) { cloud.drops++; cloud.forceKey = true; adaptCloud(-1); return; }
+    if (backlog < 50000) adaptCloud(+1);
+    ctx.drawImage(el, 0, 0, w, h);
+    const frame = new VideoFrame(canvas, { timestamp: Math.round((performance.now() - t0) * 1000) });
+    const key = cloud.forceKey || cloud.frame % 60 === 0; cloud.forceKey = false; cloud.frame++;
+    try { cloud.enc.encode(frame, { keyFrame: key }); } finally { frame.close(); }
+  }, 1000 / 30);
+  startCloudAudio();
+  send({ type: 'cloud', on: true, w, h, codec: config.codec });
+  say('Imagem seguindo pelo ponto de encontro (a ligação direta não abriu nesta rede' + (reason === 'failed' ? '' : ', como no 5G') + '). Está chegando na mesa.', 'ok');
+}
+function adaptCloud(dir) {
+  const now = Date.now(); if (now - cloud.lastAdapt < (dir < 0 ? 1500 : 6000)) return; cloud.lastAdapt = now;
+  const next = Math.round(Math.min(2500000, Math.max(300000, cloud.bitrate * (dir < 0 ? 0.7 : 1.15))));
+  if (next === cloud.bitrate || cloud.enc?.state !== 'configured') return;
+  cloud.bitrate = next; try { cloud.enc.configure({ ...cloud.config, bitrate: next }); cloud.forceKey = true; } catch { /* mantém */ }
+}
+// Som: Opus (AudioEncoder) quando o navegador tem; senão PCM 16 kHz (mais pesado, mas sai em qualquer navegador moderno).
+function startCloudAudio() {
+  const tr = cam.stream?.getAudioTracks()[0]; if (!tr || !cam.ac) return;
+  const ac = cam.ac, src = ac.createMediaStreamSource(new MediaStream([tr])), proc = ac.createScriptProcessor(2048, 1, 1), mute = ac.createGain(); mute.gain.value = 0;
+  src.connect(proc); proc.connect(mute); mute.connect(ac.destination);
+  const rate = ac.sampleRate; let aenc = null, ts = 0;
+  if (typeof AudioEncoder === 'function' && typeof AudioData === 'function') {
+    try {
+      aenc = new AudioEncoder({ output: chunk => { const d = new Uint8Array(chunk.byteLength); chunk.copyTo(d); cloudSend('a', { codec: 'opus', ts: chunk.timestamp, rate: 48000 }, d).catch(() => {}); }, error: () => { aenc = null; } });
+      aenc.configure({ codec: 'opus', sampleRate: rate, numberOfChannels: 1, bitrate: 64000 });
+    } catch { aenc = null; }
+  }
+  proc.onaudioprocess = e => {
+    if (!cloud.on) return;
+    const pcm = e.inputBuffer.getChannelData(0);
+    if (cam.muted) pcm.fill(0);
+    if (aenc?.state === 'configured') {
+      const data = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: pcm.length, numberOfChannels: 1, timestamp: ts, data: new Float32Array(pcm) });
+      ts += Math.round(pcm.length / rate * 1e6); try { aenc.encode(data); } finally { data.close(); }
+    } else {
+      const step = rate / 16000, n = Math.floor(pcm.length / step), out = new Int16Array(n);
+      for (let i = 0; i < n; i++) out[i] = Math.max(-1, Math.min(1, pcm[Math.floor(i * step)])) * 32767;
+      cloudSend('a', { codec: 'pcm16', rate: 16000 }, new Uint8Array(out.buffer)).catch(() => {});
+    }
+  };
+  cloud.audio = { src, proc, mute, aenc };
+}
+function stopCloud(reason) {
+  if (!cloud.on) return;
+  cloud.on = false; cam.cloud = false; clearInterval(cloud.timer);
+  try { cloud.enc?.close(); } catch { /* fechado */ } cloud.enc = null;
+  const a = cloud.audio; if (a) { try { a.proc.onaudioprocess = null; a.src.disconnect(); a.proc.disconnect(); a.mute.disconnect(); a.aenc?.close(); } catch { /* fechado */ } cloud.audio = null; }
+  if (cloud.el) { cloud.el.srcObject = null; cloud.el = null; }
+  if (reason === 'direct') { send({ type: 'cloud', on: false }); say('Ligação direta aberta: a imagem voltou a ir direto para a mesa.', 'ok'); }
 }
 
 /* ---------- ponto de encontro pela internet ---------- */
@@ -561,7 +669,7 @@ async function relaySession() {
 }
 // Mesma interface de um WebSocket (send, close, onopen, onmessage, onclose) sobre o ponto de encontro.
 function relaySocket() {
-  const channel = relayChannel(), sid = AndromedaRelay.randomHex(8);
+  const channel = relayChannel(), sid = AndromedaRelay.randomHex(8); cam.sid = sid;
   const sock = { readyState: 0, send(text) { if (sock.readyState === 1) channel.send({ sid, msg: JSON.parse(text) }); }, close(code = 1000) { if (sock.readyState > 1) return; sock.readyState = 3; channel.send({ sid, msg: { type: 'leave' } }); finish(code); } };
   let off = null, ping = null, quiet = null;
   const finish = code => { off?.(); clearInterval(ping); clearTimeout(quiet); sock.readyState = 3; sock.onclose?.({ code }); };
@@ -715,7 +823,7 @@ async function keepAwake() { try { cam.wake = await navigator.wakeLock?.request(
 function stop() {
   clearTimeout(stopTimer); stopTimer = null; stopArmed = 0; q('#start').dataset.confirm = '';
   cam.running = false; cam.generation++; clearTimeout(cam.retry); clearTimeout(cleanTimer); root.dataset.clean = 'off';
-  cam.ws?.close(); cleanPeers();
+  stopCloud('stop'); cam.ws?.close(); cleanPeers();
   window.AndromedaOptics?.reset();
   cam.stream?.getTracks().forEach(t => t.stop()); cam.stream = null; q('#view').srcObject = null;
   cam.ac?.close().catch(() => {}); cam.ac = null; cam.meter = null; cam.dtvMeter = null; showDtv(false); showMicSource();
@@ -783,6 +891,8 @@ setInterval(async () => {
   }
   const p = cam.pcs.get('media'); if (!p) return;
   try {
+    // Imagem pelo ponto de encontro: mostra o que sai por ele (a ligação direta está parada).
+    if (cam.cloud) { const now = Date.now(); if (cam.lastStatsAt) q('#stats').textContent = (Math.max(0, cloud.sent - cam.lastBytes) * 8 / (now - cam.lastStatsAt) / 1000).toFixed(2) + ' Mbps · PONTO DE ENCONTRO'; cam.lastBytes = cloud.sent; cam.lastStatsAt = now; return; }
     const reports = await p.pc.getStats(); let bytes = 0, rtt = null, lost = null, out = null;
     reports.forEach(r => {
       if (r.type === 'outbound-rtp' && r.kind === 'video') { bytes += r.bytesSent || 0; if (!out || (r.frameWidth || 0) > (out.frameWidth || 0)) out = r; }
