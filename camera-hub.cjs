@@ -33,6 +33,7 @@ function createCameraHub({sessionToken,clock=Date.now,iceServers=[],gatewayHandl
  if(role==='camera'&&m.type==='talk')send(desk,{type:'talk',slot,active:m.active===true});
  if(role==='camera'&&m.type==='cloud'){onEvent('info','camera-ponto-de-encontro',(cameras.get(slot)?.name||'Câmera')+(m.on?': imagem chegando pelo ponto de encontro (ligação direta não abriu nesta rede)':': imagem voltou para a ligação direta'),{slot});send(desk,{type:'cloud',slot,on:m.on===true,w:Number(m.w)||0,h:Number(m.h)||0,codec:String(m.codec||'').slice(0,20)})}
  if(role==='desk'&&m.type==='cloud-key'){const t=cameras.get(m.slot)?.ws;if(t)send(t,{type:'cloud-key'})}
+ if(role==='desk'&&m.type==='cloud-ack'){const t=cameras.get(m.slot)?.ws;if(t)send(t,{type:'cloud-ack',bytes:Math.max(0,Number(m.bytes)||0),frames:Math.max(0,Number(m.frames)||0)})}
  // 0.45.3: canal de contato. O DTV manda recado escrito para uma câmera (ou todas); o operador do celular responde com um toque.
  if(role==='desk'&&m.type==='note'){const text=String(m.text||'').replace(/\s+/g,' ').trim().slice(0,120);if(!text)return;const id=String(m.id||'').slice(0,40);const targets=m.slot==='all'?[...cameras.values()]:[cameras.get(m.slot)].filter(Boolean);for(const c of targets)send(c.ws,{type:'note',text,id})}
  if(role==='camera'&&m.type==='reply'){const text=String(m.text||'').replace(/\s+/g,' ').trim().slice(0,60);if(!text)return;send(desk,{type:'reply',slot,text,id:String(m.id||'').slice(0,40),name:cameras.get(slot)?.name||''})}

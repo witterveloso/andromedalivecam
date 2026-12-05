@@ -140,7 +140,7 @@
       this.ready = deriveChannel(inviteKey).then(({ topic, key }) => {
         this.topic = topic; this.key = key;
       if (this.closed) return; // fechado antes de terminar de preparar o canal
-        this.brokers = brokers.map(url => new Broker(url, { WebSocketImpl, onMessage: (t, payload) => this.receive(t, payload), onState: () => this.stateChanged() }));
+        this.brokers = brokers.map(url => { const b = new Broker(url, { WebSocketImpl, onMessage: (t, payload) => this.receive(t, payload, b), onState: () => this.stateChanged() }); return b; });
         for (const b of this.brokers) { b.subscribe(topic); b.subscribe(topic + '/m'); }
       });
     }
@@ -151,7 +151,7 @@
       await this.ready; if (this.connected()) return true;
       return new Promise(resolve => { const t = setTimeout(() => resolve(false), timeout); (this.waiters ||= []).push(() => { clearTimeout(t); resolve(true); }); });
     }
-    async receive(topic, payload) {
+    async receive(topic, payload, broker) {
       if (this.closed) return;
       if (topic === this.topic + '/m') {
         if (!this.mediaListeners?.size) return;
@@ -161,6 +161,8 @@
       }
       if (topic !== this.topic) return;
       const env = await open(this.key, payload); if (!env || env.from === this.role || typeof env.id !== 'string') return;
+      // 0.45.6: este mensageiro entregou uma mensagem do outro lado = os dois lados alcançam ele (antes de descartar repetidas).
+      if (broker) broker.heardAt = Date.now();
       if (this.seen.has(env.id)) return; this.seen.set(env.id, Date.now());
       if (this.seen.size > 500) for (const [id, t] of this.seen) { if (Date.now() - t > 60000) this.seen.delete(id); else break; }
       for (const fn of this.listeners) fn(env);
@@ -172,10 +174,19 @@
       return this.brokers.reduce((n, b) => n + (b.ready && b.send(bytes) ? 1 : 0), 0);
     }
     onMedia(fn) { (this.mediaListeners ||= new Set()).add(fn); return () => this.mediaListeners.delete(fn); }
-    // Imagem/som: um mensageiro só (o primeiro conectado, fixo enquanto durar), para não multiplicar o envio pelo 4G/5G.
+    // Imagem/som: um mensageiro só, para não multiplicar o envio pelo 4G/5G. 0.45.6: tem de ser um que o OUTRO lado também
+    // alcança. A mesa pode estar sem acesso a algum mensageiro (rede da mesa, bloqueio); então a imagem vai pelo mensageiro
+    // por onde chegou mensagem da mesa mais recentemente. Se a mesa avisar que não está recebendo, rotateMedia() troca.
     mediaBroker() {
-      if (this.media?.ready) return this.media;
-      this.media = this.brokers.find(b => b.ready) || null; return this.media;
+      const now = Date.now(), ok = b => b.ready && !(b.skipUntil > now);
+      if (this.media && ok(this.media)) return this.media;
+      const heard = this.brokers.filter(b => ok(b) && now - (b.heardAt || 0) < 30000).sort((a, b) => b.heardAt - a.heardAt);
+      this.media = heard[0] || this.brokers.find(ok) || this.brokers.find(b => b.ready) || null; return this.media;
+    }
+    // A mesa não está recebendo a imagem por este mensageiro: deixa ele de lado por 60 s e escolhe outro.
+    rotateMedia() {
+      const cur = this.media; if (cur) cur.skipUntil = Date.now() + 60000;
+      this.media = null; const next = this.mediaBroker(); return next && next !== cur ? next.url : null;
     }
     // Quanto ainda falta sair pela conexão (bytes): o celular usa para baixar a qualidade e descartar quadros quando a rede aperta.
     mediaBacklog() { return this.mediaBroker()?.backlog() ?? Infinity; }
