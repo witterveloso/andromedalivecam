@@ -254,6 +254,15 @@
   const bitrate = make('input'); bitrate.id = 'txBitrate'; bitrate.type = 'number'; bitrate.min = 6; bitrate.max = 20; bitrate.step = .5;
   const encoder = make('select'); encoder.id = 'txEncoder'; encoder.add(new Option('Automático · priorizar GPU', 'auto')); encoder.add(new Option('Processador (x264)', 'libx264'));
   const upload = make('p', 'quality-note');
+  // 0.46: onde as plataformas ficam. Com o Distribuidor Andrômeda (nuvem), daqui sai UMA cópia de cada formato e a nuvem manda para
+  // todas as plataformas; sem ele, cada plataforma recebe uma cópia inteira saindo deste computador.
+  if (!['auto', 'local'].includes(model.distribution)) model.distribution = 'auto';
+  const distribution = make('select'); distribution.id = 'txDistribution';
+  distribution.add(new Option('Distribuidor Andrômeda (nuvem) · 1 cópia sai daqui', 'auto')); distribution.add(new Option('Deste computador · 1 cópia por plataforma', 'local'));
+  distribution.value = model.distribution;
+  distribution.onchange = () => { if (busyTx()) { distribution.value = model.distribution; return; } model.distribution = distribution.value; save(); summary(); };
+  const viaCloud = () => model.distribution !== 'local' && !!live.distribuidor;
+  fetch('/api/session', { cache: 'no-store' }).then(r => r.json()).then(s => { live.distribuidor = !!s.distribuidor; distribution.options[0].disabled = !live.distribuidor; if (!live.distribuidor) distribution.options[0].text = 'Distribuidor Andrômeda (nuvem) · não configurado'; summary(); }).catch(() => {});
   const policy = make('select');
   policy.add(new Option('1080p fixo · 30 fps CFR', 'fixed'));
   policy.add(new Option('4K 3840×2160 fixo · 30 fps CFR', 'fixed4k'));
@@ -264,7 +273,7 @@
   quality.append(field('Perfil de saída', policy));
   // Conformidade técnica: o que a mesa vai entregar, item por item, conferido contra as diretrizes publicadas de cada plataforma.
   const compliance = make('section', 'tx-compliance'); compliance.setAttribute('aria-label', 'Conformidade técnica da transmissão');
-  quality.append(field('Resolução', resolution), field('Bitrate de vídeo (Mbps)', bitrate), field('Codificador', encoder), upload, compliance);
+  quality.append(field('Resolução', resolution), field('Bitrate de vídeo (Mbps)', bitrate), field('Codificador', encoder), field('Distribuição das plataformas', distribution), upload, compliance);
   if (!['1080p','2160p'].includes(model.resolution)) model.resolution = '1080p'; // configuração salva antes com 720p
   if (model.policy === 'fixed4k') model.resolution = '2160p';
   if (model.resolution === '2160p') model.policy = 'fixed4k';
@@ -351,7 +360,9 @@
     window.andromedaVertical?.setUses(model.destinations.filter(d => streaming() && d.enabled && d.aspect === '9:16').map(d => d.name).concat(model.record && model.recordFormats !== '16:9' ? ['gravação'] : []));
     paintCompliance();
     const waiting = streaming() ? active().length - on : 0;
-    upload.textContent = !streaming() ? 'Só gravar: nada é enviado às plataformas.' : on || waiting ? (on ? 'Envio simultâneo para ' + on + ' destino(s): reserve pelo menos ' + (total * 1.3).toFixed(0) + ' Mbps de upload estável.' : 'Nenhum destino no ar ao iniciar.') + (waiting ? ' ' + waiting + ' em espera: entram no ar quando você quiser, com a live rodando.' : '') : 'Nenhum destino pronto: informe servidor e chave.';
+    // Envio que sai DESTE computador: uma cópia por plataforma, ou uma por formato com o Distribuidor Andrômeda.
+    const all = streaming() ? active() : [], anyH = all.some(d => d.aspect !== '9:16'), anyV = all.some(d => d.aspect === '9:16'), cloudRate = (anyH ? model.bitrate : 0) + (anyV ? vbit : 0);
+    upload.textContent = !streaming() ? 'Só gravar: nada é enviado às plataformas.' : on || waiting ? (on ? (viaCloud() ? 'Distribuidor Andrômeda: daqui sai 1 cópia por formato (' + cloudRate + ' Mbps) e a nuvem envia para ' + all.length + ' plataforma(s). Reserve ' + Math.ceil(cloudRate * 1.3) + ' Mbps de upload estável.' : 'Envio simultâneo para ' + on + ' destino(s) saindo deste computador: reserve pelo menos ' + (total * 1.3).toFixed(0) + ' Mbps de upload estável.' + (on >= 3 ? ' Com 3 ou mais plataformas, o Distribuidor Andrômeda (nuvem) manda uma cópia só daqui.' : '')) : 'Nenhum destino no ar ao iniciar.') + (waiting ? ' ' + waiting + ' em espera: entram no ar quando você quiser, com a live rodando.' : '') : 'Nenhum destino pronto: informe servidor e chave.';
     if (model.record) {
       const vbit = vRate(), rate = (model.recordFormats !== '9:16' ? model.bitrate * 1000 + 128 : 0) + (model.recordFormats !== '16:9' ? vbit * 1000 + 128 : 0);
       const perHour = rate * 3600 / 8 / 1e6, free = live.checked?.free;
@@ -382,7 +393,7 @@
         : secure ? 'RTMPS (criptografado)' : 'RTMP sem criptografia: use o endereço rtmps:// se a plataforma oferecer';
       rows.push([secure ? 'ok' : 'warn', d.name || d.platform, (d.aspect === '9:16' ? 'recebe a saída 9:16' : 'recebe a saída 16:9') + ' · ' + how + ' · ' + (d.start === 'standby' ? 'em espera, entra no ar quando você quiser' : 'no ar ao iniciar') + ' · conexão própria, com reconexão automática']);
     }
-    if (list.length) rows.push(['ok', 'Upload', 'reserve ' + Math.ceil((rateH * h.length + rateV * v.length) * 1.3) + ' Mbps estáveis de upload para ' + list.length + (list.length === 1 ? ' destino' : ' destinos')]);
+    if (list.length) rows.push(['ok', 'Upload', viaCloud() ? 'Distribuidor Andrômeda (nuvem): reserve ' + Math.ceil(((h.length ? rateH : 0) + (v.length ? rateV : 0)) * 1.3) + ' Mbps estáveis de upload; a nuvem envia para ' + list.length + (list.length === 1 ? ' destino' : ' destinos') : 'reserve ' + Math.ceil((rateH * h.length + rateV * v.length) * 1.3) + ' Mbps estáveis de upload para ' + list.length + (list.length === 1 ? ' destino' : ' destinos')]);
     if (streaming() && !list.length) rows.push(['warn', 'Destinos', 'Nenhum destino pronto: informe servidor e chave.']);
     compliance.replaceChildren(make('h4', '', 'Conformidade técnica'), ...rows.map(([tone, k, v]) => { const r = make('p', 'tx-comp-row'); r.dataset.tone = tone; r.append(make('b', '', (tone === 'ok' ? '✓ ' : '⚠ ') + k), make('span', '', v)); return r; }),
       make('p', 'tx-comp-note', 'Diretrizes conferidas: YouTube (encoder settings), Meta/Facebook (Live Video API) e Twitch. Cada envio real é medido no Diagnóstico.'));
@@ -714,7 +725,7 @@
         if (vertical) { recorderV = fresh; liveTx.recorderV = fresh; } else { recorder = fresh; liveTx.recorder = fresh; }
         pipe(fresh, vertical ? 1 : 0); fresh.start(100);
       };
-      socket.onopen = () => { if (epoch !== liveTx.epoch) return; socket.send(JSON.stringify({ type: 'start', resolution: outRes, bitrate: outBitrate, encoder: selectedEncoder, destinations: serverTargets.map(payload), whip: { h: whipTargets.filter(d => d.aspect !== '9:16').length, v: whipTargets.filter(d => d.aspect === '9:16').length }, record: model.record ? { dir: model.dir, formats: recFormats } : null, vertical: { resolution: window.andromedaVertical?.settings.resolution || '720p', bitrate: vRate(), mode: window.andromedaVertical?.settings.mode, pos: window.andromedaVertical?.settings.pos }, derive: !!liveTx.serverVertical, channels: dual ? 2 : 1, avSyncMs: liveTx.calibrating ? 0 : avSyncFor(engine), engine, preset: planBPreset || model.preset || 'veryfast', resync: true, calibrate: !!liveTx.calibrating })); };
+      socket.onopen = () => { if (epoch !== liveTx.epoch) return; socket.send(JSON.stringify({ type: 'start', resolution: outRes, bitrate: outBitrate, encoder: selectedEncoder, destinations: serverTargets.map(payload), whip: { h: whipTargets.filter(d => d.aspect !== '9:16').length, v: whipTargets.filter(d => d.aspect === '9:16').length }, record: model.record ? { dir: model.dir, formats: recFormats } : null, vertical: { resolution: window.andromedaVertical?.settings.resolution || '720p', bitrate: vRate(), mode: window.andromedaVertical?.settings.mode, pos: window.andromedaVertical?.settings.pos }, derive: !!liveTx.serverVertical, channels: dual ? 2 : 1, avSyncMs: liveTx.calibrating ? 0 : avSyncFor(engine), engine, preset: planBPreset || model.preset || 'veryfast', resync: true, calibrate: !!liveTx.calibrating, distribution: model.distribution === 'local' ? 'local' : 'nuvem' })); };
       socket.onmessage = event => {
         if (epoch !== liveTx.epoch) return; let msg; try { msg = JSON.parse(event.data); } catch { return; }
         if (msg.type === 'ready') { try { const groups = msg.groups || ['h']; groupsReady = groups; liveTx.dataKey = msg.data || null; if (engine === 'native') startNative(groups); else { if (groups.includes('h') || !dual) { if (recorder.state === 'inactive') recorder.start(100); } else liveTx.recorder = null; if (recorderV && groups.includes('v') && recorderV.state === 'inactive') recorderV.start(100); } navigator.wakeLock?.request('screen').then(lock => { if (epoch === liveTx.epoch) liveTx.wakeLock = lock; else lock.release(); }).catch(() => {}); txStatus('Enviando PROGRAM ao codificador…');
@@ -752,6 +763,7 @@
         else if (msg.type === 'health') { liveTx.health = msg; }
         else if (msg.type === 'restart') { if (engine === 'native') nativeSession?.restart(msg.group); else reopen(msg.group); log(msg.message); }
         else if (msg.type === 'engine') { log(msg.message); }
+        else if (msg.type === 'distribution') { if (msg.mode === 'nuvem' && msg.state === 'connected') log('Distribuidor Andrômeda conectado: as plataformas saem da nuvem; daqui sai uma cópia de cada formato.'); else if (msg.state === 'connecting') log('Conectando ao Distribuidor Andrômeda…'); liveTx.distribution = msg; }
         else if (msg.type === 'notice') { if (msg.overload) window.andromedaLight = true; log(msg.message); liveTx.notice = msg.message; txStatus(msg.message); }
         else if (msg.type === 'error') finishTransport(msg.message);
         else if (msg.type === 'stopped') finishTransport();
