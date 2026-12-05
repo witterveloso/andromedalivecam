@@ -10,6 +10,8 @@ class ConfigureTests(unittest.TestCase):
    env=(p/'.env').read_text();values=dict(line.split('=',1) for line in env.splitlines())
    self.assertEqual(values['CAM_DOMAIN'],'cam.example.com');self.assertEqual(len(values['TURN_SECRET']),64)
    mesa=(p/'mesa-cloud.env').read_text();self.assertIn('ANDROMEDA_TURN_SECRET='+values['TURN_SECRET'],mesa)
+   self.assertEqual(len(values['DISTRIBUIDOR_TOKEN']),64);self.assertNotEqual(values['DISTRIBUIDOR_TOKEN'],values['TURN_SECRET'])
+   self.assertIn('ANDROMEDA_DISTRIBUIDOR_URL=wss://cam.example.com/distribuir',mesa);self.assertIn('ANDROMEDA_DISTRIBUIDOR_TOKEN='+values['DISTRIBUIDOR_TOKEN'],mesa)
    for name in ['.env','mesa-cloud.env']:self.assertEqual(os.stat(p/name).st_mode & 0o777,0o600)
    self.assertNotEqual(self.run_config(p).returncode,0);self.assertEqual((p/'.env').read_text(),env)
  def test_reject_private_ip_and_bad_domain(self):

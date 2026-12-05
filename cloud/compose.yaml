@@ -24,6 +24,17 @@ services:
       PUBLIC_IP: ${PUBLIC_IP:?Set PUBLIC_IP}
       TURN_PORT: "3478"
       REDE_PORT: "8090"
+  # Distribuidor Andrômeda: a mesa manda uma cópia da live (wss://DOMÍNIO/distribuir) e daqui ela vai para todas as plataformas.
+  distribuidor:
+    build:
+      context: ..
+      dockerfile: cloud/Dockerfile.distribuidor
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      DISTRIBUIDOR_TOKEN: ${DISTRIBUIDOR_TOKEN:?Set DISTRIBUIDOR_TOKEN}
+      DISTRIBUIDOR_PORT: "8091"
+      DISTRIBUIDOR_HOST: "0.0.0.0"
 volumes:
   caddy_data:
   caddy_config:

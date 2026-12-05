@@ -69,7 +69,10 @@ function probe(file) {
     srt: platform({ name: 'SRT', port: 19607, proto: 'srt' }),
   };
   const tlsFront = await Promise.all([rtmps(19611, 19601), rtmps(19612, 19602), rtmps(19613, 19603), rtmps(19614, 19604)]);
-  const env = { ...process.env, ANDROMEDA_DATA_DIR: path.join(work, 'dados'), ANDROMEDA_RELAY_URLS: '' };
+  // MODO=nuvem (0.46): as plataformas saem do Distribuidor Andrômeda (aqui, um de teste no mesmo computador).
+  let dist = null; const distEnv = {};
+  if (process.env.MODO === 'nuvem') { const token = 'teste-' + 'z'.repeat(40); dist = require('../distribuidor.cjs').createDistribuidor({ token, ffmpeg, log: () => {} }); const dport = await dist.listen(0, '127.0.0.1'); Object.assign(distEnv, { ANDROMEDA_DISTRIBUIDOR_URL: 'ws://127.0.0.1:' + dport + '/distribuir', ANDROMEDA_DISTRIBUIDOR_TOKEN: token }); }
+  const env = { ...process.env, ...distEnv, ANDROMEDA_DATA_DIR: path.join(work, 'dados'), ANDROMEDA_RELAY_URLS: '' };
   for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy']) delete env[k];
   const log = fs.openSync(path.join(work, 'servico.log'), 'w');
   const server = spawn(process.execPath, [path.join(root, 'server.cjs')], { env, stdio: ['ignore', log, log] });

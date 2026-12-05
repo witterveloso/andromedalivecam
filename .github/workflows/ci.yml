@@ -49,7 +49,7 @@ jobs:
           PUBLIC_IP: 203.0.113.10
         run: |
           # Valores descartáveis só para este teste; os reais são gerados por cloud/configure.py no VPS.
-          export TURN_SECRET=$(openssl rand -hex 32)
+          export TURN_SECRET=$(openssl rand -hex 32) DISTRIBUIDOR_TOKEN=$(openssl rand -hex 32)
           docker compose -f cloud/compose.yaml config --quiet
           docker build -f cloud/Dockerfile -t andromeda-gateway:ci .
           # Servidor da Rede Andrômeda (ponto de encontro + retransmissão própria) sobe e responde.
@@ -57,6 +57,19 @@ jobs:
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8090/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:8090/health | grep -q '"turn":{'
           docker rm -f rede
+          # Distribuidor Andrômeda (0.46): imagem própria com FFmpeg; sobe, responde e recusa quem não tem a senha.
+          docker build -f cloud/Dockerfile.distribuidor -t andromeda-distribuidor:ci .
+          docker run -d --name distribuidor --network host -e DISTRIBUIDOR_TOKEN -e DISTRIBUIDOR_PORT=8091 andromeda-distribuidor:ci
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8091/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8091/health | grep -q '"ok":true'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' http://127.0.0.1:8091/distribuir)" = 401
+          docker exec distribuidor ffmpeg -hide_banner -protocols | grep -qw rtmps
+          docker rm -f distribuidor
+      - name: Seis plataformas pelo Distribuidor Andrômeda com 15 Mbit/s de envio (e a queda da internet da mesa)
+        if: runner.os == 'Linux'
+        run: |
+          MODO=nuvem N=6 UPLINK_MBPS=15 LIVE_S=30 node test/saidas-envio-e2e.cjs
+          MODO=nuvem N=6 UPLINK_MBPS=15 LIVE_S=30 DROP_AT=12 node test/saidas-envio-e2e.cjs
 
   transmission:
     name: Vídeo real e gravação (Windows)

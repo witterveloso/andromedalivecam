@@ -26,7 +26,7 @@ const { WebSocket } = require('ws');
 const os = require('node:os');
 const { analyze } = require('./avsync.cjs');
 const { deriveArgs, pickDeriveEncoder, CFR30, validateConfig, validateBroadcast, validateDestination, MAX_DESTINATIONS, argsFor, argsForGroup, groupsFor, detectEncoders, redact, safeError, safeBroadcastError } = require('./encoder.cjs');
-const { createOutputs } = require('./saidas.cjs');
+const { createDistribution } = require('./distribuicao.cjs');
 const { space } = require('./storage.cjs');
 
 /* ---------- Gravação Andrômeda ----------
@@ -57,7 +57,8 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
   const parts = new Map(), restarts = new Map(); // id do grupo -> arquivos de gravação (um por reinício) / instantes dos reinícios
   const runners = new Map(); // id do grupo -> { group, child, ready, lastFrame, lastProgress, stderr, progress, closed, killTimer }
   const send = data => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); };
-  const outputs = createOutputs({ ffmpeg, spawnProcess, send, audit });
+  // Plataformas saindo deste computador ou pelo Distribuidor Andrômeda (nuvem): distribuicao.cjs decide; a gravação e o 9:16 ficam aqui.
+  const outputs = createDistribution({ ffmpeg, spawnProcess, send, audit });
   // Resumo das saídas a cada 2 s (estado e taxa real de cada destino), para a mesa mostrar no cartão de cada um.
   const outputsTimer = setInterval(() => { if (broadcast && !stopping) send({ type: 'outputs', list: outputs.status() }); }, 2000); outputsTimer.unref?.();
   const alive = () => [...runners.values()].filter(r => !r.closed);
@@ -504,6 +505,9 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
     audit.info('transmissao', 'inicio', multi ? 'Envio iniciado: ' + (cfg.destinations.map(d => d.name + ' (' + d.aspect + ')').join(', ') || 'somente gravação') + (cfg.record ? ' + gravação ' + (cfg.record.formats === 'both' ? '16:9 e 9:16' : cfg.record.formats) : '') : 'Envio iniciado: YouTube',
       { resolucao: cfg.resolution, bitrateMbps: cfg.bitrate, codificador: cfg.encoder || 'libx264', destinos: multi ? cfg.destinations.map(d => d.name) : ['YouTube'], gravacao: cfg.record?.dir || null, formatos: multi ? groups.map(g => g.aspect + ' ' + g.size.replace(':', '×')) : ['16:9'] });
     if (multi) {
+      // 0.46: com o Distribuidor Andrômeda configurado, as plataformas saem da nuvem (daqui sai uma cópia só de cada formato).
+      if (outputs.useCloud(msg.distribution !== 'local' && cfg.destinations.length > 0)) { audit.info('transmissao', 'distribuicao-nuvem', 'Plataformas pelo Distribuidor Andrômeda: uma cópia de cada formato sai deste computador', { plataformas: cfg.destinations.length }); send({ type: 'distribution', mode: 'nuvem', state: 'connecting' }); }
+      else send({ type: 'distribution', mode: 'local', state: 'ready' });
       for (const g of groups) for (const d of g.destinations) outputs.add(d, g.id);
       for (const d of cfg.destinations) if (!d.on) send({ type: 'destination', id: d.id, state: 'standby', reason: '' });
       for (const d of cfg.destinations) if (d.warning) { send({ type: 'destination', id: d.id, state: 'warning', reason: d.warning }); audit.warn('transmissao', 'destino-suspeito', d.warning); }
