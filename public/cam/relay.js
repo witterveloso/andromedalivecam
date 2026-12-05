@@ -70,6 +70,21 @@
     const data = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv }, key, encoder.encode(JSON.stringify(object))));
     return concat([iv, data]);
   }
+  // 0.45.4: imagem e som pelo ponto de encontro (quando a ligação direta não abre, como no 5G atrás do CGNAT). Bytes crus, sem
+  // JSON: [IV 12][cifrado: tamanho do cabeçalho (2 bytes) + cabeçalho JSON + dados]. Mesma chave do convite, tópico próprio (/m).
+  async function sealBytes(key, header, bytes) {
+    const head = encoder.encode(JSON.stringify(header)), plain = new Uint8Array(2 + head.length + bytes.length);
+    plain[0] = head.length >> 8; plain[1] = head.length & 255; plain.set(head, 2); plain.set(bytes, 2 + head.length);
+    const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+    return concat([iv, new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv }, key, plain))]);
+  }
+  async function openBytes(key, bytes) {
+    if (bytes.length < 31) return null;
+    try {
+      const plain = new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12) }, key, bytes.subarray(12)));
+      const n = (plain[0] << 8) | plain[1]; return { header: JSON.parse(decoder.decode(plain.subarray(2, 2 + n))), bytes: plain.subarray(2 + n) };
+    } catch { return null; }
+  }
   async function open(key, bytes) {
     if (bytes.length < 29) return null;
     try { return JSON.parse(decoder.decode(await subtle().decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12) }, key, bytes.subarray(12)))); } catch { return null; }
@@ -109,6 +124,7 @@
     }
     schedule() { if (this.closed) return; clearTimeout(this.timer); this.timer = setTimeout(() => this.open(), this.retry); this.timer.unref?.(); this.retry = Math.min(15000, this.retry * 2); }
     send(bytes) { if (this.linked && this.ws?.readyState === 1) { this.ws.send(bytes); return true; } return false; }
+    backlog() { return this.ws?.bufferedAmount || 0; }
     subscribe(topic) { this.topics.add(topic); if (this.linked) this.send(mqtt.subscribe(this.packetId++ & 0xffff || 1, topic)); }
     close() { this.closed = true; clearTimeout(this.timer); clearInterval(this.ping); try { this.send(mqtt.disconnect()); this.ws?.close(); } catch { /* já fechado */ } }
   }
@@ -125,7 +141,7 @@
         this.topic = topic; this.key = key;
       if (this.closed) return; // fechado antes de terminar de preparar o canal
         this.brokers = brokers.map(url => new Broker(url, { WebSocketImpl, onMessage: (t, payload) => this.receive(t, payload), onState: () => this.stateChanged() }));
-        for (const b of this.brokers) b.subscribe(topic);
+        for (const b of this.brokers) { b.subscribe(topic); b.subscribe(topic + '/m'); }
       });
     }
     connected() { return this.brokers.filter(b => b.ready).length; }
@@ -136,7 +152,14 @@
       return new Promise(resolve => { const t = setTimeout(() => resolve(false), timeout); (this.waiters ||= []).push(() => { clearTimeout(t); resolve(true); }); });
     }
     async receive(topic, payload) {
-      if (topic !== this.topic || this.closed) return;
+      if (this.closed) return;
+      if (topic === this.topic + '/m') {
+        if (!this.mediaListeners?.size) return;
+        const m = await openBytes(this.key, payload); if (!m || m.header.from === this.role) return;
+        for (const fn of this.mediaListeners) fn(m.header, m.bytes);
+        return;
+      }
+      if (topic !== this.topic) return;
       const env = await open(this.key, payload); if (!env || env.from === this.role || typeof env.id !== 'string') return;
       if (this.seen.has(env.id)) return; this.seen.set(env.id, Date.now());
       if (this.seen.size > 500) for (const [id, t] of this.seen) { if (Date.now() - t > 60000) this.seen.delete(id); else break; }
@@ -148,9 +171,21 @@
       const bytes = mqtt.publish(this.topic, await seal(this.key, { ...body, id: randomHex(8), from: this.role, t: Date.now() }));
       return this.brokers.reduce((n, b) => n + (b.ready && b.send(bytes) ? 1 : 0), 0);
     }
+    onMedia(fn) { (this.mediaListeners ||= new Set()).add(fn); return () => this.mediaListeners.delete(fn); }
+    // Imagem/som: um mensageiro só (o primeiro conectado, fixo enquanto durar), para não multiplicar o envio pelo 4G/5G.
+    mediaBroker() {
+      if (this.media?.ready) return this.media;
+      this.media = this.brokers.find(b => b.ready) || null; return this.media;
+    }
+    // Quanto ainda falta sair pela conexão (bytes): o celular usa para baixar a qualidade e descartar quadros quando a rede aperta.
+    mediaBacklog() { return this.mediaBroker()?.backlog() ?? Infinity; }
+    async sendMedia(header, bytes) {
+      await this.ready; const b = this.mediaBroker(); if (this.closed || !b) return false;
+      return b.send(mqtt.publish(this.topic + '/m', await sealBytes(this.key, { ...header, from: this.role }, bytes)));
+    }
     reconnect() { for (const b of this.brokers) b.reconnect(); }
     close() { this.closed = true; this.listeners.clear(); for (const b of this.brokers) b.close(); }
   }
 
-  return { DEFAULT_BROKERS, Channel, mqtt, deriveChannel, seal, open, randomHex };
+  return { DEFAULT_BROKERS, Channel, mqtt, deriveChannel, seal, open, sealBytes, openBytes, randomHex };
 }));

@@ -2,6 +2,43 @@
 
 Pedido do operador, com quatro prints: o layout padrão, a barra de ajustes, os botões centralizados, a entrada de áudio USB e a página Funções.
 
+## 0.45.4 — câmera no 5G chega na mesa igual ao Wi-Fi
+
+### Por que o Wi-Fi chegava e o 5G não
+O link do GitHub só faz o **encontro**: a mesa e o celular trocam o convite por ele. Até agora a **imagem** não passava por esse caminho; ela ia direto do celular para o computador da mesa (WebRTC).
+- **No Wi-Fi da mesa**, os dois estão na mesma rede e se acham na hora.
+- **No 5G**, a operadora põe o celular atrás de um endereço compartilhado com milhares de aparelhos (CGNAT), e o roteador da mesa não deixa ninguém de fora entrar. A ligação direta não abre.
+
+Por isso o convite chegava e a imagem não. Antes, a única saída era abrir porta no roteador ou ter um servidor próprio.
+
+### Agora: a imagem segue pelo mesmo caminho do convite
+- Quando a ligação direta não abre em 10 s (ou falha), o app da câmera passa a mandar a **imagem e o som pelo mesmo ponto de encontro do link do GitHub**, sem o operador fazer nada:
+  - imagem em H.264 (VP8 de reserva), até 1280 px, 30 quadros/s;
+  - som em Opus, ou PCM em navegador sem codificador de áudio;
+  - tudo cifrado com a chave do convite.
+- O envio usa **um** servidor do ponto de encontro de cada vez, para não multiplicar o consumo do plano de dados.
+- A qualidade se ajusta sozinha à rede: quando a saída acumula, descarta quadros e baixa a taxa; quando folga, sobe de novo (de 0,3 a 2,5 Mbps).
+- Na mesa, essa câmera é uma câmera como as outras: monitores, AR, mosaico, Mixer (som em ON), gravação, recados.
+  - O canal mostra "pelo ponto de encontro".
+  - O celular mostra a taxa com "PONTO DE ENCONTRO".
+  - O log registra a troca.
+- Se a ligação direta abrir depois, a câmera volta para ela sozinha.
+
+### Limites, sem rodeio
+- **Atraso maior que no Wi-Fi**: algo como 0,3 a 1 s, porque passa por um servidor na internet. A ligação direta continua sendo usada sempre que abre.
+- **Os servidores públicos do ponto de encontro** (HiveMQ, EMQX e Mosquitto) não foram feitos para vídeo. Podem limitar a taxa em horário de pico; o app então baixa a qualidade para não travar.
+  - Para uso diário com 5G, o servidor da Rede Andrômeda da empresa (kit `cloud/`) é o caminho garantido.
+  - Ele já aceita o canal de imagem.
+- **Voz do intercom** (FALAR / SEGURE P/ FALAR) continua precisando da ligação direta. Os **recados escritos** funcionam pelo ponto de encontro.
+
+### Testado
+- Novo ensaio ponta a ponta (`test/cam-5g-e2e.cjs`), com a ligação direta do celular **bloqueada de propósito**, como o CGNAT faz:
+  - a imagem chegou na mesa em 1280×720 a 30 quadros/s, com conteúdo (não preta);
+  - o som chegou no Mixer em ON;
+  - a câmera foi ao AR e o recado do DTV chegou no celular.
+- Os ensaios do link do GitHub, da câmera ao vivo e do contato continuam passando. Testes automáticos: todos passando.
+- **Não testado** com um celular 5G real nem nos servidores públicos reais (este ambiente não alcança esses servidores). O ensaio usou o ponto de encontro da Rede Andrômeda local.
+
 ## 0.45.3 — Andrômeda Cam em pé já sai vertical; contato direto do DTV com o operador da câmera
 
 ### Celular em pé = imagem vertical desde o primeiro quadro

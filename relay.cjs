@@ -53,6 +53,8 @@ function createRelay({ hub, brokers = DEFAULT_BROKERS, onEvent = () => {}, WebSo
     if (channels.has(key)) return;
     const entry = { channel: new Channel({ inviteKey: key, role: 'desk', brokers, WebSocketImpl }), sessions: new Map() };
     entry.channel.on(env => handle(key, entry, env));
+    // Imagem e som que chegaram pelo ponto de encontro (ligação direta não abriu, ex.: 5G): vão para a mesa como a câmera daquela sessão.
+    entry.channel.onMedia((header, bytes) => { const s = typeof header?.sid === 'string' && entry.sessions.get(header.sid); if (!s) return; s.lastSeen = clock(); s.emit('media', header, bytes); });
     let last = -1;
     entry.channel.onstate = connected => { if (connected === last) return; if (!connected && last > 0) onEvent('warn', 'internet-sem-ponto', 'Ponto de encontro das câmeras indisponível; tentando de novo'); last = connected; };
     channels.set(key, entry);

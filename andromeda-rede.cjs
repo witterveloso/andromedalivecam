@@ -49,7 +49,7 @@ function createBroker({ onEvent = () => {}, trustProxy = false } = {}) {
         if (type === 1) { me.connected = true; ws.send(Buffer.from([0x20, 2, 0, 0])); }
         else if (type === 8) { // SUBSCRIBE
           const id = body.readUInt16BE(0); let o = 2; const codes = [];
-          while (o < body.length) { const t = str(body, o); o = t.next + 1; const ok = /^andromeda-live\/v1\/[0-9a-f]{16,64}$/.test(t.s) && me.subs.size < LIMITS.topics; codes.push(ok ? 0 : 0x80); if (ok) { me.subs.add(t.s); if (!topics.has(t.s)) topics.set(t.s, new Set()); topics.get(t.s).add(me); } }
+          while (o < body.length) { const t = str(body, o); o = t.next + 1; const ok = /^andromeda-live\/v1\/[0-9a-f]{16,64}(\/m)?$/.test(t.s) && me.subs.size < LIMITS.topics; codes.push(ok ? 0 : 0x80); if (ok) { me.subs.add(t.s); if (!topics.has(t.s)) topics.set(t.s, new Set()); topics.get(t.s).add(me); } }
           ws.send(pkt(0x90, Buffer.concat([Buffer.from([id >> 8, id & 255]), Buffer.from(codes)])));
         } else if (type === 10) { // UNSUBSCRIBE
           const id = body.readUInt16BE(0); let o = 2; while (o < body.length) { const t = str(body, o); o = t.next; me.subs.delete(t.s); topics.get(t.s)?.delete(me); }
