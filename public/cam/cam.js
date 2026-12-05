@@ -320,7 +320,10 @@ async function bitrate() {
   const e = params.encodings[0], fps = 30;
   e.maxBitrate = Math.max(1, Math.min(MAX_MBPS, Number(q('#bitrate').value) || 3)) * 1000000;
   e.maxFramerate = fps; e.priority = 'high'; e.networkPriority = 'high';
-  params.degradationPreference = 'maintain-framerate';
+  // 0.45.7: alta definição acima de tudo (pedido do operador): a imagem chega na resolução pedida (1080p/4K); se a rede
+  // apertar, o WebRTC segura a resolução e só então alivia os quadros.
+  e.scaleResolutionDownBy = 1;
+  params.degradationPreference = 'maintain-resolution';
   await sender.setParameters(params).catch(() => { delete e.priority; delete e.networkPriority; delete params.degradationPreference; return sender.setParameters(params); });
   const audio = p.pc.getSenders().find(s => s.track?.kind === 'audio'), ap = audio?.getParameters();
   if (ap?.encodings?.length) { ap.encodings[0].maxBitrate = 128000; ap.encodings[0].priority = 'high'; await audio.setParameters(ap).catch(() => {}); }
@@ -463,6 +466,20 @@ function opusBroadcast(sdp) {
   const add = cur => { const have = Object.fromEntries(cur.split(';').filter(Boolean).map(kv => kv.split('='))); return Object.entries({ ...have, ...want }).map(([k, v]) => k + '=' + v).join(';'); };
   return line.test(sdp) ? sdp.replace(line, (_, cur) => 'a=fmtp:' + pt + ' ' + add(cur)) : sdp.replace(new RegExp('(a=rtpmap:' + pt + ' opus\\/48000\\/2[^\\r\\n]*\\r?\\n)', 'i'), '$1a=fmtp:' + pt + ' ' + add('') + '\r\n');
 }
+// 0.45.7: imagem já sai em alta definição. Sem isso o WebRTC começa em ~300 kb/s e passa os primeiros segundos (ou minutos,
+// numa rede instável) em 180p–360p até "descobrir" a rede. A mesa responde e o celular lê do SDP da mesa o ponto de partida
+// (início, mínimo e teto da taxa), como fazem as câmeras de transmissão.
+function videoHD(sdp, maxMbps) {
+  const max = Math.round(Math.max(1, maxMbps) * 1000), start = Math.min(max, 6000), min = Math.min(max, 1500);
+  const want = { 'x-google-start-bitrate': String(start), 'x-google-min-bitrate': String(min), 'x-google-max-bitrate': String(max) };
+  const pts = [...sdp.matchAll(/a=rtpmap:(\d+) (H264|VP8|VP9|AV1)\/90000/gi)].map(m => m[1]);
+  for (const pt of pts) {
+    const line = new RegExp('a=fmtp:' + pt + ' ([^\\r\\n]*)');
+    const add = cur => { const have = Object.fromEntries(cur.split(';').filter(Boolean).map(kv => kv.split('='))); return Object.entries({ ...have, ...want }).map(([k, v]) => k + '=' + v).join(';'); };
+    sdp = line.test(sdp) ? sdp.replace(line, (_, cur) => 'a=fmtp:' + pt + ' ' + add(cur)) : sdp.replace(new RegExp('(a=rtpmap:' + pt + ' [^\\r\\n]*\\r?\\n)'), '$1a=fmtp:' + pt + ' ' + add('') + '\r\n');
+  }
+  return sdp;
+}
 // Troca de rede sem cair (Wi-Fi ↔ 4G/5G): refaz só o caminho da imagem, na mesma conexão com a mesa (a mesa troca a conexão
 // velha pela nova ao receber a oferta). Bem mais rápido que derrubar e reconectar tudo.
 async function repath(reason) {
@@ -537,7 +554,8 @@ async function message(m) {
   if (m.type === 'signal') {
     const p = cam.pcs.get(m.lane); if (!p) return;
     if (m.signal.description) {
-      await p.pc.setRemoteDescription(m.signal.description);
+      const desc = m.lane === 'media' && m.signal.description.type === 'answer' ? { type: 'answer', sdp: videoHD(m.signal.description.sdp, Math.min(MAX_MBPS, Number(q('#bitrate').value) || 5)) } : m.signal.description;
+      await p.pc.setRemoteDescription(desc);
       for (const ice of p.queue) await p.pc.addIceCandidate(ice);
       p.queue = [];
       if (m.lane === 'media') await bitrate();
@@ -561,7 +579,7 @@ const CHUNK = 30000; // pedaço de cada mensagem (os mensageiros públicos aceit
  * cortar a imagem; quando a rede folga por 20 s, sobe de novo até o que foi pedido. */
 const CLOUD_RUNGS = [
   { short: 2160, min: 6000000, start: 10000000, max: 20000000, levels: ['640033', '4D0033', '42E033'] },
-  { short: 1080, min: 2000000, start: 4000000, max: 8000000, levels: ['640028', '4D0028', '42E028'] },
+  { short: 1080, min: 1200000, start: 4000000, max: 8000000, levels: ['640028', '4D0028', '42E028'] },
   { short: 720, min: 600000, start: 2000000, max: 4000000, levels: ['64001F', '4D001F', '42E01F', '42001F'] },
 ];
 function cloudLadder() { const short = Number((q('#resolution').value || '1920x1080').split('x')[1]) || 1080; return CLOUD_RUNGS.filter(r => r.short <= short); }

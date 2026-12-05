@@ -189,7 +189,7 @@ async function checkPage() {
         mediaRecorder: typeof MediaRecorder === 'function' && MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus'),
       };
     })()`);
-    const ok = result.cells === 10 && result.broadcast && result.mosaic && result.ffmpegReady && result.mediaRecorder && result.tabs.includes('Transmissão');
+    const ok = result.cells === 10 && result.broadcast && result.mosaic && result.ffmpegReady && result.mediaRecorder && result.tabs.some(t => t.toUpperCase() === 'TRANSMISSÃO');
     try { fs.writeFileSync(smoke.replace(/\.json$/, '') + '.png', (await win.webContents.capturePage()).toPNG()); } catch { /* captura opcional */ }
     report({ ok, ...result, porta: PORT, aceleracao: gpuOff ? 'desligada' : 'ligada', ffmpeg: require('../encoder.cjs').findFFmpeg(), cloudGateway: process.env.ANDROMEDA_CLOUD_URL || null, logDir: process.env.ANDROMEDA_LOG_DIR, platform: process.platform + '-' + process.arch, electron: process.versions.electron });
   } catch (e) { report({ ok: false, error: e.message }); }

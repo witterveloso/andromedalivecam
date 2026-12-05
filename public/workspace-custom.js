@@ -14,8 +14,8 @@
  // Segunda tela: painéis marcados para ela vivem numa janela própria (no programa instalado, abre no outro monitor).
  // Com a janela fechada eles ficam guardados aqui, ocultos, e continuam funcionando.
  const secondHolder=make('div','second-holder');secondHolder.hidden=true;document.body.append(secondHolder);
- const pages={operation:grid,configuration,transmission,effects:effectsPage,second:secondHolder};
- const pageNames={operation:'Operação',second:'Segunda tela',configuration:'Câmera',transmission:'Transmissão',effects:'Funções'};
+ const pages={operation:grid,configuration,transmission,effects:effectsPage,ajuste:ajustePage,second:secondHolder};
+ const pageNames={operation:'Operação',second:'Segunda tela',configuration:'Câmera',transmission:'Transmissão',effects:'FUNÇÕES',ajuste:'AJUSTE'};
  // Gaveta da Operação (layout Estúdio): os painéis de apoio (mixer, VT, trilha, controle de câmera, intercom) ficam em abas
  // presas embaixo da tela. Um clique abre o painel por cima da mesa; outro clique (ou Esc) recolhe. A superfície de corte
  // (monitores, câmeras, comandos, CUT/AUTO/T-bar) cabe inteira numa tela, sem rolagem, como numa mesa de corte física.
@@ -37,7 +37,7 @@
  const operationVisible=()=>!operation.hidden&&getComputedStyle(operation).display!=='none';
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drawerOpen&&!e.target?.closest?.('input,select,textarea')){drawerOpen=null;try{localStorage.setItem(DRAWER_KEY,'')}catch{/* sem armazenamento */}paintDrawer()}});
  setInterval(()=>{const hide=(!items.some(i=>i.page==='drawer'&&!i.operatorHidden)&&!editing)||!operationVisible();if(drawer.hidden!==hide)paintDrawer()},500);
- const definitions=[['preview','Preview',$('#monPreview'),'operation','half'],['program','PGM / AR',programCard,'operation','half'],['cameras','Câmeras',multiview,'operation','full'],['cut','Corte e transições',controls,'operation','full'],['bus','Comandos',bus,'operation','full'],['layers','Áudio master',fxQuick,'operation','full'],['vt','VT · Playlist',typeof vtPanel!=='undefined'?vtPanel:null,'operation','full'],['camctl','Controle de câmera',typeof camCtlPanel!=='undefined'?camCtlPanel:null,'operation','full'],['trilha','Trilha · Música de fundo',window.trilhaPanel||null,'operation','full'],['intercom','Intercom',intercom,'operation','full'],['audio','Mixer de áudio',audioPanel,'operation','full'],['marks','Posições de câmera',(()=>{let el=document.getElementById('marksDock');if(!el){el=document.createElement('section');el.id='marksDock';el.className='marks-dock'}return el})(),'operation','full'],['camera-links','Convites Andromeda Cam',camSettings,'configuration','full'],['blackmagic','Entradas Blackmagic',bmPanel,'configuration','full'],['transport','Codificador',transportPanel,'transmission','full'],['destinations','Destinos',$('.stream-panel'),'transmission','full'],['events','Eventos',$('.events'),'configuration','full'],['fx-editor','Ajustes GC / PiP',$('.effects-editor'),'effects','half'],['fx-preview','Prévia dos efeitos',$('.effects-preview'),'effects','half'],['remote','Mesa na nuvem',$('.remote-panel'),'configuration','full']];
+ const definitions=[['preview','Preview',$('#monPreview'),'operation','half'],['program','PGM / AR',programCard,'operation','half'],['cameras','Câmeras',multiview,'operation','full'],['cut','Corte e transições',controls,'operation','full'],['bus','Comandos',bus,'operation','full'],['layers','Áudio master',fxQuick,'operation','full'],['vt','VT · Playlist',typeof vtPanel!=='undefined'?vtPanel:null,'operation','full'],['camctl','Controle de câmera',typeof camCtlPanel!=='undefined'?camCtlPanel:null,'operation','full'],['trilha','Trilha · Música de fundo',window.trilhaPanel||null,'operation','full'],['intercom','Intercom',intercom,'operation','full'],['audio','Mixer de áudio',audioPanel,'operation','full'],['camera-links','Convites Andromeda Cam',camSettings,'configuration','full'],['blackmagic','Entradas Blackmagic',bmPanel,'configuration','full'],['transport','Codificador',transportPanel,'transmission','full'],['destinations','Destinos',$('.stream-panel'),'transmission','full'],['events','Eventos',$('.events'),'configuration','full'],['fx-editor','Ajustes GC / PiP',$('.effects-editor'),'ajuste','half'],['fx-preview','Prévia dos efeitos',$('.effects-preview'),'ajuste','half'],['remote','Mesa na nuvem',$('.remote-panel'),'configuration','full']];
  // [coluna, linha, largura, altura] na grade de 48 × 48 (uma tela).
  const PRESETS={
   // Estúdio (padrão 0.37): uma tela só, como uma mesa de corte. PREVIEW e PGM grandes, áudio master ao lado; câmeras e corte
@@ -45,7 +45,7 @@
   // Estúdio (padrão 0.45, desenho do operador): PREVIEW e PGM lado a lado, câmeras embaixo; áudio master e Comandos à direita.
   // Ajustes de apoio (VT, Trilha, Mixer) ficam na barra de baixo e entram em cena com um clique. Corte e transições, posições,
   // controle de câmera e intercom ficam em Funções (voltam para a Operação com um toque). Todo ajuste novo entra na barra.
-  estudio:{name:'Estúdio · padrão Andrômeda (recomendado)',rects:{preview:[0,0,17,22],program:[17,0,17,22],layers:[34,0,14,17],cameras:[0,22,34,26],bus:[34,17,14,31]},drawer:['vt','trilha','audio'],funcoes:['cut','marks','camctl','intercom'],newTo:'drawer'},
+  estudio:{name:'Estúdio · padrão Andrômeda (recomendado)',rects:{preview:[0,0,17,22],program:[17,0,17,22],layers:[34,0,14,17],cameras:[0,22,34,26],bus:[34,17,14,31]},drawer:['vt','trilha','audio'],funcoes:['cut','camctl','intercom'],newTo:'drawer'},
   piano:{name:'Broadcast',rects:{preview:[0,0,20,22],program:[20,0,20,22],layers:[40,0,8,22],cut:[0,42,48,6],cameras:[0,22,32,20],bus:[32,22,16,20],audio:[0,48,28,18],intercom:[28,48,20,18],vt:[0,66,20,22],camctl:[20,66,28,22],trilha:[0,88,48,28]}},
   // Padrão: comandos à esquerda, PREVIEW e PGM no meio, áudio master à direita.
   padrao:{name:'Padrão · monitores menores',rects:{bus:[0,0,13,18],preview:[13,0,12,18],program:[25,0,12,18],layers:[37,0,11,18],cameras:[0,18,48,21],cut:[0,39,48,9],audio:[0,48,28,18],intercom:[28,48,20,18],vt:[0,66,20,22],camctl:[20,66,28,22],trilha:[0,88,48,28]}},
@@ -134,12 +134,12 @@
  function deleteSaved(){if(!currentModel.startsWith('meu:'))return;const i=Number(currentModel.slice(4)),l=savedLayouts[i];if(!l)return;savedLayouts.splice(i,1);storeSaved();currentModel='';paintModels();$('#layoutMessage').textContent='Layout "'+l.name+'" excluído. A mesa continua com a arrumação atual.';flash('Layout "'+l.name+'" excluído.')}
  const flashBox=make('span','free-flash');flashBox.setAttribute('role','status');let flashTimer=null;editBar.append(flashBox);
  function flash(text){flashBox.textContent=text;clearTimeout(flashTimer);flashTimer=setTimeout(()=>{flashBox.textContent=''},4000)}
- const navButton=make('button','','Personalizar');navButton.id='layoutNavButton';navButton.onclick=()=>{openWorkspace('operation');setEditing(!editing)};nav.append(navButton);
+ const navButton=make('button','','PERSONALIZAR');navButton.id='layoutNavButton';navButton.onclick=()=>{openWorkspace('operation');setEditing(!editing)};nav.append(navButton);
  let editing=false,drag=null,rowPx=20;
  function snapshot(){return {version:3,items:items.map(({id,page,width,order,rect,scale,operatorHidden})=>({id,page,width,order,rect,operatorHidden:!!operatorHidden,...(scale?{scale}:{})}))}}
  function validRect(r){return r===null||(r&&[r.x,r.y,r.w,r.h].every(Number.isInteger)&&r.x>=0&&r.y>=0&&r.y<1000&&r.w>=MIN_W&&r.h>=MIN_H&&r.h<=400&&r.x+r.w<=COLS)}
- function validate(data){if(data?.version!==3||!Array.isArray(data.items)||!data.items.length||data.items.length>items.length)throw Error('Layout inválido');const seen=new Set();for(const r of data.items){if(!byId(r.id)||seen.has(r.id)||!pages[r.page]||!['half','full'].includes(r.width)||!Number.isFinite(r.order)||!validRect(r.rect)||(r.page==='operation'&&!r.rect)||(r.scale!==undefined&&!(Number.isInteger(r.scale)&&r.scale>=SCALE_MIN&&r.scale<=SCALE_MAX)))throw Error('Painel inválido');seen.add(r.id)}return data}
- function load(data){validate(data);for(const r of data.items){const item=byId(r.id);Object.assign(item,{operatorHidden:r.operatorHidden===true,page:r.page,width:r.width,order:r.order,rect:r.rect&&{...r.rect}});if(item.scaleOut)item.scale=r.scale||SCALE_MAX}
+ function validate(data){/* 0.45.7: painel que deixou de existir (ex.: Posições de câmera) é ignorado, sem perder o layout salvo. */if(Array.isArray(data?.items))data.items=data.items.filter(r=>byId(r.id));if(data?.version!==3||!Array.isArray(data.items)||!data.items.length||data.items.length>items.length)throw Error('Layout inválido');const seen=new Set();for(const r of data.items){if(!byId(r.id)||seen.has(r.id)||!pages[r.page]||!['half','full'].includes(r.width)||!Number.isFinite(r.order)||!validRect(r.rect)||(r.page==='operation'&&!r.rect)||(r.scale!==undefined&&!(Number.isInteger(r.scale)&&r.scale>=SCALE_MIN&&r.scale<=SCALE_MAX)))throw Error('Painel inválido');seen.add(r.id)}return data}
+ function load(data){validate(data);for(const r of data.items){const item=byId(r.id);Object.assign(item,{operatorHidden:r.operatorHidden===true,page:item.defaultPage==='ajuste'&&r.page==='effects'?'ajuste':r.page,width:r.width,order:r.order,rect:r.rect&&{...r.rect}});if(item.scaleOut)item.scale=r.scale||SCALE_MAX}
   // Página Câmera: o convite do Andrômeda Cam vem sempre antes das entradas Blackmagic, mesmo com layout salvo de outra versão.
   const camLinks=byId('camera-links'),bmItem=byId('blackmagic');if(camLinks&&bmItem&&camLinks.page===bmItem.page&&camLinks.order>bmItem.order)camLinks.order=bmItem.order-.5}
  let applying=false;
@@ -284,17 +284,20 @@
  document.addEventListener('pointerup',e=>{if(!tabDrag)return;const {item,moved}=tabDrag;tabDrag=null;ghost.hidden=true;grid.classList.remove('drop-target');if(!moved)return;tabDragged=true;setTimeout(()=>{tabDragged=false},0);
   const r=grid.getBoundingClientRect();if(e.clientY<r.top||overBar(e))return;const {cw}=cell(item),x=Math.floor((e.clientX-r.left)/cw)-8,y=Math.floor((e.clientY-r.top)/rowPx)-1;placeOnGrid(item,x,y)});
  // Funções: o que saiu da Operação (painéis e botões de Comandos) volta daqui.
- const funcs=make('section','funcs-return');funcs.innerHTML='<h2>Funções da Operação (fora da tela de Operação)</h2><p>Ajustes tirados da tela de Operação ficam aqui, funcionando. Toque em <b>Voltar para a Operação</b> e o ajuste volta para a barra de baixo; no <b>Personalizar</b>, arraste a aba da barra para a mesa se quiser o painel fixo na tela. Para tirar um ajuste da Operação: Personalizar → ✕ no título do painel.</p><div class="funcs-list"></div>';
+ const funcs=make('section','funcs-return');funcs.innerHTML='<h2>FUNÇÕES · fora da tela de Operação</h2><p>Ajustes tirados da tela de Operação ficam aqui, funcionando. Toque em <b>Voltar para a Operação</b> e o ajuste volta para a barra de baixo; no <b>Personalizar</b>, arraste a aba da barra para a mesa se quiser o painel fixo na tela. Para tirar um ajuste da Operação: Personalizar → ✕ no título do painel.</p><div class="funcs-list"></div>';
  effectsPage.prepend(funcs);
  function paintFuncs(){const list=funcs.querySelector('.funcs-list'),rows=[];
-  for(const item of items.filter(i=>(i.page==='effects'&&i.defaultPage!=='effects')||i.operatorHidden)){const b=make('button','','Voltar para a Operação');b.type='button';b.onclick=()=>sendToBar(item);const row=make('div','funcs-row');row.append(make('strong','',item.title),make('small','',item.operatorHidden?'oculto':'painel'),b);rows.push(row)}
+  for(const item of items.filter(i=>i.page==='effects'||i.operatorHidden)){const b=make('button','','Voltar para a Operação');b.type='button';b.onclick=()=>sendToBar(item);const row=make('div','funcs-row');row.append(make('strong','',item.title),make('small','',item.operatorHidden?'oculto':'painel'),b);rows.push(row)}
   const prod=window.andromedaCommands;if(prod)for(const c of prod.COMMANDS.filter(c=>prod.layout().hidden.includes(c.id))){const b=make('button','','Voltar aos Comandos');b.type='button';b.onclick=()=>{prod.setVisible(c.id,true);paintFuncs()};const row=make('div','funcs-row');row.append(make('strong','',c.name()),make('small','','botão de Comandos'),b);rows.push(row)}
   if(!rows.length)rows.push(make('p','funcs-empty','Tudo está na Operação.'));
   const sig=rows.map(r=>r.textContent).join('|');if(list.dataset.sig!==sig){list.dataset.sig=sig;list.replaceChildren(...rows)}}
- // 0.45.2: em Funções, GC, logotipo e janela vêm primeiro; as funções tiradas da Operação ficam depois, num bloco próprio.
- function arrangeEffects(){const head=effectsPage.querySelector('.effects-header'),bench=effectsPage.querySelector('.effects-workbench');
-  const fxShells=items.filter(i=>i.page==='effects'&&i.defaultPage==='effects').map(i=>i.shell),opShells=items.filter(i=>i.page==='effects'&&i.defaultPage!=='effects').map(i=>i.shell);
-  const want=[head,bench,...fxShells,funcs,...opShells].filter(Boolean),now=[...effectsPage.children].filter(c=>want.includes(c));
+ // 0.45.7: AJUSTE guarda GC, logotipo, arte e janela; FUNÇÕES guarda o que fica fora da Operação (corte e transições,
+ // controle de câmera, intercom), com "Voltar para a Operação".
+ function arrangeEffects(){const head=ajustePage.querySelector('.effects-header'),bench=ajustePage.querySelector('.effects-workbench'),arte=ajustePage.querySelector('.ajuste-arte');
+  const fxShells=items.filter(i=>i.page==='ajuste').map(i=>i.shell),opShells=items.filter(i=>i.page==='effects').map(i=>i.shell);
+  const wantA=[head,bench,...fxShells,arte].filter(Boolean),nowA=[...ajustePage.children].filter(c=>wantA.includes(c));
+  if(nowA.length!==wantA.length||nowA.some((c,k)=>c!==wantA[k]))ajustePage.append(...wantA);
+  const want=[funcs,...opShells],now=[...effectsPage.children].filter(c=>want.includes(c));
   if(now.length!==want.length||now.some((c,k)=>c!==want[k]))effectsPage.append(...want)}
  const baseRender=render;render=function(){baseRender();arrangeEffects();paintFuncs()};arrangeEffects();
  setInterval(()=>{if(!effectsPage.hidden)paintFuncs()},1000);paintFuncs();

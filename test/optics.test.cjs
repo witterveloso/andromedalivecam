@@ -39,7 +39,7 @@ test('camera controls: parameter bar over the image, slider zoom with programmed
 
 test('the camera keeps motion fluid and applies settings live', () => {
   const cam = read('docs/cam.js'), optics = read('docs/optics.js'), html = read('docs/index.html');
-  assert.match(cam, /degradationPreference = 'maintain-framerate'/, 'frame rate first when the network or CPU is tight');
+  assert.match(cam, /degradationPreference = 'maintain-resolution'/, '0.45.7: alta definição primeiro (pedido do operador)'); assert.match(cam, /x-google-start-bitrate/, 'começa já em alta taxa');
   assert.match(cam, /e\.maxFramerate = fps/);
   assert.match(cam, /preferHardwareCodec\(pc\)/, 'hardware H.264 preferred on phones');
   assert.match(cam, /q\('#resolution'\)\.onchange = q\('#fps'\)\.onchange = \(\) => \{ if \(cam\.running\) applyFormat\(\)/, 'resolution and fps apply while live');
