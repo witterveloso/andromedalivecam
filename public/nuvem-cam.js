@@ -115,6 +115,10 @@
     if (meta.k === 'v') video(st, meta, whole); else audio(st, meta, whole);
   }
 
+  // 0.45.6: a mesa confirma ao celular, a cada 2 s, quanto recebeu pelo ponto de encontro. Sem confirmação, o celular troca de
+  // mensageiro (a mesa pode não alcançar o que ele escolheu) até achar um que chegue.
+  setInterval(() => { for (const [slot, st] of slots) camSend({ type: 'cloud-ack', slot, bytes: st.bytes, frames: st.frames }); }, 2000);
+
   window.andromedaNuvem = {
     chunk,
     on(m) {

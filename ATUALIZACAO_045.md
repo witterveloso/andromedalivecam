@@ -2,6 +2,32 @@
 
 Pedido do operador, com quatro prints: o layout padrão, a barra de ajustes, os botões centralizados, a entrada de áudio USB e a página Funções.
 
+## 0.45.6 — a imagem da câmera chega à mesa por qualquer rede
+
+Pedido do operador, com o log da mesa: "o celular conecta pelo link do GitHub; a mesa, em qualquer rede, recebe o sinal independente da conexão do celular. Do jeito que está, o sinal não chega."
+
+**O que o log mostrou:**
+- A mesa registrou "CAM 1 conectou" e "imagem chegando pelo ponto de encontro", mas a imagem não aparecia.
+- O mesmo log trazia duas vezes "Ponto de encontro das câmeras indisponível": a mesa estava sem acesso a dois dos mensageiros públicos do ponto de encontro.
+
+**A causa:**
+- A conversa (convite, conectou, recados) vai por todos os mensageiros ao mesmo tempo, então passa se a mesa alcança pelo menos um.
+- A imagem vai por um mensageiro só, para não multiplicar o envio pelo 4G/5G. O celular escolhia o primeiro que ele mesmo conseguia, sem saber se a mesa alcançava aquele.
+- Quando escolhia um que a mesa não alcança, a câmera aparecia conectada, mas a imagem se perdia no caminho.
+
+**A correção:**
+- O celular manda a imagem pelo mensageiro por onde ouviu a mesa mais recentemente, ou seja, um que os dois lados alcançam.
+- A mesa confirma ao celular, a cada 2 s, quanto recebeu.
+- Se em 6 s nada novo chegar, o celular deixa aquele mensageiro de lado por 60 s e troca sozinho por outro.
+
+**Testes:**
+- Novo `test/cam-mensageiro-e2e.cjs` reproduz o log: a mesa só alcança o mensageiro B e o celular também alcança o A.
+- Com o código da 0.45.5, a imagem não chega (o mesmo defeito do log). Com a 0.45.6, chega em 1920×1080 e fica estável.
+- Novo `test/mensageiro-imagem.test.cjs` confere a escolha e a troca de mensageiro.
+- Todos os outros testes (228 unitários e 5 e2e de câmera) passam.
+
+**Limite honesto:** testado com mensageiros simulados, não com os públicos reais nem com o 5G da operadora.
+
 ## 0.45.5 — 5G estável e imagem em 1080p / 4K por qualquer rede
 
 Pedido do operador (com vídeo da tela): "em 5G o sinal está instável, a imagem chega mas não sustenta" e "prepare para que a imagem chegue em 1920x1080 e 4K, em Wi-Fi ou 5G".

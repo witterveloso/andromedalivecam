@@ -533,6 +533,7 @@ async function message(m) {
   if (m.type === 'control') { window.AndromedaOptics?.remote(m); return; }
   if (m.type === 'note') { showNote(m); return; }
   if (m.type === 'cloud-key') { cloud.forceKey = true; return; }
+  if (m.type === 'cloud-ack') { if (m.bytes > (cloud.ackBytes || 0) || m.bytes < (cloud.ackBytes || 0) - 1e6) { cloud.ackBytes = m.bytes; cloud.ackAt = Date.now(); } return; }
   if (m.type === 'signal') {
     const p = cam.pcs.get(m.lane); if (!p) return;
     if (m.signal.description) {
@@ -637,6 +638,13 @@ async function startCloud(reason) {
     try { cloud.enc.encode(frame, { keyFrame: key }); } finally { frame.close(); }
   }, 1000 / 30);
   startCloudAudio();
+  // 0.45.6: a mesa confirma o que recebe. Se em 6 s nada novo chegou lá, o mensageiro escolhido não alcança a mesa: troca.
+  cloud.ackAt = Date.now(); cloud.ackBytes = 0;
+  cloud.watch = setInterval(() => {
+    if (!cloud.on || cloud.sent < 50000 || Date.now() - cloud.ackAt < 6000) return;
+    const next = cam.channel?.rotateMedia?.(); cloud.ackAt = Date.now(); cloud.forceKey = true; cloud.rotations = (cloud.rotations || 0) + 1;
+    say(next ? 'A mesa não estava recebendo a imagem por este caminho. Trocando de caminho do ponto de encontro…' : 'A mesa ainda não confirmou a imagem. Tentando de novo…', 'warn');
+  }, 2000);
   send({ type: 'cloud', on: true, w: cloud.w, h: cloud.h, codec: cloud.config.codec });
   say('Imagem seguindo pelo ponto de encontro (a ligação direta não abriu nesta rede' + (reason === 'failed' ? '' : ', como no 5G') + '): ' + cloudLabel() + '. A qualidade sobe sozinha até a pedida se a rede aguentar.', 'ok');
 }
@@ -689,7 +697,7 @@ function startCloudAudio() {
 }
 function stopCloud(reason) {
   if (!cloud.on) return;
-  cloud.on = false; cam.cloud = false; clearInterval(cloud.timer);
+  cloud.on = false; cam.cloud = false; clearInterval(cloud.timer); clearInterval(cloud.watch);
   try { cloud.enc?.close(); } catch { /* fechado */ } cloud.enc = null;
   const a = cloud.audio; if (a) { try { a.proc.onaudioprocess = null; a.src.disconnect(); a.proc.disconnect(); a.mute.disconnect(); a.aenc?.close(); } catch { /* fechado */ } cloud.audio = null; }
   clearTimeout(cam.backToDirect);
