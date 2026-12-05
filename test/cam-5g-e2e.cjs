@@ -9,6 +9,7 @@
 const assert = require('node:assert/strict'), http = require('node:http'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('SKIP: Playwright ausente'); process.exit(0); }
 const { createBridge } = require('../server.cjs'), { createAudit } = require('../audit.cjs'), { startRede } = require('../andromeda-rede.cjs');
+const K4 = process.env.CAM_5G_4K === '1';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return; await wait(200); } throw Error('tempo esgotado: ' + what); };
 const DOCS = path.join(__dirname, '..', 'docs'), TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
@@ -24,7 +25,7 @@ const DOCS = path.join(__dirname, '..', 'docs'), TYPES = { '.html': 'text/html; 
     await until(async () => { try { return (await fetch('http://localhost:3290/api/session')).ok; } catch { return false; } }, 15000, 'mesa');
     const desk = await (await browser.newContext({ permissions: ['microphone'] })).newPage();
     desk.on('pageerror', e => errors.push('mesa: ' + e.message)); await desk.goto('http://localhost:3290/'); await desk.waitForTimeout(1500);
-    const inv = await desk.evaluate(async () => { const s = await (await fetch('/api/session')).json(); return (await fetch('/api/cam/invite', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Andromeda-Token': s.token }, body: JSON.stringify({ slot: 0, name: 'CAM 1', profile: { width: 1920, height: 1080, fps: 30, bitrate: 4 } }) })).json(); });
+    const inv = await desk.evaluate(async K4 => { const s = await (await fetch('/api/session')).json(); return (await fetch('/api/cam/invite', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Andromeda-Token': s.token }, body: JSON.stringify({ slot: 0, name: 'CAM 1', profile: K4 ? { width: 3840, height: 2160, fps: 30, bitrate: 16 } : { width: 1920, height: 1080, fps: 30, bitrate: 4 } }) })).json(); }, K4);
     // "5G": a ligação direta celular ↔ mesa nunca abre (CGNAT da operadora + roteador fechado). Só o ponto de encontro passa.
     const camCtx = await browser.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 900, height: 500 } });
     await camCtx.addInitScript(b => {
@@ -44,6 +45,14 @@ const DOCS = path.join(__dirname, '..', 'docs'), TYPES = { '.html': 'text/html; 
     const st = await desk.evaluate(() => window.andromedaNuvem.stats(0));
     const fps = (st.frames - a) / 3;
     assert.ok(fps >= 10, 'imagem em movimento contínuo (' + fps.toFixed(1) + ' quadros/s)');
+    // 0.45.5: estável — durante 8 s a câmera não pisca DESLIGADA nem perde o quadro (amostra a cada 200 ms).
+    const flaps = await desk.evaluate(async () => { let bad = 0; for (let i = 0; i < 40; i++) { if (cams[0].conn === false || !media[0]?.element?.videoWidth) { bad++; window.__flap = (window.__flap || []).concat([[i, cams[0].conn, media[0]?.element?.videoWidth, media[0]?.cloud]]); } await new Promise(r => setTimeout(r, 200)); } return bad; });
+    assert.equal(flaps, 0, 'câmera estável no 5G, sem DESLIGADA ' + JSON.stringify(await desk.evaluate(() => window.__flap)));
+    // 0.45.5: convite em 1080p → no caminho do 5G a imagem chega em 1080p (não mais 720p).
+    const big = await desk.evaluate(() => { const s = window.andromedaNuvem.stats(0); return Math.min(s.w, s.h); });
+    assert.ok(big >= 1080, 'imagem do 5G em 1080p (lado menor ' + big + ')');
+    // 4K pedido (CAM_5G_4K=1): começa em 1080p e sobe sozinho para 4K quando a rede aguenta.
+    if (K4) { await until(async () => (await desk.evaluate(() => { const s = window.andromedaNuvem.stats(0); return Math.min(s.w, s.h); })) >= 2160, 120000, 'subir para 4K'); await wait(3000); const s4 = await desk.evaluate(() => window.andromedaNuvem.stats(0)); console.log('4K pelo ponto de encontro: ' + s4.w + '×' + s4.h + ' ' + s4.codec); }
     // O quadro que chega é a imagem da câmera (não preto): mede o brilho num canvas.
     const lit = await desk.evaluate(() => { const v = media[0].element, c = document.createElement('canvas'); c.width = 64; c.height = 36; const x = c.getContext('2d'); x.drawImage(v, 0, 0, 64, 36); const d = x.getImageData(0, 0, 64, 36).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2]; return s / (d.length / 4) / 3; });
     assert.ok(lit > 10, 'imagem com conteúdo (brilho médio ' + lit.toFixed(0) + ')');
