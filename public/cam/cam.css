@@ -748,3 +748,18 @@ body[data-params="closed"] .params-row { display: none !important; }
   body[data-params="closed"][data-run="live"] .hud, body[data-params="closed"][data-run="test"] .hud { padding-left: var(--params-l); }
 }
 @media (orientation: portrait) { .params-tab { margin-top: 6px; } }
+
+/* 0.45.3 · Recado do DTV: grande, no meio da tela, com resposta de um toque. */
+.dtv-note { position: fixed; z-index: 9; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100vw - 32px)); margin: 0;
+  display: grid; gap: 10px; padding: 14px; border-radius: 10px; background: rgba(20, 8, 40, .94); border: 2px solid #b57bff; color: #fff;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .6); text-align: center; }
+.dtv-note[hidden] { display: none; }
+.dtv-note.flash { animation: dtv-note-in .5s ease-out 2; }
+@keyframes dtv-note-in { 0% { box-shadow: 0 0 0 0 rgba(181, 123, 255, .9); } 100% { box-shadow: 0 0 0 18px rgba(181, 123, 255, 0); } }
+.dtv-note-from { margin: 0; color: #e3ccff; font: 800 11px/1 var(--sans); letter-spacing: .16em; }
+.dtv-note-text { margin: 0; font: 800 clamp(20px, 6vw, 30px)/1.15 var(--sans); letter-spacing: .02em; overflow-wrap: anywhere; }
+.dtv-replies { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.dtv-replies button { min-height: 46px; padding: 0 4px; border: 1px solid rgba(255, 255, 255, .28); border-radius: 6px; background: rgba(255, 255, 255, .08);
+  color: #fff; font: 800 12px/1 var(--sans); letter-spacing: .06em; }
+.dtv-replies button:active { background: #7c4dff; }
+.dtv-replies button.bad { border-color: rgba(255, 77, 94, .7); color: #ffd6da; }
