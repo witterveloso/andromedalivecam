@@ -61,7 +61,8 @@ function fatal(title, detail) {
 // Modo nuvem (câmeras por 4G/5G pelo gateway): o mesmo mesa-cloud.env gerado por cloud/configure.py,
 // copiado para a pasta de dados do programa. Só variáveis ANDROMEDA_* são aceitas.
 function loadCloudConfig(data) {
-  const file = path.join(data, 'mesa-cloud.env');
+  // O Bloco de Notas costuma salvar como "mesa-cloud.env.txt": aceita os dois nomes.
+  const file = ['mesa-cloud.env', 'mesa-cloud.env.txt'].map(n => path.join(data, n)).find(f => fs.existsSync(f));
   let text; try { text = fs.readFileSync(file, 'utf8'); } catch { return null; }
   for (const line of text.split(/\r?\n/)) {
     const m = line.match(/^\s*(ANDROMEDA_[A-Z_]+)\s*=\s*(.*?)\s*$/);

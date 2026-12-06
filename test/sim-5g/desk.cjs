@@ -3,7 +3,7 @@ const R=require('path').join(__dirname,'..','..')+'/', D=__dirname, { chromium }
 const { createBridge } = require(R+'server.cjs');
 (async()=>{
   const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),'mesa-'));
-  const bridge=createBridge({dataDir,port:3180,relayBrokers:['ws://203.0.113.5:34950/mqtt'],camPage:'https://203.0.113.5:3191/'});bridge.listen();await bridge.ready();
+  const bridge=createBridge({dataDir,port:3180,relayBrokers:[process.env.SIM_BROKER||'ws://203.0.113.5:34950/mqtt'],camPage:'https://203.0.113.5:3191/'});bridge.listen();await bridge.ready();
   const b=await chromium.launch({args:['--no-proxy-server']});const logs=[];
   try{
     const desk=await b.newPage();desk.on('pageerror',e=>logs.push('[mesa ERRO] '+e.message));

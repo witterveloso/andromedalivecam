@@ -1,12 +1,16 @@
 """Run ON THE LINUX VPS: generates private runtime config, never commits secrets."""
 from pathlib import Path
-import secrets,re,ipaddress,os
-from urllib.parse import urlsplit
+import secrets,re,ipaddress,os,urllib.request
 root=Path(__file__).resolve().parent
 if any((root/name).exists() for name in ['.env','mesa-cloud.env']): raise SystemExit('Configuração já existe. Faça backup e revise antes de recriar.')
-domain=input('Domínio do servidor (ponto de encontro do PONTO), sem https://: ').strip()
-turn=input('Domínio TURN, sem protocolo: ').strip()
-ip=input('IPv4 público do VPS (diretamente atribuído à interface): ').strip()
+domain=input('Endereço do servidor, sem https:// (ex.: cam.andromedalive.com.br): ').strip().lower()
+turn=input('Endereço da retransmissão (Enter = o mesmo de cima): ').strip().lower() or domain
+# IP público: sugerido automaticamente. Na Oracle/AWS o IP público não fica na placa de rede do servidor (NAT 1:1),
+# e tudo bem: a retransmissão escuta em todos os endereços e anuncia o IP público.
+guess=''
+try: guess=urllib.request.urlopen('https://api.ipify.org',timeout=5).read().decode().strip()
+except Exception: pass
+ip=input('IPv4 público do servidor'+(f' (Enter = {guess})' if guess else '')+': ').strip() or guess
 for host in [domain,turn]:
  if not re.fullmatch(r'(?=.{1,253}$)[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?',host):raise SystemExit('Domínio inválido')
 if not ipaddress.IPv4Address(ip).is_global:raise SystemExit('Informe um IPv4 público')
@@ -18,4 +22,4 @@ files={'.env':f'CAM_DOMAIN={domain}\nTURN_HOST={turn}\nPUBLIC_IP={ip}\nTURN_SECR
 for name,content in files.items():
  path=root/name;fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
  with os.fdopen(fd,'w') as out:out.write(content)
-print('Configurações criadas. Transfira mesa-cloud.env com segurança para a pasta da mesa. Não envie esse arquivo a ninguém.')
+print('Configurações criadas. Leve mesa-cloud.env para a pasta da mesa. Não envie esse arquivo a ninguém.')

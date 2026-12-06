@@ -14,7 +14,7 @@ Precisa de root, `iproute2`, `iptables` e o Playwright com Chromium.
 | `sudo ./scenario.sh semupnp` | 5G, roteador sem UPnP | vídeo **não** chega; a mesa e o celular explicam o motivo |
 | `sudo ./scenario.sh upnp` | 5G, roteador com UPnP (abre a porta 3478) | vídeo chega pela retransmissão da mesa |
 | `sudo ./wifi.sh` | celular no mesmo Wi-Fi da mesa | vídeo chega direto |
-| `sudo TURN_SECRET=… ANDROMEDA_TURN_SECRET=… ANDROMEDA_TURN_URLS="turn:203.0.113.5:3478?transport=udp,turn:203.0.113.5:3478?transport=tcp" ./scenario.sh empresa` | 5G, servidor da Rede Andrômeda | vídeo chega pelo servidor da empresa |
+| `sudo SIM_BROKER=wss://203.0.113.5:34951/mqtt NODE_EXTRA_CA_CERTS=$PWD/cert.pem TURN_SECRET=… ANDROMEDA_TURN_SECRET=… ANDROMEDA_TURN_URLS="turn:203.0.113.5:3478?transport=udp,turn:203.0.113.5:3478?transport=tcp" ./scenario.sh empresa` | 5G, servidor da Rede Andrômeda (0.47.1: com UDP bloqueado no celular também passa, por TCP) | vídeo chega pelo servidor da empresa |
 
 **0.46.1 — a câmera no 5G segura a conexão** (`estavel.sh`): 5G com UPnP e a **subida do celular limitada** (fila funda, como no
 5G com sinal fraco). A mesa mede, durante `SEGURA_S` segundos, se a câmera continua conectada e se a imagem anda.
