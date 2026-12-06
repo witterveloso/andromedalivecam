@@ -7,7 +7,8 @@
 const { EventEmitter } = require('node:events');
 const { Channel, DEFAULT_BROKERS } = require('./public/cam/relay.js');
 
-const IDLE_MS = 15000;
+// 0.46.1: 30 s (rede móvel apertada atrasa o controle; 15 s derrubava a câmera no 5G).
+const IDLE_MS = 30000;
 
 function createRelay({ hub, brokers = DEFAULT_BROKERS, onEvent = () => {}, WebSocketImpl, clock = Date.now }) {
   const channels = new Map(); // chave do convite -> { channel, sessions: Map(sid -> adaptador) }
@@ -45,7 +46,8 @@ function createRelay({ hub, brokers = DEFAULT_BROKERS, onEvent = () => {}, WebSo
     }
     if (!session) return;
     if (msg.type === 'leave') { session.close(1000, 'Câmera saiu'); return; }
-    if (msg.type === 'ping') return;
+    // 0.46.1: responde o controle; o celular mede se ele está passando e alivia a imagem quando a rede aperta.
+    if (msg.type === 'ping') { entry.channel.send({ sid, msg: { type: 'pong' } }).catch(() => {}); return; }
     session.emit('message', JSON.stringify(msg));
   }
 
@@ -56,18 +58,20 @@ function createRelay({ hub, brokers = DEFAULT_BROKERS, onEvent = () => {}, WebSo
     // Imagem e som que chegaram pelo ponto de encontro (ligação direta não abriu, ex.: 5G): vão para a mesa como a câmera daquela sessão.
     entry.channel.onMedia((header, bytes) => { const s = typeof header?.sid === 'string' && entry.sessions.get(header.sid); if (!s) return; s.lastSeen = clock(); s.emit('media', header, bytes); });
     let last = -1;
-    entry.channel.onstate = connected => { if (connected === last) return; if (!connected && last > 0) onEvent('warn', 'internet-sem-ponto', 'Ponto de encontro das câmeras indisponível; tentando de novo'); last = connected; };
+    entry.channel.onstate = connected => { if (entry.closing || connected === last) return; // 0.46.1: convite trocado/revogado não é falta de internet
+      if (!connected && last > 0) onEvent('warn', 'internet-sem-ponto', 'Ponto de encontro das câmeras indisponível; tentando de novo'); last = connected; };
     channels.set(key, entry);
   }
   function unwatch(key, now = false) {
     const entry = channels.get(key); if (!entry) return;
+    entry.closing = true;
     for (const s of [...entry.sessions.values()]) s.close(4002, 'Pareamento revogado');
     // Espera o aviso de revogação sair antes de desligar o canal (exceto ao fechar a mesa).
     if (now) entry.channel.close(); else setTimeout(() => entry.channel.close(), 1500).unref?.();
     channels.delete(key);
   }
 
-  // Celular que sumiu (sem bateria, sem sinal, aba fechada) libera o canal depois de 15 s sem mensagens.
+  // Celular que sumiu (sem bateria, sem sinal, aba fechada) libera o canal depois de 30 s sem mensagens nem imagem.
   const sweep = setInterval(() => {
     for (const entry of channels.values()) for (const s of [...entry.sessions.values()]) if (clock() - s.lastSeen > IDLE_MS) { onEvent('warn', 'camera-sem-resposta', 'Câmera parou de responder pela internet'); s.close(4004, 'Sem resposta'); }
   }, 2000);

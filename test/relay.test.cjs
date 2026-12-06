@@ -29,7 +29,7 @@ test('PONTO pela internet: celular e mesa se encontram pelo ponto de encontro; c
   const broker = await startBroker(); let relay;
   const hub = createPontoHub({ sessionToken: 'tok', iceServers: [{ urls: ['stun:stun.example.test:3478'] }], inviteURL: key => 'https://cam.example.test/ponto.html#r=' + key, onInvite: key => relay.watch(key), onInviteEnd: key => relay.unwatch(key) });
   // O segundo mensageiro está fora do ar: tudo deve funcionar pelo primeiro.
-  relay = createRelay({ hub, brokers: [broker.url, 'ws://127.0.0.1:9'] });
+  const events = []; relay = createRelay({ hub, brokers: [broker.url, 'ws://127.0.0.1:9'], onEvent: (level, code) => events.push(code) });
   const deskServer = http.createServer(); deskServer.on('upgrade', (r, s, h) => hub.deskUpgrade(r, s, h)); deskServer.listen(0, '127.0.0.1'); await once(deskServer, 'listening');
   let desk, phone;
   try {
@@ -53,11 +53,16 @@ test('PONTO pela internet: celular e mesa se encontram pelo ponto de encontro; c
     const answer = nextEnv(phone, 'j1', 'signal'); desk.send(JSON.stringify({ type: 'signal', slot: 1, signal: { description: { type: 'answer', sdp: 'v=0' } } }));
     assert.equal((await answer).signal.description.type, 'answer');
 
+    // 0.46.1: a mesa responde o controle (o celular mede se ele passa e alivia a imagem quando a rede móvel aperta).
+    const pong = nextEnv(phone, 'j1', 'pong'); phone.send({ sid: 'j1', msg: { type: 'ping' } }); await pong;
+
     const closed = nextEnv(phone, 'j1', 'closed');
     hub.revoke(1); assert.ok((await closed).code >= 4000);
     const gone = nextEnv(phone, 's2', 'session'); phone.send({ sid: 's2', msg: { type: 'session' } });
     assert.equal((await gone).ok, false, 'convite revogado é recusado');
     assert(broker.published() > 6);
+    await wait(1800); // o canal do convite revogado fecha depois de 1,5 s
+    assert.ok(!events.includes('internet-sem-ponto'), 'convite revogado não vira aviso de "sem internet": ' + events);
   } finally { phone?.close(); desk?.terminate(); relay.close(); hub.close(); deskServer.close(); broker.close(); }
 });
 

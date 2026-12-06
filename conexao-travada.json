@@ -4,12 +4,12 @@
     "public/cam/relay.js": "217c7eb08eb4fc1b9e4e36113584e0e1cde7f7431da9dbd3cefbb489050a901c",
     "docs/relay.js": "217c7eb08eb4fc1b9e4e36113584e0e1cde7f7431da9dbd3cefbb489050a901c",
     "public/nuvem-cam.js": "d283f69b0a86840e85ef1d26f39a184068de95c9c1c846316f2611f07fbe492b",
-    "relay.cjs": "295f3d9cd9af820add099345bc57403740867289964dc668d79d8515b5211d38",
+    "relay.cjs": "746491b5136f703672eb0a035d1880b2532a0956ad98c182491bd090ea433cd0",
     "camera-hub.cjs": "93ea7b0b1854112d1e4d70f3efe14902bb95b8a2f02dfb64d388e2d88eab1624",
     "andromeda-rede.cjs": "84bec24239ead8a3bd2f9d9ba71cb9981391456d23cbb5070b96404005173e37",
-    "public/cam/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */": "df08df015244682379b9afb5561f6f2cdd9175b24187720bdaff396a24d23ea6",
-    "docs/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */": "df08df015244682379b9afb5561f6f2cdd9175b24187720bdaff396a24d23ea6",
-    "public/cam/cam.js :: // Fluidez acima de tudo … const MAX_MBPS = 25;": "4436b80d5428a6ed57e0621d7750bae091f87721c7c3304e2fd773e11c17126c",
+    "public/cam/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */": "bf5ac770c5febdf6c01cb9e485682cb542c436907ac930bd10b092a75d9dc7c2",
+    "docs/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */": "bf5ac770c5febdf6c01cb9e485682cb542c436907ac930bd10b092a75d9dc7c2",
+    "public/cam/cam.js :: // Fluidez acima de tudo … const MAX_MBPS = 25;": "56d5d60c296bb1cfe763ca77d620c89d123b4f79794b6f024bd330ea0b1e2d87",
     "public/cam-desk.js :: function opusBroadcast(sdp){ … const camSync=sync;": "1b51cd59b4b1ce48745eb0cd01b8a2f7f76e264d546a7ef7ca7d1c967d163560"
   },
   "historico": [
@@ -27,6 +27,23 @@
         "docs/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */",
         "public/cam/cam.js :: // Fluidez acima de tudo … const MAX_MBPS = 25;",
         "public/cam-desk.js :: function opusBroadcast(sdp){ … const camSync=sync;"
+      ]
+    },
+    {
+      "em": "2026-12-06",
+      "autorizado": "Dono do produto · 2026-12-06 · atualizar a conexão 5G (câmera conecta e cai em seguida)",
+      "trechos": [
+        "relay.cjs",
+        "public/cam/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */",
+        "docs/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */",
+        "public/cam/cam.js :: // Fluidez acima de tudo … const MAX_MBPS = 25;"
+      ]
+    },
+    {
+      "em": "2026-12-06",
+      "autorizado": "Dono do produto · 2026-12-06 · atualizar a conexão 5G (temporizador do vigia não segura os testes)",
+      "trechos": [
+        "public/cam/cam.js :: // Fluidez acima de tudo … const MAX_MBPS = 25;"
       ]
     }
   ]
