@@ -23,6 +23,10 @@
  const drawer=make('div','op-drawer'),drawerBody=make('div','op-drawer-body'),drawerTabs=make('div','op-drawer-tabs');
  drawer.setAttribute('aria-label','Painéis de apoio da Operação');drawerTabs.setAttribute('role','tablist');drawer.append(drawerBody,drawerTabs);operation.append(drawer);drawer.hidden=true;
  pages.drawer=drawerBody;pageNames.drawer='Gaveta · abas da Operação';
+ // 0.47.1: aba da barra fica VERMELHA enquanto o que ela controla está no AR (VT, trilha, intercom aberto, tracking ligado).
+ const ON_AIR={vt:['vt'],trilha:['trilha'],intercom:['intercom'],camctl:['tracking']};
+ const tabOnAir=id=>{try{if(id==='camctl')return !!window.andromedaTracking?.info?.()?.on;const C=window.andromedaCommands?.COMMANDS||[];return (ON_AIR[id]||[]).some(c=>{const cmd=C.find(x=>x.id===c);return !!cmd?.on?.()})}catch{return false}};
+ setInterval(()=>{for(const b of drawerTabs.querySelectorAll('.op-drawer-tab')){const on=tabOnAir(b.dataset.tool);if(b.classList.contains('on-air')!==on){b.classList.toggle('on-air',on);b.title=on?'No AR':''}}},250);
  let drawerOpen=null;try{drawerOpen=localStorage.getItem(DRAWER_KEY)||null}catch{/* sem armazenamento */}
  function paintDrawer(){const list=items.filter(i=>i.page==='drawer'&&!i.operatorHidden).sort((a,b)=>a.order-b.order);drawer.hidden=(!list.length&&!editing)||!operationVisible();
   if(drawerOpen&&!list.some(i=>i.id===drawerOpen))drawerOpen=null;
