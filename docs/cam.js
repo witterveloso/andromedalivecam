@@ -689,8 +689,9 @@ async function startCloud(reason) {
     if (secs > 0.5 || cloud.enc.encodeQueueSize > 2) { cloud.drops++; cloud.calm = 0; cloud.forceKey = true; busy = true; adaptCloud(-1).finally(() => { busy = false; }); return; }
     if (secs < 0.08) { cloud.calm++; if (cloud.calm > 30) { busy = true; adaptCloud(+1).finally(() => { busy = false; }); } } else cloud.calm = 0;
     let frame;
-    if (el.videoWidth === cloud.w && el.videoHeight === cloud.h) frame = new VideoFrame(el, { timestamp: Math.round((performance.now() - t0) * 1000) });
-    else { ctx.drawImage(el, 0, 0, cloud.w, cloud.h); frame = new VideoFrame(canvas, { timestamp: Math.round((performance.now() - t0) * 1000) }); }
+    // 0.47: sempre pelo quadro 2D. No iPhone, VideoFrame(vídeo) sai na orientação do sensor (deitado) com o celular em pé, e a
+    // imagem chegava espremida na mesa; o desenho 2D respeita a orientação da tela.
+    ctx.drawImage(el, 0, 0, cloud.w, cloud.h); frame = new VideoFrame(canvas, { timestamp: Math.round((performance.now() - t0) * 1000) });
     const key = cloud.forceKey || cloud.frame % 60 === 0; cloud.forceKey = false; cloud.frame++;
     try { cloud.enc.encode(frame, { keyFrame: key }); } finally { frame.close(); }
   }, 1000 / 30);

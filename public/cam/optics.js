@@ -189,7 +189,7 @@
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     const u = { z: gl.getUniformLocation(program, 'z'), o: gl.getUniformLocation(program, 'o'), g: gl.getUniformLocation(program, 'g'), e: gl.getUniformLocation(program, 'e') };
-    const stabilizer = makeStabilizer();
+    const stabilizer = makeStabilizer(), stageCtx = make('canvas').getContext('2d', { alpha: false, desynchronized: true });
     let p = params(), stopped = false, frames = 0, shake = 0;
     // Suavização do enquadramento (pan e zoom digitais): quem controla à distância (tracking) manda o tempo em ms e a imagem anda até lá
     // a cada quadro, sem degraus entre um comando e outro. Sem tempo (ease 0) o enquadramento obedece na hora, como o dedo na tela.
@@ -204,7 +204,11 @@
         const s = p.stab !== 'off' ? stabilizer.update(video, p.stab) : { ox: 0, oy: 0, scale: 1 };
         shake = Math.hypot(s.ox, s.oy);
         gl.viewport(0, 0, canvas.width, canvas.height);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
+        // 0.47: o iPhone entrega o vídeo da câmera para a placa de vídeo DEITADO (como o sensor grava), mesmo com o celular em pé:
+        // a imagem saía espremida na mesa. Desenhar antes num quadro 2D aplica a orientação da tela; só então vai para a placa.
+        if (stageCtx.canvas.width !== w || stageCtx.canvas.height !== h) { stageCtx.canvas.width = w; stageCtx.canvas.height = h; }
+        stageCtx.drawImage(video, 0, 0, w, h);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, stageCtx.canvas);
         // Linhas da imagem descem; com a textura invertida, o deslocamento vertical troca de sinal.
         const nowMs = performance.now(), dtS = sm.at ? Math.min(0.1, (nowMs - sm.at) / 1000) : 0, k = ease > 0 && sm.at ? 1 - Math.exp(-Math.min(100, nowMs - sm.at) / ease) : 1; sm.at = nowMs;
         if (drive && ease > 0 && nowMs - drive.at < 400) {

@@ -17,6 +17,8 @@ const smoke = (process.argv.find(a => a.startsWith('--smoke-test=')) || '').slic
 // Mesa de transmissão: nada de economia de energia no navegador embutido.
 for (const flag of ['disable-renderer-backgrounding', 'disable-background-timer-throttling', 'disable-backgrounding-occluded-windows']) app.commandLine.appendSwitch(flag);
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// 0.47: a mesa anuncia o endereço real (IPv6 público) nas ligações das câmeras, não um nome .local que o celular no 5G não resolve.
+app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 
 if (!smoke && !app.requestSingleInstanceLock()) app.quit();
 
