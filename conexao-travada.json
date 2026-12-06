@@ -9,7 +9,7 @@
     "andromeda-rede.cjs": "84bec24239ead8a3bd2f9d9ba71cb9981391456d23cbb5070b96404005173e37",
     "public/cam/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */": "bf5ac770c5febdf6c01cb9e485682cb542c436907ac930bd10b092a75d9dc7c2",
     "docs/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */": "bf5ac770c5febdf6c01cb9e485682cb542c436907ac930bd10b092a75d9dc7c2",
-    "public/cam/cam.js :: // Fluidez acima de tudo … const MAX_MBPS = 25;": "465f9390548b1c47b118c62f550be62a1337d76aaa3b2806ec8e517afa6f257b",
+    "public/cam/cam.js :: // Fluidez acima de tudo … const MAX_MBPS = 25;": "56d5d60c296bb1cfe763ca77d620c89d123b4f79794b6f024bd330ea0b1e2d87",
     "public/cam-desk.js :: function opusBroadcast(sdp){ … const camSync=sync;": "1b51cd59b4b1ce48745eb0cd01b8a2f7f76e264d546a7ef7ca7d1c967d163560"
   },
   "historico": [
@@ -36,6 +36,13 @@
         "relay.cjs",
         "public/cam/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */",
         "docs/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */",
+        "public/cam/cam.js :: // Fluidez acima de tudo … const MAX_MBPS = 25;"
+      ]
+    },
+    {
+      "em": "2026-12-06",
+      "autorizado": "Dono do produto · 2026-12-06 · atualizar a conexão 5G (temporizador do vigia não segura os testes)",
+      "trechos": [
         "public/cam/cam.js :: // Fluidez acima de tudo … const MAX_MBPS = 25;"
       ]
     }

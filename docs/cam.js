@@ -366,7 +366,7 @@ async function watchPath() {
     }
   } catch { /* sem estatísticas agora */ } finally { pathGuard.busy = false; }
 }
-setInterval(() => { watchPath(); }, 2000);
+setInterval(() => { watchPath(); }, 2000)?.unref?.(); // no Node (testes) não segura o processo
 const MAX_MBPS = 25;
 // Codificador de hardware: os celulares codificam H.264 no chip (iPhone sempre, Android quase sempre).
 // Em 1080p60 e 4K o codificador por software não acompanha e o vídeo engasga.
