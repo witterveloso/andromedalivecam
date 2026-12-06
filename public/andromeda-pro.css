@@ -351,3 +351,6 @@ body.layout-editing .pro-collapsible.collapsed > :not(.dock-handle) { display: r
 .fx-side-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 #fxApplySide.fx-apply-side, #fxApplySide.fx-apply-side:disabled { background: var(--d-accent) !important; color: var(--d-accent-ink) !important; border-color: transparent !important; font-weight: 700; opacity: 1 !important; }
 .fx-side-actions .fx-apply-side:hover { filter: brightness(1.08); }
+
+/* 0.47.1: aba da barra no AR = vermelha (mesma cor do PGM) */
+.op-drawer-tab.on-air, .op-drawer-tab.on-air[aria-selected="true"], .op-drawer-tab.on-air:hover:not(:disabled) { background: var(--d-pgm); color: #fff; border-top-color: var(--d-pgm); }
