@@ -21,7 +21,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -70,6 +70,17 @@ jobs:
         run: |
           MODO=nuvem N=6 UPLINK_MBPS=15 LIVE_S=30 node test/saidas-envio-e2e.cjs
           MODO=nuvem N=6 UPLINK_MBPS=15 LIVE_S=30 DROP_AT=12 node test/saidas-envio-e2e.cjs
+      - name: Andrômeda Cam até a mesa (Wi-Fi, 5G, celular em pé, página guardada no celular)
+        if: runner.os == 'Linux'
+        run: |
+          npx --yes playwright@1.63.0 install --with-deps chromium
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          FF=$(node -p "require('ffmpeg-static')")
+          "$FF" -loglevel error -y -f lavfi -i "color=c=0x303040:s=1080x1920:r=30" -vf "drawbox=x=140:y=560:w=800:h=800:color=red@1:t=fill,drawbox=x='mod(t*400,900)':y=1500:w=150:h=150:color=white@1:t=fill" -t 3 -pix_fmt yuv420p "$RUNNER_TEMP/retrato.y4m"
+          node test/cam-hd-e2e.cjs
+          node test/cam-5g-e2e.cjs
+          node test/cam-offline-e2e.cjs
+          for args in "MODO=wifi" "MODO=5g" "MODO=wifi DIGITAL=1" "MODO=5g DIGITAL=1" "MODO=5g PROD=9:16"; do env $args CAM_Y4M="$RUNNER_TEMP/retrato.y4m" node test/cam-retrato-e2e.cjs; done
 
   transmission:
     name: Vídeo real e gravação (Windows)
