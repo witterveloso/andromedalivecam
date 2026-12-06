@@ -5,7 +5,7 @@
     "docs/relay.js": "217c7eb08eb4fc1b9e4e36113584e0e1cde7f7431da9dbd3cefbb489050a901c",
     "public/nuvem-cam.js": "d283f69b0a86840e85ef1d26f39a184068de95c9c1c846316f2611f07fbe492b",
     "relay.cjs": "746491b5136f703672eb0a035d1880b2532a0956ad98c182491bd090ea433cd0",
-    "camera-hub.cjs": "93ea7b0b1854112d1e4d70f3efe14902bb95b8a2f02dfb64d388e2d88eab1624",
+    "camera-hub.cjs": "aa216d62a6b10d597b62c33315a86676294ce6651274887aa79b1b40ff599fbc",
     "andromeda-rede.cjs": "84bec24239ead8a3bd2f9d9ba71cb9981391456d23cbb5070b96404005173e37",
     "public/cam/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */": "8f09ecbcc555c551982f458fb994754306c6ac5683cc2eebc725d28a8e80b121",
     "docs/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */": "8f09ecbcc555c551982f458fb994754306c6ac5683cc2eebc725d28a8e80b121",
@@ -52,6 +52,13 @@
       "trechos": [
         "public/cam/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */",
         "docs/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */"
+      ]
+    },
+    {
+      "em": "2026-12-06",
+      "autorizado": "Dono do produto · 2026-12-06 · 0.47: mesa entrega a página guardada da câmera (sw.js, sw-boot.js), parte do ajuste da conexão 5G autorizado",
+      "trechos": [
+        "camera-hub.cjs"
       ]
     }
   ]
