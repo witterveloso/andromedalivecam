@@ -3,14 +3,17 @@ from pathlib import Path
 import secrets,re,ipaddress,os,urllib.request
 root=Path(__file__).resolve().parent
 if any((root/name).exists() for name in ['.env','mesa-cloud.env']): raise SystemExit('Configuração já existe. Faça backup e revise antes de recriar.')
-domain=input('Endereço do servidor, sem https:// (ex.: cam.andromedalive.com.br): ').strip().lower()
-turn=input('Endereço da retransmissão (Enter = o mesmo de cima): ').strip().lower() or domain
+# Sem perguntas (instalação automática pelo painel do provedor): ANDROMEDA_DOMINIO e, opcional, ANDROMEDA_IP.
+auto=os.environ.get('ANDROMEDA_DOMINIO','').strip().lower()
+ask=(lambda q:'') if auto else input
+domain=auto or ask('Endereço do servidor, sem https:// (ex.: cam.andromedalive.com.br): ').strip().lower()
+turn=ask('Endereço da retransmissão (Enter = o mesmo de cima): ').strip().lower() or domain
 # IP público: sugerido automaticamente. Na Oracle/AWS o IP público não fica na placa de rede do servidor (NAT 1:1),
 # e tudo bem: a retransmissão escuta em todos os endereços e anuncia o IP público.
 guess=''
 try: guess=urllib.request.urlopen('https://api.ipify.org',timeout=5).read().decode().strip()
 except Exception: pass
-ip=input('IPv4 público do servidor'+(f' (Enter = {guess})' if guess else '')+': ').strip() or guess
+ip=os.environ.get('ANDROMEDA_IP','').strip() or ask('IPv4 público do servidor'+(f' (Enter = {guess})' if guess else '')+': ').strip() or guess
 for host in [domain,turn]:
  if not re.fullmatch(r'(?=.{1,253}$)[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?',host):raise SystemExit('Domínio inválido')
 if not ipaddress.IPv4Address(ip).is_global:raise SystemExit('Informe um IPv4 público')
