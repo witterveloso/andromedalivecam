@@ -324,10 +324,49 @@ async function bitrate() {
   // apertar, o WebRTC segura a resolução e só então alivia os quadros.
   e.scaleResolutionDownBy = 1;
   params.degradationPreference = 'maintain-resolution';
+  // 0.46.1 (5G, autorizado pelo dono): rede do celular apertada → imagem fluida em resolução menor, sem derrubar a conexão.
+  if (pathGuard.mode === 'fluid') { params.degradationPreference = 'maintain-framerate'; e.maxBitrate = Math.min(e.maxBitrate, pathGuard.cap); }
   await sender.setParameters(params).catch(() => { delete e.priority; delete e.networkPriority; delete params.degradationPreference; return sender.setParameters(params); });
   const audio = p.pc.getSenders().find(s => s.track?.kind === 'audio'), ap = audio?.getParameters();
   if (ap?.encodings?.length) { ap.encodings[0].maxBitrate = 128000; ap.encodings[0].priority = 'high'; await audio.setParameters(ap).catch(() => {}); }
 }
+/* 0.46.1 — a câmera no 4G/5G SEGURA a conexão (autorizado pelo dono do produto: "AUTORIZo atualizar a conexão 5g").
+ * A 0.45.7 mandava a imagem em alta definição a qualquer custo (resolução travada e nunca abaixo de 1,5 Mbit/s). No 5G com
+ * sinal fraco a subida do celular é menor que isso: a fila da operadora enche, a imagem quase para e as mensagens de controle
+ * (que mantêm a câmera ligada na mesa) deixam de chegar — a mesa desligava a câmera ("parou de responder").
+ * Agora o celular vigia o caminho a cada 2 s: se a rede aperta (quadros caindo por falta de banda, atraso acima de 1 s ou a mesa
+ * sem responder às mensagens de controle), passa para imagem FLUIDA (resolução menor, 30 q/s, taxa abaixo do que a rede aguenta).
+ * Quando a rede folga por 20 s, volta para a alta definição pedida. No Wi-Fi nada muda: a rede sobra e fica em HD. */
+const pathGuard = { mode: 'hd', bad: 0, good: 0, cap: 0, busy: false };
+async function watchPath() {
+  const p = cam.pcs.get('media'); if (pathGuard.busy || !p || p.pc.connectionState !== 'connected') { if (!p) Object.assign(pathGuard, { mode: 'hd', bad: 0, good: 0 }); return; }
+  pathGuard.busy = true;
+  try {
+    let out = null, pair = null, src = null; (await p.pc.getStats()).forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video') out = r; if (r.type === 'media-source' && r.kind === 'video') src = r; if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') pair = r; });
+    if (!out) return;
+    const target = Math.max(1, Math.min(MAX_MBPS, Number(q('#bitrate').value) || 3)) * 1e6, avail = pair?.availableOutgoingBitrate || 0, rtt = pair?.currentRoundTripTime || 0;
+    // Quadros que saíram de fato nos últimos 2 s, contra os que a câmera entregou (no escuro a câmera já entrega menos: não é a rede).
+    const now = Date.now(), prev = pathGuard.last; pathGuard.last = { at: now, sent: out.framesSent || 0, pc: p.pc };
+    if (!prev || prev.pc !== p.pc) return;
+    const fps = ((out.framesSent || 0) - prev.sent) * 1000 / Math.max(1, now - prev.at), camFps = Math.min(30, src?.framesPerSecond || 30);
+    const silent = cam.relay && cam.pongAt > 0 && now - cam.pongAt > 8000;
+    const tight = silent || rtt > 1 || fps < camFps * 0.7;
+    if (tight) {
+      pathGuard.good = 0; if (++pathGuard.bad < 2 && !silent) return;
+      // Teto abaixo do que a rede está levando de fato; sem resposta da mesa, corta pela metade para o controle passar.
+      const now = pathGuard.mode === 'fluid' ? pathGuard.cap : target, cap = Math.round(Math.max(300000, Math.min(target, silent ? now * 0.5 : (avail ? avail * 0.85 : now * 0.6))));
+      if (pathGuard.mode === 'fluid' && cap >= pathGuard.cap * 0.95) return;
+      const was = pathGuard.mode; Object.assign(pathGuard, { mode: 'fluid', cap }); await bitrate();
+      if (was !== 'fluid') say('Rede do celular apertada: imagem fluida em resolução menor (' + (cap / 1e6).toFixed(1) + ' Mbps) para não cair. Volta para HD quando a rede melhorar.', 'warn');
+    } else {
+      pathGuard.bad = 0; if (pathGuard.mode !== 'fluid') return;
+      // Folga de verdade: a rede comporta a taxa de HD com margem por 20 s seguidos.
+      if (avail >= Math.min(target, 3000000) * 1.2) { if (++pathGuard.good >= 10) { Object.assign(pathGuard, { mode: 'hd', good: 0 }); await bitrate(); say('Rede do celular folgada: imagem de volta à alta definição.', 'ok'); } }
+      else { pathGuard.good = 0; if (avail > pathGuard.cap * 1.3) { pathGuard.cap = Math.round(Math.min(target, avail * 0.85)); await bitrate(); } }
+    }
+  } catch { /* sem estatísticas agora */ } finally { pathGuard.busy = false; }
+}
+setInterval(() => { watchPath(); }, 2000);
 const MAX_MBPS = 25;
 // Codificador de hardware: os celulares codificam H.264 no chip (iPhone sempre, Android quase sempre).
 // Em 1080p60 e 4K o codificador por software não acompanha e o vídeo engasga.
@@ -470,7 +509,7 @@ function opusBroadcast(sdp) {
 // numa rede instável) em 180p–360p até "descobrir" a rede. A mesa responde e o celular lê do SDP da mesa o ponto de partida
 // (início, mínimo e teto da taxa), como fazem as câmeras de transmissão.
 function videoHD(sdp, maxMbps) {
-  const max = Math.round(Math.max(1, maxMbps) * 1000), start = Math.min(max, 6000), min = Math.min(max, 1500);
+  const max = Math.round(Math.max(1, maxMbps) * 1000), start = Math.min(max, 6000), min = Math.min(max, 300); // 0.46.1: piso de 300 kbit/s (5G fraco não sustenta 1,5)
   const want = { 'x-google-start-bitrate': String(start), 'x-google-min-bitrate': String(min), 'x-google-max-bitrate': String(max) };
   const pts = [...sdp.matchAll(/a=rtpmap:(\d+) (H264|VP8|VP9|AV1)\/90000/gi)].map(m => m[1]);
   for (const pt of pts) {
@@ -749,13 +788,14 @@ async function relaySession() {
 }
 // Mesma interface de um WebSocket (send, close, onopen, onmessage, onclose) sobre o ponto de encontro.
 function relaySocket() {
-  const channel = relayChannel(), sid = AndromedaRelay.randomHex(8); cam.sid = sid;
+  const channel = relayChannel(), sid = AndromedaRelay.randomHex(8); cam.sid = sid; cam.pongAt = 0;
   const sock = { readyState: 0, send(text) { if (sock.readyState === 1) channel.send({ sid, msg: JSON.parse(text) }); }, close(code = 1000) { if (sock.readyState > 1) return; sock.readyState = 3; channel.send({ sid, msg: { type: 'leave' } }); finish(code); } };
   let off = null, ping = null, quiet = null;
   const finish = code => { off?.(); clearInterval(ping); clearTimeout(quiet); sock.readyState = 3; sock.onclose?.({ code }); };
-  const alive = () => { clearTimeout(quiet); quiet = setTimeout(() => { if (sock.readyState === 1) { sock.readyState = 3; channel.send({ sid, msg: { type: 'leave' } }); finish(1006); } }, 20000); }; // 0.45.5: rede móvel engasga alguns segundos; 9 s derrubava a câmera
+  const alive = () => { clearTimeout(quiet); quiet = setTimeout(() => { if (sock.readyState === 1) { sock.readyState = 3; channel.send({ sid, msg: { type: 'leave' } }); finish(1006); } }, 30000); }; // 0.45.5: rede móvel engasga alguns segundos; 9 s derrubava a câmera. 0.46.1: 30 s (como a mesa)
   off = channel.on(env => {
     if (env.sid !== sid || !env.msg) return; alive();
+    if (env.msg.type === 'pong') { cam.pongAt = Date.now(); return; } // 0.46.1: a mesa confirma o controle (mede se ele está passando)
     if (env.msg.type === 'closed') { if (sock.readyState < 2) finish(env.msg.code || 1000); return; }
     sock.onmessage?.({ data: JSON.stringify(env.msg) });
   });
