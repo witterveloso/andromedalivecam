@@ -48,6 +48,9 @@ function globalIPv6(prefer = '') {
   return list.sort()[0] || '';
 }
 
+// Nome desta mesa no servidor da empresa (ANDROMEDA_MESA_ID no mesa-cloud.env): o contador de uso do servidor soma por mesa.
+const mesaId = () => String(process.env.ANDROMEDA_MESA_ID || '').toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 40) || 'camera';
+
 function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, port = Number(process.env.ANDROMEDA_TURN_PORT || 3478), openPorts = upnp.openPorts, openPinhole = upnp.openPinhole, closePorts = upnp.closePorts, ipv6 = globalIPv6, lan = null, watchMs = 10000,
   directPort = 0, // porta TCP da conexão direta Andrômeda (HTTPS do app da câmera), aberta no roteador junto com a retransmissão
   network = process.env.ANDROMEDA_TURN_URLS && process.env.ANDROMEDA_TURN_SECRET ? { urls: cleanUrls(process.env.ANDROMEDA_TURN_URLS.split(',')), secret: process.env.ANDROMEDA_TURN_SECRET } : null } = {}) {
@@ -55,7 +58,7 @@ function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, p
   // (mesa atrás de CGNAT). Credenciais temporárias geradas aqui com o segredo da rede.
   const networkServers = () => {
     if (!network?.urls?.length || !network.secret) return [];
-    const c = credentials(network.secret, { ttl: 24 * 3600, id: 'camera' }), hosts = [...new Set(network.urls.map(u => /^turns?:([^?]+)/.exec(u)?.[1]).filter(Boolean))];
+    const c = credentials(network.secret, { ttl: 24 * 3600, id: mesaId() }), hosts = [...new Set(network.urls.map(u => /^turns?:([^?]+)/.exec(u)?.[1]).filter(Boolean))];
     return [{ urls: hosts.map(h => 'stun:' + h) }, { urls: network.urls, username: c.username, credential: c.credential }];
   };
   const file = path.join(dataDir, 'turn.json');

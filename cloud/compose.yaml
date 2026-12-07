@@ -24,6 +24,10 @@ services:
       PUBLIC_IP: ${PUBLIC_IP:?Set PUBLIC_IP}
       TURN_PORT: "3478"
       REDE_PORT: "8090"
+      # Contador de uso: uma linha por sessão de retransmissão (mesa, tempo, dados). Relatório: sudo python3 cloud/uso.py
+      ANDROMEDA_USO_ARQUIVO: /app/uso/uso.jsonl
+    volumes:
+      - ./uso:/app/uso
   # Distribuidor Andrômeda: a mesa manda uma cópia da live (wss://DOMÍNIO/distribuir) e daqui ela vai para todas as plataformas.
   distribuidor:
     build:
