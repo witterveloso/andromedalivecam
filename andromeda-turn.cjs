@@ -14,7 +14,7 @@
  *
  * Suporta: Binding (STUN), Allocate, Refresh, CreatePermission, ChannelBind, Send/Data e ChannelData, sobre UDP e TCP.
  */
-const dgram = require('node:dgram'), net = require('node:net'), crypto = require('node:crypto'), os = require('node:os');
+const dgram = require('node:dgram'), net = require('node:net'), crypto = require('node:crypto'), os = require('node:os'), fs = require('node:fs');
 
 const MAGIC = 0x2112A442;
 const M = { BINDING: 0x001, ALLOCATE: 0x003, REFRESH: 0x004, SEND: 0x006, DATA: 0x007, CREATE_PERMISSION: 0x008, CHANNEL_BIND: 0x009 };
@@ -140,11 +140,23 @@ function lanAddress() {
  *  - allowPeer(ip): quem pode receber mídia retransmitida. Na mesa, só endereços locais (o TURN não vira
  *    retransmissor aberto para a internet); no servidor, qualquer um com credencial válida.
  */
-function createTurnServer({ secret, realm = 'andromeda', port = 3478, bind = '0.0.0.0', relayAddress = null, relayBind = '0.0.0.0', allowPeer = () => true, maxAllocations = 64, onEvent = () => {}, clock = Date.now } = {}) {
+function createTurnServer({ secret, realm = 'andromeda', port = 3478, bind = '0.0.0.0', relayAddress = null, relayBind = '0.0.0.0', allowPeer = () => true, maxAllocations = 64, onEvent = () => {}, clock = Date.now,
+  usageFile = process.env.ANDROMEDA_USO_ARQUIVO || '' } = {}) {
   if (!secret || secret.length < 16) throw Error('TURN: segredo com pelo menos 16 caracteres.');
   const allocations = new Map(); // "proto|ip|port" -> allocation
   const nonces = new Map(); // nonce -> expira
   const stats = { allocations: 0, bytesRelayed: 0, bindings: 0, refused: 0 };
+  // Contador de uso (servidor da empresa): quanto cada mesa usou da retransmissão — sessões, tempo e dados. A mesa se identifica
+  // no usuário da credencial ("<expira>:<mesa>", ANDROMEDA_MESA_ID no mesa-cloud.env). Uma linha por sessão em usageFile (JSON).
+  const usage = new Map(); // mesa -> { sessoes, segundos, bytes }
+  const mesaOf = username => (String(username).split(':').slice(1).join(':').toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 40)) || 'sem-nome';
+  function account(a) {
+    const end = clock(), seconds = Math.max(0, Math.round((end - a.started) / 1000)), bytes = a.bytesIn + a.bytesOut;
+    const u = usage.get(a.mesa) || { sessoes: 0, segundos: 0, bytes: 0 }; u.sessoes++; u.segundos += seconds; u.bytes += bytes; usage.set(a.mesa, u);
+    if (!usageFile) return;
+    const line = JSON.stringify({ inicio: new Date(a.started).toISOString(), fim: new Date(end).toISOString(), mesa: a.mesa, via: a.client.proto, segundos: seconds, bytesEntrada: a.bytesIn, bytesSaida: a.bytesOut }) + '\n';
+    fs.appendFile(usageFile, line, e => { if (e) onEvent('warn', 'turn-uso', 'Contador de uso: ' + e.message); });
+  }
   let udp = null, tcp = null;
   const relayIp = () => (typeof relayAddress === 'function' ? relayAddress() : relayAddress) || lanAddress();
 
@@ -185,6 +197,7 @@ function createTurnServer({ secret, realm = 'andromeda', port = 3478, bind = '0.
   function freeAllocation(id) {
     const a = allocations.get(id); if (!a) return;
     allocations.delete(id); clearTimeout(a.timer); try { a.relay.close(); } catch { /* já fechado */ }
+    account(a);
   }
   function touch(a, seconds) { clearTimeout(a.timer); a.expires = clock() + seconds * 1000; a.timer = setTimeout(() => freeAllocation(a.id), seconds * 1000); a.timer.unref?.(); }
 
@@ -196,7 +209,7 @@ function createTurnServer({ secret, realm = 'andromeda', port = 3478, bind = '0.
     }
     if (msg.cls === C.INDICATION && msg.method === M.SEND) {
       const a = allocations.get(id); const peer = msg.get(A.XOR_PEER_ADDRESS), data = msg.get(A.DATA); if (!a || !peer || !data) return;
-      const p = xorAddress(peer.value, msg.tid); if (p && permitted(a, p.address)) { a.relay.send(data.value, p.port, p.address); stats.bytesRelayed += data.value.length; }
+      const p = xorAddress(peer.value, msg.tid); if (p && permitted(a, p.address)) { a.relay.send(data.value, p.port, p.address); stats.bytesRelayed += data.value.length; a.bytesIn += data.value.length; }
       return;
     }
     if (msg.cls !== C.REQUEST) return;
@@ -211,8 +224,8 @@ function createTurnServer({ secret, realm = 'andromeda', port = 3478, bind = '0.
       const relay = dgram.createSocket(net.isIPv6(relayBind) ? 'udp6' : 'udp4');
       await new Promise((resolve, reject) => { relay.once('error', reject); relay.bind(0, relayBind, resolve); }).catch(() => null);
       if (!relay.address?.()) return fail(508, 'Insufficient Capacity');
-      const a = { id, client, relay, permissions: new Map(), channels: new Map(), expires: 0, timer: null };
-      relay.on('message', (data, rinfo) => { if (!permitted(a, rinfo.address)) return; stats.bytesRelayed += data.length; relayToClient(a, data, { address: rinfo.address, port: rinfo.port }); });
+      const a = { id, client, relay, permissions: new Map(), channels: new Map(), expires: 0, timer: null, mesa: mesaOf(msg.get(A.USERNAME).value.toString()), started: clock(), bytesIn: 0, bytesOut: 0 };
+      relay.on('message', (data, rinfo) => { if (!permitted(a, rinfo.address)) return; stats.bytesRelayed += data.length; a.bytesOut += data.length; relayToClient(a, data, { address: rinfo.address, port: rinfo.port }); });
       relay.on('error', () => freeAllocation(id));
       allocations.set(id, a); stats.allocations++;
       const lt = msg.get(A.LIFETIME), life = Math.min(MAX_LIFETIME, Math.max(60, lt ? lt.value.readUInt32BE(0) : DEFAULT_LIFETIME)); touch(a, life);
@@ -248,7 +261,7 @@ function createTurnServer({ secret, realm = 'andromeda', port = 3478, bind = '0.
   function handleChannelData(buf, client) {
     const a = allocations.get(client.proto + '|' + client.address + '|' + client.port); if (!a) return;
     const ch = a.channels.get(buf.readUInt16BE(0)), len = buf.readUInt16BE(2); if (!ch || ch.expires < clock() || buf.length < 4 + len) return;
-    a.relay.send(buf.subarray(4, 4 + len), ch.peer.port, ch.peer.address); stats.bytesRelayed += len;
+    a.relay.send(buf.subarray(4, 4 + len), ch.peer.port, ch.peer.address); stats.bytesRelayed += len; a.bytesIn += len;
   }
   function onPacket(buf, client, reply) {
     if (buf.length >= 4 && (buf[0] & 0xC0) === 0x40) return handleChannelData(buf, client);
@@ -285,6 +298,8 @@ function createTurnServer({ secret, realm = 'andromeda', port = 3478, bind = '0.
     },
     address: () => ({ port: udp?.address().port, tcpPort: tcp?.address().port, relayAddress: relayIp() }),
     stats: () => ({ ...stats, active: allocations.size }),
+    // Uso por mesa desde que o servidor ligou (sessões encerradas). O histórico completo fica em usageFile.
+    usage: () => Object.fromEntries(usage),
     close() { for (const id of [...allocations.keys()]) freeAllocation(id); try { udp?.close(); } catch { /* fechado */ } tcp?.close(); },
   };
 }

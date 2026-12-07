@@ -40,6 +40,8 @@ if [[ "$VISTO" != "$IP" ]]; then
 fi
 
 echo '== 4/4 Subindo os serviços'
+# Pasta do contador de uso (o serviço roda como o usuário 1000 dentro do contêiner).
+mkdir -p uso && chown 1000:1000 uso && chmod 750 uso
 docker compose up -d --build
 sleep 5
 if curl -fsS http://127.0.0.1:8090/health >/dev/null; then echo 'Servidor Andrômeda no ar.'; else echo 'Os serviços ainda estão subindo. Confira: sudo docker compose -f '"$PWD"'/compose.yaml ps'; fi
@@ -50,6 +52,8 @@ PRONTO. Falta levar a configuração para a mesa:
   2) No computador da mesa, abra a pasta  %APPDATA%\\Andromeda Live\\  (cole na barra do Explorador de Arquivos)
   3) Crie ali um arquivo chamado  mesa-cloud.env  com exatamente o conteúdo mostrado e reabra o Andrômeda Live.
 Esse arquivo tem senhas: não envie a ninguém, nem por chat.
+
+Uso por mesa (sessões, horas e GB pela retransmissão), por mês:  sudo python3 $PWD/uso.py
 
 No painel da Oracle (Networking > Virtual Cloud Networks > sua rede > Security Lists > Default), adicione as regras de entrada:
   TCP 80, TCP 443, TCP 3478, UDP 3478 e UDP 32768-60999, origem 0.0.0.0/0.

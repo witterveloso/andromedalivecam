@@ -21,8 +21,9 @@ secret=secrets.token_hex(32)
 # Distribuidor Andrômeda (0.46): senha própria, separada da do TURN.
 dist=secrets.token_hex(32)
 files={'.env':f'CAM_DOMAIN={domain}\nTURN_HOST={turn}\nPUBLIC_IP={ip}\nTURN_SECRET={secret}\nDISTRIBUIDOR_TOKEN={dist}\n',
- 'mesa-cloud.env':f'ANDROMEDA_RELAY_URLS=wss://{domain}/mqtt\nANDROMEDA_TURN_URLS=turn:{turn}:3478?transport=udp,turn:{turn}:3478?transport=tcp\nANDROMEDA_TURN_SECRET={secret}\nANDROMEDA_DISTRIBUIDOR_URL=wss://{domain}/distribuir\nANDROMEDA_DISTRIBUIDOR_TOKEN={dist}\n'}
+ 'mesa-cloud.env':f'ANDROMEDA_RELAY_URLS=wss://{domain}/mqtt\nANDROMEDA_TURN_URLS=turn:{turn}:3478?transport=udp,turn:{turn}:3478?transport=tcp\nANDROMEDA_TURN_SECRET={secret}\nANDROMEDA_DISTRIBUIDOR_URL=wss://{domain}/distribuir\nANDROMEDA_DISTRIBUIDOR_TOKEN={dist}\nANDROMEDA_MESA_ID=mesa-1\n'}
 for name,content in files.items():
  path=root/name;fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
  with os.fdopen(fd,'w') as out:out.write(content)
-print('Configurações criadas. Leve mesa-cloud.env para a pasta da mesa. Não envie esse arquivo a ninguém.')
+print('Configurações criadas. Cada mesa ligada a este servidor pode ter o próprio nome em ANDROMEDA_MESA_ID (contador de uso).')
+print('Leve mesa-cloud.env para a pasta da mesa. Não envie esse arquivo a ninguém.')

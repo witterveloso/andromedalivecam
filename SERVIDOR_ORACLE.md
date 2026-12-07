@@ -73,6 +73,21 @@ E instala tudo: Docker, portas do sistema, ponto de encontro, retransmissão e H
 - No servidor: `curl -s http://127.0.0.1:8090/health` → `{"ok":true,...}`
 - No navegador: `https://cam.andromedalive.com.br/` responde (página vazia/404 é normal; o importante é o cadeado do HTTPS).
 
+## Contador de uso
+
+O servidor anota cada sessão de câmera que passou pela retransmissão: mesa, início, fim, tempo e dados.
+- Relatório por mês e por mesa: `sudo python3 ~/andromedalivecam/cloud/uso.py` (ou `... uso.py 2026-12` para um mês).
+- Cada mesa ligada ao servidor tem um nome em `ANDROMEDA_MESA_ID` no `mesa-cloud.env` (padrão `mesa-1`). Para um cliente novo,
+  copie o arquivo e troque só esse nome (ex.: `ANDROMEDA_MESA_ID=cliente-joao`).
+- Só aparecem as câmeras que precisaram da retransmissão (5G com CGNAT, Wi-Fi que bloqueia). As que ligam direto na mesa não passam
+  pelo servidor e não gastam a internet dele.
+
+## Hostinger VPS (sem cartão de crédito)
+
+O mesmo servidor roda num VPS KVM 1 da Hostinger (pago por Pix). Diferenças: não existe "Security List" (as portas ficam abertas pelo
+próprio instalador) e o terminal fica no painel: **hPanel → VPS → Terminal do navegador**. O DNS `cam` é criado na zona da
+Hostinger, onde o domínio já está.
+
 ## Limites conhecidos
 
 - A imagem passa pela porta 3478 (UDP, e TCP quando a operadora bloqueia UDP). Uma rede que bloqueie até a porta 3478 TCP ainda
