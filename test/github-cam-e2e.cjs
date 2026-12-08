@@ -32,10 +32,13 @@ const DOCS = path.join(__dirname, '..', 'docs'), TYPES = { '.html': 'text/html; 
     let cam = await join();
     await until(async () => (await desk.evaluate(() => !!cams[0].conn)) && !!(await frames(desk)), 40000, 'imagem da página do GitHub na mesa');
     const first = await frames(desk);
-    // Áudio do celular (microfone do aparelho = ambiente; externo quando ligado) chega no Mixer LIGADO, sem o operador mexer.
+    // Áudio do celular (microfone do aparelho = ambiente; externo quando ligado) chega no Mixer DESLIGADO (0.48): o operador liga.
     const level = d => d.evaluate(() => { const n = audioMixer.nodes.get(0); if (!n) return 0; const a = new Float32Array(n.analyser.fftSize); n.analyser.getFloatTimeDomainData(a); let p = 0; for (const v of a) p = Math.max(p, Math.abs(v)); return p; });
     const heard = async (d, what) => { await until(async () => (await d.evaluate(() => audioMixer.settings[0].mode)) === 'on' && (await level(d)) > 0.01, 30000, what); };
-    await heard(desk, 'som da Andrômeda Cam no Mixer (canal em ON)');
+    await until(async () => !!(await desk.evaluate(() => audioMixer.nodes.get(0))), 30000, 'canal da câmera no Mixer');
+    assert.equal(await desk.evaluate(() => audioMixer.settings[0].mode), 'off', 'áudio da câmera chega em OFF');
+    await desk.evaluate(() => { const sel = document.querySelectorAll('.source-mixer > .source-strip:not(.aux-strip) select')[0]; sel.value = 'on'; audioMixer.settings[0].mode = 'on'; window.andromedaAudioCanais?.touched.add(0); });
+    await heard(desk, 'som da Andrômeda Cam no Mixer (operador ligou ON)');
     assert.equal(await cam.evaluate(() => location.origin), 'http://127.0.0.1:3297', 'a câmera está na página do "GitHub", não na mesa');
     // Reabrir o mesmo link (celular fechou a aba / trocou de rede).
     await cam.close(); cam = await join();
@@ -46,6 +49,7 @@ const DOCS = path.join(__dirname, '..', 'docs'), TYPES = { '.html': 'text/html; 
     bridge = open(3295); desk = await deskAt(3295);
     cam = await join();
     await until(async () => !!(await frames(desk)), 40000, 'mesma câmera depois de reabrir a mesa (convite salvo)');
+    await desk.evaluate(() => { audioMixer.settings[0].mode = 'on'; });
     await heard(desk, 'som depois de reabrir a mesa');
     // Escolha do operador vale: canal em OFF continua OFF quando a câmera reconecta.
     await desk.evaluate(() => { const sel = document.querySelectorAll('.source-mixer > .source-strip:not(.aux-strip) select')[0]; sel.value = 'off'; audioMixer.settings[0].mode = 'off'; window.andromedaAudioCanais?.touched.add(0); });

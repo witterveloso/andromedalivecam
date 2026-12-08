@@ -152,6 +152,8 @@ function createTurnServer({ secret, realm = 'andromeda', port = 3478, bind = '0.
   const mesaOf = username => (String(username).split(':').slice(1).join(':').toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 40)) || 'sem-nome';
   function account(a) {
     const end = clock(), seconds = Math.max(0, Math.round((end - a.started) / 1000)), bytes = a.bytesIn + a.bytesOut;
+    // 0.48: o navegador reserva caminhos de reserva que nunca usa (0 bytes): não contam como sessão no relatório.
+    if (!bytes) return;
     const u = usage.get(a.mesa) || { sessoes: 0, segundos: 0, bytes: 0 }; u.sessoes++; u.segundos += seconds; u.bytes += bytes; usage.set(a.mesa, u);
     if (!usageFile) return;
     const line = JSON.stringify({ inicio: new Date(a.started).toISOString(), fim: new Date(end).toISOString(), mesa: a.mesa, via: a.client.proto, segundos: seconds, bytesEntrada: a.bytesIn, bytesSaida: a.bytesOut }) + '\n';

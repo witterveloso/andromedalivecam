@@ -112,6 +112,8 @@ function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, p
       if (!r.reachable) probeV6();
       // Só depois de saber como o celular de fora chega (porta aberta, IP público) é que as câmeras são chamadas a reconectar.
       if (changed) setTimeout(() => onEvent('info', 'rede-pronta', 'Rede nova pronta: ' + describeLan() + (r.reachable ? ' · 4G/5G alcança a mesa' : ' · 4G/5G só pelo servidor da Rede Andrômeda')), 0);
+      // 0.48: com o servidor da empresa configurado, o roteador fechado não é problema (o 4G/5G entra pelo servidor): só informa.
+      if (!r.reachable && network) { onEvent('info', 'rede-andromeda-roteador', 'Câmeras no 4G/5G pelo servidor da empresa (' + network.urls.map(u => String(u).replace(/^turns?:/, '').split('?')[0]).filter((u, i, a) => a.indexOf(u) === i).join(', ') + '). O roteador desta mesa não abriu a porta (' + (r.error || 'CGNAT') + '), e não precisa.'); return; }
       onEvent(r.reachable ? 'info' : 'warn', 'rede-andromeda-roteador', r.reachable
         ? (r.direct ? 'Computador ligado direto na internet (IP público ' + r.externalIP + '): câmeras no 4G/5G chegam direto na mesa. Se o Windows perguntar, permita o Andrômeda Live também em redes públicas.'
           : 'Portas ' + own.port + (directPort ? ' e ' + directPort : '') + ' abertas no roteador; IP público ' + r.externalIP + ' (câmeras no 4G/5G chegam direto na mesa)')

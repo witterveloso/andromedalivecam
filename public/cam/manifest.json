@@ -1,1 +1,1 @@
-{"name":"Andrômeda Cam","short_name":"Andrômeda Cam","start_url":"./","scope":"./","display":"standalone","orientation":"any","background_color":"#060817","theme_color":"#060817","icons":[{"src":"./icon.png","sizes":"256x256","type":"image/png","purpose":"any"}]}
+{"name":"Andrômeda Cam","short_name":"Andrômeda Cam","start_url":"./","scope":"./","display":"fullscreen","orientation":"any","background_color":"#060817","theme_color":"#060817","icons":[{"src":"./icon.png","sizes":"256x256","type":"image/png","purpose":"any"}]}

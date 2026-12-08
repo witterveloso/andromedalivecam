@@ -29,9 +29,15 @@ let gpuOff = null;
 try { const saved = JSON.parse(fs.readFileSync(gpuFlag(), 'utf8')); if (Date.now() - saved.at < 3 * 86400000) gpuOff = saved; } catch { /* com aceleração */ }
 if (process.argv.includes('--sem-aceleracao')) gpuOff = gpuOff || { manual: true }; // modo de segurança, pela linha de comando
 if (gpuOff) app.disableHardwareAcceleration();
+// 0.48: o Chromium põe alguns drivers de vídeo (Intel UHD de notebooks, drivers antigos) numa lista de bloqueio e faz TUDO no
+// processador: desenho do PGM, câmeras, prévia e codificação. No PC de referência (i5-8265U / UHD 620) o Diagnóstico mostrou
+// codificação, decodificação, canvas e composição em "disabled_software" com a aceleração ligada. Aqui a mesa usa a placa mesmo
+// assim; se ela travar (2 quedas do processo da GPU), a rede de segurança abaixo reabre sem aceleração, como antes.
+else for (const flag of ['ignore-gpu-blocklist', 'enable-gpu-rasterization']) app.commandLine.appendSwitch(flag);
 let gpuCrashes = 0;
 app.on('child-process-gone', (_e, details) => {
   if (details.type !== 'GPU' || details.reason === 'clean-exit' || smoke || gpuOff) return;
+  bridge?.audit?.warn('servico', 'placa-de-video-caiu', 'O processo da placa de vídeo parou (' + details.reason + ', código ' + details.exitCode + ').', { motivo: details.reason, codigo: details.exitCode, vez: gpuCrashes + 1 });
   if (++gpuCrashes < 2) return;
   try { fs.writeFileSync(gpuFlag(), JSON.stringify({ at: Date.now(), reason: details.reason, exitCode: details.exitCode })); } catch { /* sem onde gravar */ }
   bridge?.audit?.warn('servico', 'placa-de-video', 'A placa de vídeo parou duas vezes (' + details.reason + '): reabrindo sem aceleração por 3 dias. Atualize o driver da placa de vídeo.');
@@ -116,8 +122,21 @@ async function reportMachine(b) {
       { versao: app.getVersion(), sistema: os.version?.() + ' ' + os.release(), arquitetura: os.arch(), memoriaGB: ram, nucleos: os.cpus().length, porta: PORT, aceleracao: gpuOff ? 'desligada' : 'ligada',
         placa: device.vendorId ? { fabricante: '0x' + device.vendorId.toString(16), modelo: '0x' + device.deviceId.toString(16), driver: device.driverVersion } : null,
         codificacaoDeVideo: feat.video_encode, decodificacaoDeVideo: feat.video_decode, webgl: feat.webgl2 ?? feat.webgl ?? null, canvas2d: feat['2d_canvas'] ?? null, composicaoGPU: feat.gpu_compositing ?? null, pastaDeDados: app.getPath('userData') });
+    // 0.48: o estado da placa só fica certo depois que o processo da GPU sobe; confere de novo com a mesa já aberta.
+    if (!gpuOff) setTimeout(() => checkGpu(b, device).catch(() => {}), 20000).unref?.();
     if (ram < 8) b.audit?.warn('servico', 'pouca-memoria', 'Este computador tem ' + ram + ' GB de memória: para 1080p30 com câmeras, o recomendado é 8 GB ou mais. Feche outros programas durante a live.');
   } catch { /* ficha opcional */ }
+}
+
+async function checkGpu(b, device = {}) {
+  const feat = app.getGPUFeatureStatus(), soft = v => !v || /software|disabled|unavailable/.test(String(v));
+  const info = await app.getGPUInfo('complete').catch(() => ({})), aux = info.auxAttributes || {};
+  const data = { codificacaoDeVideo: feat.video_encode, decodificacaoDeVideo: feat.video_decode, canvas2d: feat['2d_canvas'] ?? null, composicaoGPU: feat.gpu_compositing ?? null, webgl: feat.webgl2 ?? feat.webgl ?? null,
+    renderizador: aux.glRenderer || null, implementacao: aux.glImplementationParts || aux.glImplementation || null, driver: device.driverVersion || null, driverData: device.driverDate || aux.driverDate || null };
+  const off = ['video_decode', 'gpu_compositing', '2d_canvas'].filter(k => soft(feat[k]));
+  if (!off.length) { b.audit?.info('servico', 'placa-de-video', 'Placa de vídeo em uso pela mesa (composição, câmeras e prévia pela GPU).', data); return; }
+  b.audit?.warn('servico', 'placa-de-video-software', 'A placa de vídeo não está sendo usada (' + off.join(', ') + ' no processador). Com várias câmeras e muitas plataformas o processador não dá conta: '
+    + 'atualize o driver da placa de vídeo' + (device.vendorId === 0x8086 ? ' (Intel: "Intel Driver & Support Assistant" no site da Intel)' : '') + ' e reabra a mesa.', data);
 }
 
 function allowMedia() {

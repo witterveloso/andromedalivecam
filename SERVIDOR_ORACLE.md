@@ -71,7 +71,23 @@ E instala tudo: Docker, portas do sistema, ponto de encontro, retransmissão e H
 ## Conferir
 
 - No servidor: `curl -s http://127.0.0.1:8090/health` → `{"ok":true,...}`
-- No navegador: `https://cam.andromedalive.com.br/` responde (página vazia/404 é normal; o importante é o cadeado do HTTPS).
+- No navegador: `https://cam.andromedalive.com.br/` abre a **Andrômeda Cam** (0.48), com o cadeado do HTTPS.
+
+## Atualizar o servidor
+
+Depois de uma versão nova (ex.: 0.48), no terminal do servidor:
+
+```
+sudo bash /root/andromedalivecam/cloud/atualizar.sh
+```
+
+Ele baixa a versão nova do repositório, reconstrói o que mudou e confere a saúde (`/health`). As senhas (`.env`) e o contador de
+uso (`uso/`) ficam como estão. Leva 1 a 3 minutos; câmeras ligadas naquela hora reconectam sozinhas.
+
+## Página da câmera no servidor (0.48)
+
+Com o `mesa-cloud.env` instalado, os convites da mesa passam a apontar para `https://cam.andromedalive.com.br/` (a mesma página do
+GitHub, servida pelo servidor da empresa, cópia de `docs/`). O GitHub continua como reserva para mesas sem servidor.
 
 ## Contador de uso
 
@@ -92,5 +108,4 @@ Hostinger, onde o domínio já está.
 
 - A imagem passa pela porta 3478 (UDP, e TCP quando a operadora bloqueia UDP). Uma rede que bloqueie até a porta 3478 TCP ainda
   não conecta pelo servidor; nesse caso a câmera usa o ponto de encontro (imagem pela conexão segura do servidor).
-- A página da câmera ainda abre pelo GitHub nesta fase de testes. Antes de vender, ela passa para o seu domínio.
 - O servidor ARM da Oracle não é testado no CI do GitHub (que testa o mesmo servidor em x86).

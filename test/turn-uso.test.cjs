@@ -36,6 +36,10 @@ test('contador de uso: a sessão da câmera fica registrada com o nome da mesa, 
     const end = await cam.ask(port, T.build(0x004, 0x000, tid(), [[0x000D, Buffer.alloc(4)], ...auth], key));
     assert.equal(end.cls, 0x100, 'câmera encerra a sessão');
     assert.deepEqual(srv.usage()['loja-centro'], { sessoes: 1, segundos: srv.usage()['loja-centro'].segundos, bytes: 1300 });
+    // 0.48: caminho reservado e nunca usado (0 bytes) não vira sessão nem linha no arquivo.
+    assert.equal((await cam.ask(port, T.build(0x003, 0x000, tid(), [transport, ...auth], key))).cls, 0x100, 'segunda alocação, sem dados');
+    assert.equal((await cam.ask(port, T.build(0x004, 0x000, tid(), [[0x000D, Buffer.alloc(4)], ...auth], key))).cls, 0x100, 'encerrada sem uso');
+    assert.equal(srv.usage()['loja-centro'].sessoes, 1, 'alocação de 0 bytes não conta');
     await new Promise(r => setTimeout(r, 100));
     const line = JSON.parse(fs.readFileSync(usageFile, 'utf8').trim());
     assert.equal(line.mesa, 'loja-centro'); assert.equal(line.via, 'udp'); assert.equal(line.bytesEntrada, 1000); assert.equal(line.bytesSaida, 300);

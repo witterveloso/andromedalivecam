@@ -56,9 +56,12 @@ const DOCS = path.join(__dirname, '..', 'docs'), TYPES = { '.html': 'text/html; 
     // O quadro que chega é a imagem da câmera (não preto): mede o brilho num canvas.
     const lit = await desk.evaluate(() => { const v = media[0].element, c = document.createElement('canvas'); c.width = 64; c.height = 36; const x = c.getContext('2d'); x.drawImage(v, 0, 0, 64, 36); const d = x.getImageData(0, 0, 64, 36).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2]; return s / (d.length / 4) / 3; });
     assert.ok(lit > 10, 'imagem com conteúdo (brilho médio ' + lit.toFixed(0) + ')');
-    // Som do celular chega no Mixer ligado.
+    // Som do celular chega no Mixer em OFF (0.48); o operador liga.
     const level = () => desk.evaluate(() => { const n = audioMixer.nodes.get(0); if (!n) return 0; const b = new Float32Array(n.analyser.fftSize); n.analyser.getFloatTimeDomainData(b); let p = 0; for (const v of b) p = Math.max(p, Math.abs(v)); return p; });
-    await until(async () => (await desk.evaluate(() => audioMixer.settings[0].mode)) === 'on' && (await level()) > 0.01, 30000, 'som do "5G" no Mixer');
+    await until(async () => !!(await desk.evaluate(() => audioMixer.nodes.get(0))), 30000, 'canal do "5G" no Mixer');
+    assert.equal(await desk.evaluate(() => audioMixer.settings[0].mode), 'off', 'áudio da câmera chega desligado');
+    await desk.evaluate(() => { audioMixer.settings[0].mode = 'on'; });
+    await until(async () => (await level()) > 0.01, 30000, 'som do "5G" no Mixer depois de o operador ligar');
     // No AR: a câmera vai para o PGM normalmente.
     await desk.evaluate(() => { select('prv', 0); }); await desk.keyboard.press('Space'); await wait(800);
     assert.equal(await desk.evaluate(() => state.pgm), 0, 'câmera do 5G no AR');

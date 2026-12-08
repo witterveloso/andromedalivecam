@@ -763,3 +763,38 @@ body[data-params="closed"] .params-row { display: none !important; }
   color: #fff; font: 800 12px/1 var(--sans); letter-spacing: .06em; }
 .dtv-replies button:active { background: #7c4dff; }
 .dtv-replies button.bad { border-color: rgba(255, 77, 94, .7); color: #ffd6da; }
+
+/* ---------- 0.48 · visor limpo (referência: câmeras de transmissão profissionais) ----------
+   - Dados da conexão (resolução, taxa, enlace) escondidos; um toque no relógio mostra.
+   - Deitado: a imagem ocupa a tela inteira; o trilho de controles fica por cima, translúcido (antes a imagem encolhia ao lado dele).
+   - Avisos fixos saem do visor durante a câmera ativa. */
+body:not([data-info="on"]) .telemetry { display: none !important; }
+#elapsed { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+body[data-info="on"] #elapsed { box-shadow: inset 0 -2px 0 var(--amber); }
+body[data-run="live"] #notice, body[data-run="test"] #notice, body[data-run="live"] .rotate-hint, body[data-run="test"] .rotate-hint { display: none !important; }
+body[data-run="live"] .hud, body[data-run="test"] .hud { background: none; }
+@media (orientation: landscape) {
+  body { --rail: calc(104px + var(--safe-r)); }
+  #view, #viewProc { inset: 0 !important; width: 100% !important; }
+  .dock { background: rgba(0, 0, 0, .42) !important; border-left: 0 !important; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .pad { width: 64px; min-height: 54px; background: rgba(0, 0, 0, .45); }
+  .start { width: 70px; height: 70px; }
+  .top { background: linear-gradient(rgba(0, 0, 0, .45), transparent); }
+}
+@media (orientation: portrait) {
+  .dock { background: linear-gradient(transparent, rgba(0, 0, 0, .55)) !important; }
+  .pad { background: rgba(0, 0, 0, .45); }
+}
+@media (orientation: landscape) and (max-height: 400px) {
+  .pad { width: 58px; min-height: 48px; }
+  .start { width: 62px; height: 62px; }
+  .dock { gap: 6px; }
+}
+/* 0.48: botão PARAR inteiro no trilho deitado; nome da câmera sai do topo enquanto a câmera está ativa no celular em pé
+   (o topo fica só com o tally e os botões, sem texto cortado). */
+@media (orientation: landscape) {
+  body[data-run="live"] .start span, body[data-run="test"] .start span { font-size: 10px; padding: 0 2px; letter-spacing: 0; }
+}
+@media (orientation: portrait) and (max-width: 430px) {
+  body[data-run="live"] .ident, body[data-run="test"] .ident { display: none; }
+}

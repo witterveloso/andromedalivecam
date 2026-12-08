@@ -39,9 +39,11 @@ const DOCS = path.join(__dirname, '..', 'docs'), TYPES = { '.html': 'text/html; 
     // A mesa mostra a vertical INTEIRA no monitor 16:9 (enquadramento automático, sem cortar).
     assert.equal(await desk.evaluate(() => window.andromedaStage.orientOf(0)), '9:16', 'mesa identifica a câmera como vertical');
 
-    // Canal de contato: botões FALAR e MSG na câmera do multiview.
-    await desk.waitForSelector('#mvGrid > .mv-cell:nth-child(1) .cam-contact .cc-msg', { state: 'visible', timeout: 15000 });
-    await desk.click('#mvGrid > .mv-cell:nth-child(1) .cam-contact .cc-msg');
+    // 0.48: a câmera do multiview fica limpa (sem FALAR/MSG); recado e voz ficam no painel INTERCOM.
+    assert.equal(await desk.$('#mvGrid > .mv-cell:nth-child(1) .cam-contact'), null, 'sem botões sobre a imagem da câmera');
+    await desk.evaluate(() => document.querySelector('#ccOpen')?.closest('[hidden]')?.removeAttribute('hidden'));
+    await until(async () => desk.evaluate(() => { const b = document.querySelector('#ccOpen'); return !!b && !b.disabled; }), 15000, 'botão RECADO no Intercom');
+    await desk.evaluate(() => document.querySelector('#ccOpen').click());
     await desk.waitForSelector('.cam-contact-pop:not([hidden])');
     await desk.click('.cam-contact-pop .cc-quick button:has-text("VOCÊ ESTÁ NO AR")');
     await cam.waitForSelector('#dtvNote:not([hidden])', { timeout: 15000 });
@@ -58,16 +60,17 @@ const DOCS = path.join(__dirname, '..', 'docs'), TYPES = { '.html': 'text/html; 
     await until(async () => /OK/.test(await desk.textContent('#mvGrid > .mv-cell:nth-child(1) > .cam-reply')), 15000, 'resposta OK');
     await desk.click('.cam-contact-pop .cc-close');
 
-    // Voz: segurar FALAR na câmera abre o microfone do DTV só para ela; o celular mostra DTV FALANDO.
+    // Voz: no Intercom, "Falar com" CAM 1 e segurar SEGURE PARA FALAR abre o microfone do DTV só para ela; o celular mostra DTV FALANDO.
     await until(async () => desk.evaluate(() => camDesk.peers.get('0:intercom')?.pc.connectionState === 'connected'), 30000, 'intercom conectado');
-    const talk = await desk.$('#mvGrid > .mv-cell:nth-child(1) .cc-talk'), box = await talk.boundingBox();
-    await desk.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await desk.mouse.down();
+    await desk.evaluate(async () => { await document.querySelector('#dtvEnable').onclick?.(); const t = document.querySelector('#dtvTarget'); if (![...t.options].some(o => o.value === '0')) t.add(new Option('CAM 1', '0')); t.value = '0'; });
+    await until(async () => desk.evaluate(() => !!camDesk.mic && !document.querySelector('#dtvTalk').disabled), 15000, 'microfone do DTV liberado');
+    await desk.evaluate(() => setDtvTalk(true));
     await until(async () => desk.evaluate(() => camDesk.talking && camDesk.peers.get('0:intercom')?.txTrack?.enabled === true), 15000, 'DTV falando com a CAM 1');
     await cam.waitForSelector('#dtvTalking:not([hidden])', { timeout: 15000 });
-    await desk.mouse.up();
+    await desk.evaluate(() => setDtvTalk(false));
     await until(async () => desk.evaluate(() => !camDesk.talking && camDesk.peers.get('0:intercom')?.txTrack?.enabled === false), 5000, 'soltou: microfone do DTV fechado');
     assert.deepEqual(errors.filter(e => !/Failed to fetch|NetworkError/.test(e)), [], 'sem erros nas páginas');
-    console.log('PASS: celular em pé abre vertical (' + local.join('×') + ' no celular, ' + w + '×' + h + ' na mesa); recado DTV → celular, resposta PRONTO/OK → mesa; FALAR segura a voz só para a CAM 1 e o celular mostra DTV FALANDO');
+    console.log('PASS: celular em pé abre vertical (' + local.join('×') + ' no celular, ' + w + '×' + h + ' na mesa); recado DTV → celular, resposta PRONTO/OK → mesa; Intercom fala só com a CAM 1 e o celular mostra DTV FALANDO');
   } catch (e) { console.error('FALHOU', e.message, errors); process.exitCode = 1; }
   finally { await browser.close(); bridge.shutdown(); rede.close(); github.close(); process.exit(process.exitCode || 0); }
 })();

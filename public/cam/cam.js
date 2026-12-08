@@ -45,19 +45,25 @@ function enterFullscreen() {
   try { Promise.resolve(el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen?.()).catch(() => {}); } catch { /* negado */ }
 }
 function exitFullscreen() { try { Promise.resolve((document.exitFullscreen || document.webkitExitFullscreen)?.call(document)).catch(() => {}); } catch { /* já saiu */ } }
-function inviteHash() { return cam.key ? '#' + (cam.relay ? 'r=' : '') + cam.key : ''; }
+// 0.48: o ponto de encontro da empresa (&p=) vai junto; sem ele, a câmera instalada no iPhone não usaria o servidor no 5G.
+function inviteHash() { return cam.key ? '#' + (cam.relay ? 'r=' : '') + cam.key + (cam.point ? '&p=' + encodeURIComponent(cam.point) : '') : ''; }
 function toggleFullscreen() {
   if (standalone()) { say('Já está em tela cheia: o app foi aberto pela Tela de Início.', 'ok'); return; }
   if (canFullscreen()) { if (isFullscreen()) exitFullscreen(); else enterFullscreen(); return; }
-  if (iOS) {
-    // O ícone guarda o endereço da página: o convite volta para a barra para ir junto. Sem o manifesto,
-    // o iPhone usa este endereço em vez do inicial.
-    if (cam.key) history.replaceState(null, '', location.pathname + inviteHash());
-    document.querySelector('link[rel="manifest"]')?.remove();
-    q('#homeSheet').showModal(); return;
-  }
+  if (iOS) { offerHomeScreen(); return; }
   say('Este navegador não oferece tela cheia. Use o Chrome ou o Safari atualizados.', 'warn');
 }
+// iPhone: o ícone na Tela de Início guarda o endereço da página. O convite volta para a barra para ir junto; sem o manifesto,
+// o iPhone usa este endereço em vez do inicial.
+function offerHomeScreen() {
+  if (cam.key) history.replaceState(null, '', location.pathname + inviteHash());
+  document.querySelector('link[rel="manifest"]')?.remove();
+  try { q('#homeSheet').showModal(); } catch { /* já aberto */ }
+  prefs.set('homeOffered', '1');
+}
+// 0.48: no iPhone, pelo Safari, a tela cheia só existe instalando na Tela de Início. Na primeira vez que o convite abre,
+// o passo a passo aparece sozinho (uma vez por aparelho; depois fica no botão de tela cheia).
+if (iOS && !standalone() && !localTest && !navigator.webdriver && cam.key && prefs.get('homeOffered', '') !== '1') setTimeout(() => { if (!cam.running) offerHomeScreen(); }, 600);
 function paintFullscreen() {
   const b = q('#fullToggle'); if (!b) return;
   b.hidden = standalone();
@@ -1081,6 +1087,14 @@ q('#echoPref').onchange = () => { prefs.set('echo', q('#echoPref').checked ? '1'
 q('#fullscreenPref').checked = prefs.get('fullscreen', '1') === '1';
 q('#fullscreenPref').onchange = () => prefs.set('fullscreen', q('#fullscreenPref').checked ? '1' : '0');
 q('#fullToggle').onclick = toggleFullscreen;
+// 0.48: visor limpo. Resolução, taxa e enlace ficam escondidos; um toque no relógio mostra ou esconde (fica lembrado).
+{
+  const t = q('#elapsed'), paint = on => { if (document.body?.dataset) document.body.dataset.info = on ? 'on' : 'off'; t?.setAttribute?.('aria-pressed', String(on)); if (t) t.title = on ? 'Esconder dados da conexão' : 'Mostrar dados da conexão'; };
+  if (t?.setAttribute) { t.setAttribute('role', 'button'); t.tabIndex = 0; } t?.setAttribute?.('aria-label', 'Dados da conexão');
+  const flip = () => { const on = document.body?.dataset?.info !== 'on'; prefs.set('info', on ? '1' : '0'); paint(on); };
+  t?.addEventListener?.('click', flip); t?.addEventListener?.('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
+  paint(prefs.get('info', '0') === '1');
+}
 q('#fullHelp').onclick = () => { q('#setup').close(); toggleFullscreen(); };
 paintFullscreen();
 
