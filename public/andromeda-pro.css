@@ -354,3 +354,13 @@ body.layout-editing .pro-collapsible.collapsed > :not(.dock-handle) { display: r
 
 /* 0.47.1: aba da barra no AR = vermelha (mesma cor do PGM) */
 .op-drawer-tab.on-air, .op-drawer-tab.on-air[aria-selected="true"], .op-drawer-tab.on-air:hover:not(:disabled) { background: var(--d-pgm); color: #fff; border-top-color: var(--d-pgm); }
+
+/* 0.48: câmera do multiview limpa. Sem faixa colorida sobre a imagem: nome em etiqueta pequena no canto (a borda vermelha/verde
+   já diz PGM/PREVIEW), controle de áudio (OFF / AR / ON) em cima, mosaico (M) só ao passar o mouse ou quando a câmera está no mosaico. */
+.mv-cam-label { left: 4px !important; right: auto !important; bottom: 4px !important; max-width: calc(100% - 8px); min-height: 0; padding: 2px 6px 2px 3px; gap: 5px; border-radius: 3px; background: rgba(0, 0, 0, .5) !important; font: 600 10px/1.2 var(--d-sans); pointer-events: none; }
+.mv-cam-label .cell-key { pointer-events: auto; min-width: 16px; height: 14px; font-size: 9px; }
+.mv-cell .mos-toggle { opacity: 0; transition: opacity .12s; }
+.mv-cell:hover .mos-toggle, .mv-cell .mos-toggle:focus-visible, .mv-cell .mos-toggle[aria-pressed="true"] { opacity: 1; }
+.mv-cell .conn-toggle:disabled { opacity: 0; }
+.mv-cell:hover .conn-toggle:disabled { opacity: 1; }
+.intercom-panel #ccOpen:disabled { opacity: .45; }

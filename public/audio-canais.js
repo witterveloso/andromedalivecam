@@ -1,7 +1,7 @@
 'use strict';
 // 0.45.2: áudio das câmeras no Mixer.
-// 1) A Andrômeda Cam (e a webcam) chegam com o áudio LIGADO: canal que o operador ainda não mexeu vai para ON quando o som
-//    da câmera chega. Antes todo canal começava em OFF e o som do celular (ambiente ou microfone externo) ficava mudo.
+// 1) 0.48 (pedido do dono): o áudio das câmeras chega DESLIGADO (OFF). O operador decide se liga (ON) ou se segue o vídeo (AR).
+//    O medidor mostra o som da câmera mesmo em OFF, para o operador saber que ele está chegando.
 // 2) Câmera que reconecta (reabriu o link, trocou de rede, caminho novo) chega num fluxo novo: o Mixer passa a ouvir o novo.
 //    Antes continuava preso ao fluxo antigo, já sem som.
 // 3) Fader de volume vertical AO LADO do medidor de cada canal (câmeras, TRILHA e USB), com leitura em % e dB.
@@ -33,10 +33,6 @@
     media.forEach((m, i) => {
       const n = this.nodes.get(i); if (!n || n.tagged) return;
       const so = m?.element?.srcObject || null; n.tagged = true; n.stream = so; n.trackId = so?.getAudioTracks?.()[0]?.id || '';
-      if (so && (m.andromeda || m.webcam) && !touched.has(i) && this.settings[i].mode === 'off') {
-        this.settings[i].mode = 'on';
-        try { log(sources[i] + ': áudio da câmera ligado no Mixer (ON). Mude para AFV ou OFF se preferir.'); } catch { /* sem log */ }
-      }
     });
   };
   // Câmera com som chegou e o áudio da mesa ainda não foi ativado: ativa sozinho (o operador já interagiu com a mesa).

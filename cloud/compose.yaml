@@ -8,6 +8,8 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Página da Andrômeda Cam (mesma cópia publicada no GitHub, docs/): o convite da mesa abre https://DOMÍNIO/
+      - ../docs:/srv/cam:ro
       - caddy_data:/data
       - caddy_config:/config
   # Rede Andrômeda: ponto de encontro das câmeras (/mqtt) + retransmissão STUN/TURN própria (andromeda-rede.cjs).
