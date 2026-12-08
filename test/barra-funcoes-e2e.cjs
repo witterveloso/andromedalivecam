@@ -26,7 +26,7 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.op-drawer-tab')].map(b => b.dataset.tool)), ['vt', 'trilha', 'audio'], 'abas da barra');
     assert.equal(await p.evaluate(() => document.querySelector('[data-page="effects"]').textContent.trim()), 'FUNÇÕES', 'aba FUNÇÕES');
     // 0.45.7: aba AJUSTE com GC, logotipo, arte e janela (mesmo editor de antes); abas do topo em caixa alta.
-    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.workspace-tabs button[data-page]')].map(b => b.textContent.trim())), ['OPERAÇÃO', 'TRANSMISSÃO', 'CÂMERA', 'FUNÇÕES', 'AJUSTE', 'DIAGNÓSTICO'], 'abas em caixa alta, AJUSTE nova');
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.workspace-tabs button[data-page]')].map(b => b.textContent.trim())), ['OPERAÇÃO', 'TRANSMISSÃO', 'CÂMERA', 'FUNÇÕES', 'AJUSTE', 'DIAGNÓSTICO', 'AJUDA'], 'abas em caixa alta, AJUSTE e AJUDA');
     assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#layoutNavButton')).textTransform), 'uppercase', 'Personalizar em caixa alta');
     for (const id of ['fx-editor', 'fx-preview']) assert.equal(await where(id), 'ajuste', id + ' no AJUSTE');
     await p.click('[data-page="ajuste"]'); await p.waitForTimeout(500);
