@@ -1,0 +1,64 @@
+'use strict';
+// ANDRÔMEDA CAM — visor broadcast (0.50), com a câmera ligada (teste local), em celulares de vários tamanhos:
+// deitado, a imagem fica numa área própria e NADA a cobre (barra de status em cima, comandos nas laterais, medidores embaixo);
+// em pé, a faixa central da imagem fica livre; em qualquer posição todos os comandos cabem na tela e a página não rola de lado.
+const assert = require('node:assert/strict'), http = require('node:http'), fs = require('node:fs'), path = require('node:path');
+let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('SKIP: Playwright ausente'); process.exit(0); }
+const root = path.join(__dirname, '..', 'docs'), types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' };
+const srv = http.createServer((q, r) => { const u = q.url.split('?')[0], f = path.join(root, u === '/' ? 'index.html' : decodeURIComponent(u)); if (!f.startsWith(root)) { r.writeHead(403).end(); return; } fs.readFile(f, (e, d) => { if (e) { r.writeHead(404).end(); return; } r.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' }).end(d); }); }).listen(3304);
+
+const SCREENS = [
+  ['deitado 844×390', { width: 844, height: 390 }], ['deitado 640×360', { width: 640, height: 360 }], ['deitado 915×412', { width: 915, height: 412 }],
+  ['em pé 390×844', { width: 390, height: 844 }], ['em pé 360×740', { width: 360, height: 740 }],
+];
+
+// Mede, dentro da página: o retângulo da imagem de verdade (object-fit: contain), as barras e os comandos.
+function measure() {
+  const box = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+  const shown = el => !!el && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden' && el.getBoundingClientRect().width > 0;
+  const v = document.querySelector('#viewProc:not([hidden])') || document.querySelector('#view'), e = box(v);
+  const vw = v.videoWidth || v.width || 16, vh = v.videoHeight || v.height || 9, s = Math.min(e.w / vw, e.h / vh), pw = vw * s, ph = vh * s;
+  const pic = { x: e.x + (e.w - pw) / 2, y: e.y + (e.h - ph) / 2, r: e.x + (e.w + pw) / 2, b: e.y + (e.h + ph) / 2, w: pw, h: ph };
+  const bars = {}; for (const sel of ['.top', '.rail-l', '.rail-r', '.strip']) { const el = document.querySelector(sel); if (shown(el)) bars[sel] = box(el); }
+  const controls = {}; for (const sel of ['#start', '#mute', '#ptt', '#settings', '#gridToggle', '#tally', '#elapsed', '.param[data-param="zoom"]', '.meter-row']) { const el = document.querySelector(sel); if (shown(el)) controls[sel] = box(el); }
+  return { pic, bars, controls, W: innerWidth, H: innerHeight, scrollW: document.documentElement.scrollWidth, run: document.body.dataset.run, landscape: innerWidth > innerHeight };
+}
+const overlap = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.y, b.y));
+
+(async () => {
+  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+  try {
+    for (const [name, viewport] of SCREENS) {
+      const ctx = await browser.newContext({ viewport, isMobile: true, hasTouch: true, permissions: ['camera', 'microphone'] }), p = await ctx.newPage(), errors = [];
+      p.on('pageerror', e => errors.push(e.message));
+      await p.goto('http://localhost:3304/'); await p.waitForTimeout(600); await p.click('#heroTest'); await p.waitForTimeout(600); await p.click('#start'); await p.waitForTimeout(3000);
+      const m = await p.evaluate(measure);
+      assert.equal(m.run, 'test', name + ': câmera ligada em teste local');
+      assert(m.pic.w > 50 && m.pic.h > 50, name + ': a imagem aparece');
+      assert(m.scrollW <= m.W + 1, name + ': a página não rola de lado (' + m.scrollW + ' > ' + m.W + ')');
+      for (const [sel, c] of Object.entries(m.controls)) assert(c.x >= -1 && c.y >= -1 && c.r <= m.W + 1 && c.b <= m.H + 1, name + ': ' + sel + ' fora da tela ' + JSON.stringify(c));
+      for (const sel of ['#start', '#mute', '#ptt', '#settings']) assert(m.controls[sel], name + ': comando ' + sel + ' à vista');
+      if (m.landscape) {
+        for (const [sel, b] of Object.entries(m.bars)) assert(overlap(m.pic, b) < 1, name + ': ' + sel + ' cobre a imagem');
+        assert(m.pic.w * m.pic.h > 0.45 * m.W * m.H, name + ': a imagem ocupa a maior parte da tela (' + Math.round(100 * m.pic.w * m.pic.h / (m.W * m.H)) + '%)');
+      } else {
+        const free = { x: 0, y: m.H * 0.3, r: m.W, b: m.H * 0.6 };
+        for (const [sel, b] of Object.entries(m.bars)) assert(overlap(free, b) < 1, name + ': ' + sel + ' invade a faixa central da imagem');
+        assert(m.pic.w >= m.W - 2, name + ': em pé a imagem usa a largura toda');
+      }
+      assert.deepEqual(errors, [], name + ': sem erros');
+      console.log(name + ': imagem ' + Math.round(m.pic.w) + '×' + Math.round(m.pic.h) + ' livre · comandos na tela · ok');
+      await ctx.close();
+    }
+    // Instruções da tela inicial: aparecem na primeira vez; "Não mostrar mais" vale nas próximas aberturas; voltam pelos Ajustes.
+    { const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), p = await ctx.newPage();
+      const steps = () => p.evaluate(() => getComputedStyle(document.querySelector('.steps')).display !== 'none');
+      await p.goto('http://localhost:3304/'); await p.waitForTimeout(500);
+      assert.equal(await steps(), true, 'instruções na primeira abertura');
+      await p.click('#heroHide'); assert.equal(await steps(), false, 'Não mostrar mais esconde as instruções');
+      await p.reload(); await p.waitForTimeout(500); assert.equal(await steps(), false, 'continuam escondidas na próxima abertura');
+      await p.click('#settings'); await p.check('#tipsPref'); assert.equal(await steps(), true, 'voltam pelos Ajustes');
+      await ctx.close(); console.log('instruções da tela inicial: Não mostrar mais / voltar pelos Ajustes · ok'); }
+    console.log('PASS: Andrômeda Cam — visor broadcast: nada cobre a imagem e todos os comandos cabem na tela; instruções dispensáveis');
+  } finally { await browser.close(); srv.close(); }
+})().then(() => process.exit(0), e => { console.error(e); process.exit(1); });

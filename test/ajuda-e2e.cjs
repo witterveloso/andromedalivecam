@@ -83,8 +83,23 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
     assert.match(await p.textContent('.help-terms'), /Termos de Uso do Andrômeda Live[\s\S]*LGPD[\s\S]*Lei e foro/);
     await p.click('[data-help="perguntas"]');
     assert.ok(await p.locator('.help-faq details').count() >= 6, 'perguntas frequentes');
+    // Boas-vindas (0.50): cartão no canto, abre o tutorial, e "Não mostrar mais" vale nas próximas aberturas.
+    await p.goto('http://localhost:3281/#boasvindas'); await p.reload(); await p.waitForTimeout(2500); // mesmo endereço com #: recarrega a mesa
+    assert.ok(await p.isVisible('.welcome-card'), 'boas-vindas ao abrir a mesa');
+    assert.match(await p.textContent('.welcome-card'), /Esc[\s\S]*Operação/, 'Esc volta para a Operação');
+    await p.click('#welcomeLearn'); await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => document.body.dataset.page), 'ajuda', 'Abrir o tutorial leva à AJUDA');
+    assert.equal(await p.locator('.welcome-card').count(), 0);
+    await p.reload(); await p.waitForTimeout(2500);
+    assert.ok(await p.isVisible('.welcome-card'), 'sem marcar, o aviso volta na próxima abertura');
+    await p.check('#welcomeNever'); await p.click('#welcomeClose');
+    await p.reload(); await p.waitForTimeout(2500);
+    assert.equal(await p.locator('.welcome-card').count(), 0, 'Não mostrar mais: o aviso não volta');
+    // Transmissão: primeiro abrir as lives nas plataformas, depois conectar no Andrômeda.
+    const tx = await p.evaluate(() => window.andromedaAjuda.lessons.find(l => l.id === 'transmitir').steps[0]);
+    assert.match(tx.text, /primeiro[\s\S]*YouTube[\s\S]*Facebook[\s\S]*Depois/i, 'Transmissão começa pelas páginas das plataformas');
     assert.deepEqual(errors, [], 'sem erros na página');
-    console.log('PASS: AJUDA na barra; 8 lições com todas as peças encontradas; prática de corte espera o operador (clique + ESPAÇO) sem acionar a mesa; no ar só explica; Esc sai; progresso salvo; atalhos, sobre (versão ' + version + '), perguntas e termos');
+    console.log('PASS: AJUDA na barra; 8 lições com todas as peças encontradas; prática de corte espera o operador (clique + ESPAÇO) sem acionar a mesa; no ar só explica; Esc sai; progresso salvo; atalhos, sobre (versão ' + version + '), perguntas e termos; boas-vindas com Não mostrar mais; Transmissão começa abrindo as lives nas plataformas');
   } catch (e) { console.error('FALHOU', e.message, errors); process.exitCode = 1; }
   finally { await browser.close(); bridge.shutdown(); process.exit(process.exitCode || 0); }
 })();

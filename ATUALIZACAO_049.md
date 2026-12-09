@@ -1,3 +1,14 @@
+# Andrômeda Live 0.49.1: caixa "Rede móvel" mais limpa
+
+Pedido do dono do produto: esconder as instruções do roteador quando elas não servem para nada.
+
+- Com o **servidor da empresa** configurado (cam.andromedalive.com.br), o 4G/5G chega pelo servidor. Na caixa **Rede móvel (4G/5G)**
+  não aparecem mais o passo a passo "Roteador sem UPnP? Faça em 3 passos" (portas, IP público) nem o botão **Testar o roteador de
+  novo**. A caixa só diz: "O 4G/5G chega pelo servidor da empresa. Não é preciso configurar o roteador desta mesa."
+- Se o operador já tinha salvo um endereço público à mão, o campo continua visível, para que ele possa removê-lo.
+- **Sem** o servidor da empresa, nada muda: o passo a passo aparece quando o roteador não abriu as portas sozinho.
+- A conexão das câmeras (trechos travados) não foi alterada. Só mudou o que a tela mostra.
+
 # Andrômeda Live 0.49: AJUDA na barra, com tutorial interativo, sobre o sistema e termos de uso
 
 Pedido do dono do produto: um item **AJUDA** na barra de cima da mesa. Ele traz um tutorial interativo que ensina a usar a mesa e

@@ -22,6 +22,8 @@
  *         {type:'end', group} · {type:'close'}
  *  binário 1 byte do formato (0 = 16:9, 1 = 9:16) + pedaço do FLV
  *  respostas: destination {id, state, reason}, outputs {list}, notice {message}
+ *         rx {h:[seq, bytes], v:[seq, bytes]} a cada 250 ms (0.51): quanto do envio de cada formato já chegou aqui. A mesa mede com
+ *         isso o atraso real da própria internet (o que saiu dela e ainda não chegou) e ajusta o bitrate (Fluxo Adaptativo).
  *
  * Queda da mesa (internet piscou): as plataformas continuam conectadas por até GRACE_MS esperando a mesa voltar com a mesma sessão;
  * a imagem continua do quadro-chave seguinte, na mesma conexão (o público vê uma pausa, não uma live nova).
@@ -51,14 +53,16 @@ function createDistribuidor({ token = process.env.DISTRIBUIDOR_TOKEN, ffmpeg = p
   function session(id) {
     let s = sessions.get(id);
     if (s) return s;
-    s = { id, ws: null, dests: new Map(), timer: null };
+    s = { id, ws: null, dests: new Map(), timer: null, rx: { h: [0, 0], v: [0, 0] }, rxSent: '' };
     s.send = m => { if (s.ws?.readyState === 1) s.ws.send(JSON.stringify(m)); };
     s.outputs = createOutputs({ ffmpeg, spawnProcess, send: m => s.send(m), audit: { info: (a, b, m) => log('[' + id.slice(0, 6) + ']', m), warn: (a, b, m) => log('[' + id.slice(0, 6) + '] AVISO', m), error: (a, b, m) => log('[' + id.slice(0, 6) + '] ERRO', m) } });
     s.statusTimer = setInterval(() => s.send({ type: 'outputs', list: s.outputs.status() }), 2000); s.statusTimer.unref?.();
+    // Recebido de cada formato (só quando muda): a mesa compara com o que enviou.
+    s.rxTimer = setInterval(() => { const k = JSON.stringify(s.rx); if (k !== s.rxSent && s.ws) { s.rxSent = k; s.send({ type: 'rx', ...s.rx }); } }, 250); s.rxTimer.unref?.();
     sessions.set(id, s); return s;
   }
   function drop(s, why) {
-    clearTimeout(s.timer); clearInterval(s.statusTimer); s.outputs.close(); sessions.delete(s.id);
+    clearTimeout(s.timer); clearInterval(s.statusTimer); clearInterval(s.rxTimer); s.outputs.close(); sessions.delete(s.id);
     log('[' + s.id.slice(0, 6) + '] sessão encerrada:', why);
   }
 
@@ -77,7 +81,7 @@ function createDistribuidor({ token = process.env.DISTRIBUIDOR_TOKEN, ffmpeg = p
     ws.on('message', (data, binary) => {
       if (binary) {
         if (!s || data.length < 2) return;
-        const g = GROUPS[data[0]]; if (g) s.outputs.feed(g, data.subarray(1));
+        const g = GROUPS[data[0]]; if (g) { s.rx[g][1] += data.length - 1; s.outputs.feed(g, data.subarray(1)); }
         return;
       }
       let m; try { m = JSON.parse(data); } catch { return; }
@@ -102,7 +106,7 @@ function createDistribuidor({ token = process.env.DISTRIBUIDOR_TOKEN, ffmpeg = p
       } else if (m.type === 'start') s.outputs.start(String(m.id));
       else if (m.type === 'stop') s.outputs.stop(String(m.id));
       // Envio do formato reaberto na mesma linha do tempo (a mesa reconectou): as plataformas seguem na mesma conexão.
-      else if (m.type === 'stream' && GROUPS.includes(m.group)) { if (s.outputs.group(m.group).head) s.outputs.resetGroup(m.group, { splice: true }); }
+      else if (m.type === 'stream' && GROUPS.includes(m.group)) { s.rx[m.group] = [Number(m.seq) || 0, 0]; if (s.outputs.group(m.group).head) s.outputs.resetGroup(m.group, { splice: true }); }
       else if (m.type === 'reset' && GROUPS.includes(m.group)) s.outputs.resetGroup(m.group);
       else if (m.type === 'end' && GROUPS.includes(m.group)) s.outputs.endGroup(m.group);
       else if (m.type === 'close') { const x = s; s = null; x.ws = null; drop(x, 'fim da live'); ws.close(1000); }

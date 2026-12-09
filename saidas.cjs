@@ -63,6 +63,8 @@ function scan(feed, chunk) {
       if (codec === 7 && packet === 0) feed.avc = tag();
       else if (codec === 7 && packet === 1 && frame === 1 && !(feed.after >= 0 && tsOf(buf, pos) <= feed.after)) { if (firstKey < 0) firstKey = pos - from; lastKey = pos - from; media = true; feed.after = -1; }
       else media = true;
+      // Borda ao vivo (0.51): instante do último quadro codificado que chegou. O atraso de cada saída é medido contra ela.
+      if (codec === 7 && packet === 1 && !(feed.after >= 0)) feed.edge = tsOf(buf, pos);
     } else if (type === 8 && size >= 2) {
       if (buf[d] >> 4 === 10 && buf[d + 1] === 0) feed.aac = tag(); else media = true;
     }
@@ -87,11 +89,16 @@ const CFR30 = require('./encoder.cjs').CFR30;
 
 const INPUT = ['-hide_banner', '-loglevel', 'warning', '-nostdin', '-nostats', '-probesize', '500000', '-analyzeduration', '300000', '-f', 'flv', '-i', 'pipe:0',
   '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-progress', 'pipe:3', '-stats_period', '1'];
-function outputArgs(dest) {
+// Fila do sistema por conexão (0.51). Sem limite, o Windows e o Linux deixam a fila TCP de envio crescer até alguns MB: segundos de
+// imagem escondidos do Andrômeda, que achava que a plataforma estava em dia enquanto ela ficava para trás. Com o limite, o atraso
+// aparece na hora para o Fluxo Adaptativo. O tamanho ainda leva 6 Mbit/s com 600 ms de ida e volta (e 4K com o quádruplo).
+// (O Linux dobra o valor pedido; o Windows usa o valor como está.)
+const sendBuffer = big => (process.platform === 'win32' ? 512 : 256) * 1024 * (big ? 4 : 1);
+function outputArgs(dest, { big = false } = {}) {
   // Saída interna (ex.: o 9:16 criado a partir da imagem 16:9): os argumentos vêm prontos de quem a criou.
   if (dest.protocol === 'derive') return dest.args;
   if (dest.protocol === 'srt') return [...INPUT, '-bsf:v', CFR30, '-f', 'mpegts', dest.target];
-  return [...INPUT, '-f', 'flv', '-flvflags', 'no_duration_filesize', '-rtmp_flashver', FLASHVER, '-rw_timeout', '10000000', dest.target];
+  return [...INPUT, '-f', 'flv', '-flvflags', 'no_duration_filesize', '-rtmp_flashver', FLASHVER, '-rw_timeout', '10000000', '-send_buffer_size', String(sendBuffer(big)), dest.target];
 }
 
 // Motivo legível da queda de um destino, a partir do que o processo escreveu.
@@ -125,10 +132,37 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
     return feeds.get(id);
   }
 
-  function write(o, parts) {
+  // f e from: o grupo e o instante (ms) do primeiro quadro desta escrita, para medir o atraso real de cada saída (0.51).
+  function write(o, parts, f, from) {
     const stdin = o.child?.stdin; if (!stdin || stdin.destroyed || o.ending) return;
-    for (const p of parts) stdin.write(p);
+    let n = 0; for (const p of parts) { stdin.write(p); n += p.length; }
     if (!o.fedAt) o.fedAt = now();
+    if (!f || f.edge == null) return;
+    if (o.t0 == null && from != null) o.t0 = from;
+    o.inTs = f.edge; o.wrote += n;
+    // Saída que sabe quanto já chegou do outro lado (o envio ao Distribuidor): guarda onde cada instante ficou no fluxo de bytes.
+    if (o.dest.acked) { o.marks.push([o.wrote, f.edge]); if (o.marks.length > 6000) o.marks.splice(0, 2000); }
+  }
+
+  /* ---------- atraso real de cada saída (0.51, Fluxo Adaptativo) ----------
+   * Quantos segundos de imagem ainda não saíram deste computador por aquela conexão: a diferença entre a borda ao vivo (último
+   * quadro que o codificador entregou) e o que a conexão já levou. Mede a fila do programa, a do sistema e a do processo:
+   *  - plataforma (processo do FFmpeg): o próprio FFmpeg diz até que instante já enviou (out_time), a cada segundo;
+   *  - envio ao Distribuidor: o servidor diz quantos bytes já recebeu (rx), e cada byte sabe a que instante pertence. */
+  function lagOf(o, f, t) {
+    if (f.edge == null || o.inTs == null) return 0;
+    if (o.dest.acked) {
+      const a = o.dest.acked(), m = o.marks;
+      while (m.length && m[0][0] <= a) m.shift();
+      return Math.max(0, (f.edge - (m.length ? m[0][1] : o.inTs)) / 1000);
+    }
+    const queued = (o.child?.stdin?.writableLength || 0) / Math.max(f.bps || 0, 1);
+    if (o.t0 == null || o.outTime == null) return Math.max(0, (f.edge - o.inTs) / 1000) + queued;
+    // Entre dois relatórios (1 s) a saída anda no ritmo medido entre os dois últimos (no máximo o tempo real): uma internet que
+    // leva 90% da imagem aparece como atraso subindo 0,1 s por segundo já, sem esperar o processo travar de vez. Parado há
+    // mais que 1,25 s, o atraso cresce no tempo real.
+    const sent = o.outTime + Math.min((t - o.outAt) / 1000, 1.25) * Math.min(1, o.outSpeed ?? 1);
+    return Math.max(0, (f.edge - o.t0) / 1000 - sent);
   }
 
   // O codificador do formato mandou mais um pedaço: guarda o necessário e repassa a cada destino ligado.
@@ -150,11 +184,11 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
           else if (now() - o.slowAt > 30000) { o.slowAt = now(); const m = o.dest.name + ': a conexão não está acompanhando. Este destino pula alguns segundos; os outros seguem normais.'; audit.warn('saidas', 'destino-lento', m, { destino: o.dest.name }); send({ type: 'notice', message: m }); }
           continue;
         }
-        write(o, [data]);
+        write(o, [data], f);
       } else if (o.mode === 'key' && firstKey >= 0 && queued < limit / 2 && header(f)) {
         // Depois de uma emenda, a conexão continua: vão só a configuração nova e a imagem a partir do quadro-chave.
-        if (o.splice) { o.splice = false; write(o, [f.avc, ...(f.aac ? [f.aac] : []), data.subarray(firstKey)]); }
-        else write(o, [...header(f), data.subarray(firstKey)]);
+        if (o.splice) { o.splice = false; write(o, [f.avc, ...(f.aac ? [f.aac] : []), data.subarray(firstKey)], f); }
+        else write(o, [...header(f), data.subarray(firstKey)], f, tsOf(data, firstKey));
         o.mode = 'live';
       }
     }
@@ -164,13 +198,13 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
     if (o.child || !o.want || closing) return;
     const f = feeds.get(o.groupId); if (!f || f.ended) return;
     // Saída que não é um processo (o envio para o Distribuidor Andrômeda na nuvem): quem a criou entrega um objeto com a mesma forma.
-    const child = o.dest.connect ? o.dest.connect() : spawnProcess(ffmpeg, outputArgs(o.dest), { shell: false, windowsHide: true, stdio: ['pipe', o.dest.onStdout ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+    const child = o.dest.connect ? o.dest.connect() : spawnProcess(ffmpeg, outputArgs(o.dest, { big: f.limit > 16 * 1024 * 1024 }), { shell: false, windowsHide: true, stdio: ['pipe', o.dest.onStdout ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
     // Saída interna que produz outra imagem (o 9:16): o que ela gera vira a entrada de outro grupo do distribuidor.
     if (o.dest.onStdout) child.stdout.on('data', d => { if (o.child === child) o.dest.onStdout(d); });
     o.dest.onStart?.();
     // Processos pesados do próprio serviço (o 9:16) rodam com prioridade abaixo do normal: se o computador apertar, quem cede é ele, nunca a mesa nem a codificação principal.
     if (o.dest.lowPriority && child.pid) { try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* sem permissão: segue normal */ } }
-    Object.assign(o, { child, ending: false, fedAt: 0, sentBytes: 0, advancedAt: 0, framesOut: 0, frameMoved: false, progress: '', stderr: '', launchedAt: now() });
+    Object.assign(o, { child, ending: false, fedAt: 0, sentBytes: 0, advancedAt: 0, framesOut: 0, frameMoved: false, progress: '', stderr: '', launchedAt: now(), t0: null, inTs: null, outTime: null, outAt: 0, outSpeed: null, wrote: 0, marks: [], kbpsAvg: 0 });
     emit(o, o.everSent ? 'retrying' : 'connecting', o.everSent ? o.reason || 'reconectando' : '');
     child.stdin.on('error', () => { /* o processo saiu: o fechamento decide o que fazer */ });
     child.on('error', () => { o.stderr = (o.stderr + 'spawn failed').slice(-4096); });
@@ -183,6 +217,8 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
         // total_size=N/A. Sem isto, o vigia achava que ela tinha travado e a reiniciava a cada 20 s (buraco no Instagram/TikTok).
         if (line.startsWith('frame=')) { const fr = Number(line.slice(6)); if (fr > o.framesOut) { o.framesOut = fr; o.frameMoved = true; } continue; }
         // Velocidade do processo (1,00x = acompanha o tempo real). Abaixo de 0,92x por 6 s seguidos: o computador não dá conta, e quem criou a saída decide o que fazer.
+        // Até que instante da imagem o processo já enviou (relativo ao primeiro quadro que recebeu): mede o atraso real (0.51).
+        if (line.startsWith('out_time_us=')) { const us = Number(line.slice(12)); if (Number.isFinite(us)) { const at = now(), tm = us / 1e6; if (o.outTime != null && at - o.outAt >= 300) o.outSpeed = Math.max(0, (tm - o.outTime) / ((at - o.outAt) / 1000)); o.outTime = tm; o.outAt = at; } continue; }
         if (line.startsWith('speed=')) { const sp = parseFloat(line.slice(6)); if (o.dest.onLag && o.state === 'sending' && now() - o.launchedAt > 15000 && Number.isFinite(sp)) { o.slowCount = sp < 0.92 ? (o.slowCount || 0) + 1 : 0; if (o.slowCount >= 6) { o.slowCount = 0; o.dest.onLag(sp); } } continue; }
         if (!line.startsWith('total_size=')) continue;
         if (o.ending || !o.want || o.child !== child) continue; // saindo do ar: o último relatório do processo não conta como "no ar"
@@ -190,7 +226,7 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
         const total = Number(line.slice(11)), grew = Number.isFinite(total) && total > o.sentBytes, moved = o.frameMoved; o.frameMoved = false;
         if (!grew && !moved) continue;
         const t = now();
-        if (grew) { if (o.advancedAt) o.kbps = Math.round((total - o.sentBytes) * 8 / Math.max(1, t - o.advancedAt)); o.sentBytes = total; }
+        if (grew) { if (o.advancedAt) { o.kbps = Math.round((total - o.sentBytes) * 8 / Math.max(1, t - o.advancedAt)); o.kbpsAvg = o.kbpsAvg ? o.kbpsAvg * 0.7 + o.kbps * 0.3 : o.kbps; } o.sentBytes = total; }
         o.advancedAt = t;
         if (o.state !== 'sending') {
           if (o.everSent) audit.info('saidas', 'destino-recuperado', o.dest.name + ' voltou a receber');
@@ -201,7 +237,7 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
       }
     });
     // Começa do último quadro-chave guardado, se houver; senão espera o próximo.
-    if (f.cacheOk && header(f)) { o.mode = 'live'; write(o, [...header(f), ...f.cache]); } else o.mode = 'key';
+    if (f.cacheOk && header(f)) { o.mode = 'live'; write(o, [...header(f), ...f.cache], f, tsOf(f.cache[0], 0)); } else o.mode = 'key';
     child.on('close', code => {
       const wasWanted = o.want && !closing && !o.restartNow;
       clearTimeout(o.killTimer); o.child = null; o.ending = false;
@@ -304,6 +340,20 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
     close() {
       closing = true; clearInterval(watch);
       for (const o of outputs.values()) { o.want = false; clearTimeout(o.retryTimer); if (o.child) end(o, 6000); }
+    },
+    // Pressão de envio de um formato (0.51): o atraso da pior saída de rede que está no ar, a taxa que ela aceita e quantas há.
+    // Gravação e 9:16 (saídas internas) não contam; o envio ao Distribuidor conta (dest.network). null = nada para medir.
+    pressure(groupId) {
+      const f = feeds.get(groupId); if (!f || f.ended || !(f.bps > 20000) || f.edge == null) return null;
+      const t = now(); let lag = 0, ratio = Infinity, out = Infinity, n = 0, worst = '', exact = true;
+      for (const o of outputs.values()) {
+        if (o.groupId !== groupId || !o.child || o.ending || !o.want || o.state !== 'sending' || (o.dest.internal && !o.dest.network)) continue;
+        if (t - o.launchedAt < 4000) continue; // começando: o GOP guardado vai de uma vez e ainda está saindo
+        n++; if (!o.dest.exact?.()) exact = false; // exato: quem recebe confirma o que chegou (Distribuidor atualizado)
+        const l = lagOf(o, f, t); if (l >= lag) { lag = l; worst = o.dest.name; }
+        if (o.kbpsAvg > 0) { ratio = Math.min(ratio, o.kbpsAvg * 125 / f.bps); out = Math.min(out, o.kbpsAvg * 1000); }
+      }
+      return n ? { lag, ratio: Number.isFinite(ratio) ? ratio : 0, out: Number.isFinite(out) ? out : 0, exact, outputs: n, worst, bps: Math.round(f.bps * 8) } : null;
     },
     status: () => [...outputs.values()].map(o => ({ id: o.dest.id, name: o.dest.name, protocol: o.dest.protocol, aspect: o.dest.aspect, state: o.state, reason: o.reason, kbps: o.state === 'sending' ? o.kbps : 0, since: o.since, dropped: o.dropped })),
     running: () => [...outputs.values()].filter(o => o.child).length,

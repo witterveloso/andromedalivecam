@@ -188,3 +188,16 @@
 .help-pop-next { border: 0; background: var(--d-accent); color: var(--d-accent-ink); }
 .help-pop[data-practice="on"] .help-pop-next { border: 1px solid var(--d-line-2); background: var(--d-raise); color: var(--d-muted); }
 @media (prefers-reduced-motion: reduce) { .help-spot, .help-pop, .help-pop-bar i { transition: none; } .help-spot[data-practice="on"] { animation: none; } }
+
+/* 0.50: lembrete da tecla Fn do notebook nos passos de emergência. */
+.help-fn { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--d-line, rgba(255,255,255,.1)); color: var(--d-muted, rgba(255,255,255,.7)); font-size: 12px; }
+
+/* Boas-vindas (0.50): cartão no canto, sem bloquear a mesa. */
+.welcome-card { position: fixed; right: 20px; bottom: 44px; z-index: 900; width: min(360px, calc(100vw - 40px)); display: grid; gap: 10px; padding: 18px 18px 16px;
+  background: var(--d-panel); color: var(--d-text); border: 1px solid var(--d-line); border-left: 3px solid var(--d-accent); border-radius: var(--d-r); box-shadow: 0 18px 50px rgba(0, 0, 0, .55); }
+.welcome-card strong { font-size: 15px; }
+.welcome-card p { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--d-muted); }
+.welcome-card p b { color: var(--d-text); }
+.welcome-never { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--d-text); cursor: pointer; }
+.welcome-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.welcome-actions button { min-height: 34px; }

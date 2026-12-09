@@ -62,6 +62,9 @@ test('argumentos: só copia (sem nova codificação), RTMP com marca e versão, 
   const ra = outputArgs(r), sa = outputArgs(s);
   for (const a of [ra, sa]) { assert(a.includes('copy')); assert(!a.includes('libx264')); assert.equal(a[a.indexOf('-i') + 1], 'pipe:0'); }
   assert.equal(ra[ra.lastIndexOf('-f') + 1], 'flv'); assert(ra.includes('-rtmp_flashver'));
+  // 0.51: fila TCP de envio limitada (o atraso não fica escondido no sistema); 4K com o quádruplo.
+  const sb = Number(ra[ra.indexOf('-send_buffer_size') + 1]); assert(sb >= 256 * 1024 && sb <= 512 * 1024, 'fila de envio ' + sb);
+  const big = outputArgs(r, { big: true }); assert.equal(Number(big[big.indexOf('-send_buffer_size') + 1]), sb * 4);
   assert.equal(sa[sa.lastIndexOf('-f') + 1], 'mpegts'); assert.match(sa.at(-1), /^srt:\/\/10\.0\.0\.5:9000\?mode=caller&transtype=live&latency=2000000&pkt_size=1316&streamid=live%2Fabc&passphrase=senha-segura-123&pbkeylen=16$/);
   assert.equal(reasonOf('Connection refused'), 'conexão recusada');
   assert.equal(reasonOf('[tcp @ 0] Connection to tcp://127.0.0.1:1935?tcp_nodelay=0 failed: Error number -138 occurred'), 'conexão recusada', 'mensagem do FFmpeg no Windows');

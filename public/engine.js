@@ -72,7 +72,13 @@
       o.encoder = new VideoEncoder({
         output: (chunk, meta) => {
           const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data); const key = chunk.type === 'key', ms = chunk.timestamp / 1000 + videoShift;
-          if (meta?.decoderConfig?.description) o.desc = new Uint8Array(meta.decoderConfig.description instanceof ArrayBuffer ? meta.decoderConfig.description : meta.decoderConfig.description.buffer.slice(meta.decoderConfig.description.byteOffset, meta.decoderConfig.description.byteOffset + meta.decoderConfig.description.byteLength));
+          if (meta?.decoderConfig?.description) {
+            const d = new Uint8Array(meta.decoderConfig.description instanceof ArrayBuffer ? meta.decoderConfig.description : meta.decoderConfig.description.buffer.slice(meta.decoderConfig.description.byteOffset, meta.decoderConfig.description.byteOffset + meta.decoderConfig.description.byteLength));
+            // Fluxo Adaptativo (0.51): a troca de bitrate ao vivo não pode mudar a configuração do H.264 (SPS/PPS), que já foi ao serviço
+            // no cabeçalho. Se este codificador mudou, a saída recomeça inteira (caminho de sempre) e a mesa não troca mais o bitrate.
+            if (o.rateChanged && o.mux && o.desc && (d.length !== o.desc.length || d.some((b, k) => b !== o.desc[k]))) { fail('codificador de vídeo (' + o.id + ')', 'configuração H.264 mudou com a troca de bitrate'); return; }
+            o.desc = d;
+          }
           const t = o.sent.get(chunk.timestamp); if (t !== undefined) { o.sent.delete(chunk.timestamp); o.lat.push(now() - t); if (o.lat.length > 60) o.lat.shift(); }
           o.emitted++; o.lastOut = now(); if (key) { o.keys++; o.lastKeyOutTs = chunk.timestamp; }
           if (!ensureMux(o)) { o.held.push({ data, ms, key }); if (o.held.length > 120) fail('vídeo', 'o áudio não chegou a tempo'); return; }
@@ -158,7 +164,7 @@
         repeated: repeated - last.repeated, repeatedTotal: repeated,
         dropped: dropped - last.dropped, droppedTotal: dropped, audioPackets: audio.samples,
         latencyMs: Math.round(Math.max(0, ...outs.map(o => o.lat.length ? o.lat.reduce((a, b) => a + b, 0) / o.lat.length : 0))),
-        outputs: outs.map(o => ({ id: o.id, received: o.nextGeneration, frames: o.frames, emitted: o.emitted, missed: o.missed, keys: o.keys, bytes: o.bytes, dropped: o.dropped, repeated: o.repeated, queueDropped: o.queueDropped, encoderQueue: o.encoder?.encodeQueueSize || 0 }))
+        outputs: outs.map(o => ({ id: o.id, bitrate: o.config?.bitrate || o.bitrate, received: o.nextGeneration, frames: o.frames, emitted: o.emitted, missed: o.missed, keys: o.keys, bytes: o.bytes, dropped: o.dropped, repeated: o.repeated, queueDropped: o.queueDropped, encoderQueue: o.encoder?.encodeQueueSize || 0 }))
       };
       last = { received, frames, emitted, repeated, dropped, at: t }; return s;
     }
@@ -192,6 +198,16 @@
       // O FFmpeg do serviço foi reiniciado: cabeçalho novo e um quadro-chave logo, para a imagem voltar sem esperar 2 s.
       restart(id) { const o = outs.find(x => x.id === id); if (!o || !o.mux) return; emit(o, o.mux.restart()); o.forceKey = true; },
       requestKeyframe(id) { for (const o of outs) if (!id || o.id === id) o.forceKey = true; },
+      // Fluxo Adaptativo (0.51): novo bitrate no mesmo codificador, sem reiniciar nada (mesma resolução, mesmos 30 q/s, mesmo
+      // quadro-chave a cada 2 s). O próximo quadro já sai na taxa nova; o serviço e as plataformas não percebem troca nenhuma.
+      setBitrate(id, bps) {
+        const o = outs.find(x => x.id === id); bps = Math.round(bps);
+        if (!o || !(bps >= 100000) || failed || closed) return false;
+        o.bitrate = bps;
+        if (!o.config || !o.encoder || o.encoder.state !== 'configured') return true; // ainda abrindo: já nasce na taxa nova
+        if (Math.abs(bps - o.config.bitrate) < o.config.bitrate * 0.02) return true;
+        try { o.encoder.configure({ ...o.config, bitrate: bps }); o.config = { ...o.config, bitrate: bps }; o.rateChanged = true; return true; } catch { return false; }
+      },
       stats,
       get failed() { return failed; },
       // Encerramento sem descarregar nada (falha ou troca de motor): nenhum pacote a mais sai daqui.
@@ -317,6 +333,7 @@
           }
           else if (m.type === 'restart') session.restart(m.id);
           else if (m.type === 'key') session.requestKeyframe(m.id);
+          else if (m.type === 'bitrate') session?.setBitrate(m.id, m.bps);
           else if (m.type === 'stop') { ending = true; await session.stop(); await settle(); await closeData(true); postMessage({type:'stopped'}); }
           else if (m.type === 'abort') { ending = true; session?.abort(); await closeData(false); await settle(); postMessage({type:'aborted'}); }
         } catch(e) { postMessage({type:'error',message:e.message}); }
@@ -351,7 +368,7 @@
           if (closed) return;
           if (m.type === 'fack') { inflight.set(m.id, Math.max(0, (inflight.get(m.id) || 0) - 1)); return; }
           if (m.type === 'data' || m.type === 'data-lost') { direct = m.type === 'data' && m.direct; options.onData?.(direct, m.type === 'data-lost'); return; }
-          if (m.type === 'ready') { ready = true; resolveStart(); }
+          if (m.type === 'ready') { ready = true; for (const o of outputs) worker.postMessage({type:'bitrate',id:o.id,bps:Math.round(o.bitrate)}); resolveStart(); }
           else if (m.type === 'chunk') {
             try { received.get(m.id).onChunk(m.bytes); worker.postMessage({type:'ack',bytes:m.bytes.byteLength}); }
             catch(e) { fail(e); }
@@ -400,6 +417,8 @@
       },
       restart(id) { if (ready) worker.postMessage({type:'restart',id}); },
       requestKeyframe(id) { if (ready) worker.postMessage({type:'key',id}); },
+      // Ainda abrindo: o Worker já nasce na taxa nova (vai no init).
+      setBitrate(id, bps) { const o = received.get(id); if (!o || !(bps >= 100000) || closed) return false; o.bitrate = Math.round(bps); if (ready) worker.postMessage({type:'bitrate',id,bps:o.bitrate}); return true; },
       stats() { return lastStats; },
       get direct() { return direct; },
       abort,

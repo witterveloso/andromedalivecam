@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#060817">
+<meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,32 +15,36 @@
 </head>
 <body data-run="idle" data-tally="offline" data-grid="off">
 
+<!-- 0.50 · Visor broadcast: a imagem fica no centro e nada a cobre. Barra de status em cima (tally, câmera, parâmetros,
+     timecode), trilho de lentes à esquerda, trilho de controle à direita (MIC, AR, FALAR, ajustes) e faixa de áudio e
+     conexão embaixo. Em pé, os trilhos viram linhas embaixo da imagem. -->
 <video id="view" autoplay muted playsinline autopictureinpicture></video>
 <div id="grid" class="grid" aria-hidden="true"></div>
 <div class="frame" aria-hidden="true"></div>
 
 <header class="top">
+  <div id="tally" class="tally" data-state="offline" role="status" aria-live="assertive">DESCONECTADO</div>
   <div class="ident">
     <span class="brand">ANDRÔMEDA <b>CAM</b></span>
     <strong id="cameraName">Câmera de contribuição</strong>
   </div>
-  <div id="tally" class="tally" data-state="offline" role="status" aria-live="assertive">DESCONECTADO</div>
+  <p id="dtvTalking" class="dtv-talking" role="status" aria-live="polite" hidden><span class="dtv-bars" aria-hidden="true"><i></i><i></i><i></i></span>DTV FALANDO</p>
   <nav id="params" class="params" aria-label="Ajustes da câmera"></nav>
-  <div class="top-actions">
-    <button id="gridToggle" class="icon" type="button" aria-pressed="false" aria-label="Grade de enquadramento">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>
-    </button>
-    <button id="fullToggle" class="icon" type="button" aria-pressed="false" aria-label="Tela cheia">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
-    </button>
-    <button id="settings" class="icon" type="button" aria-label="Ajustes">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
-    </button>
-  </div>
+  <time id="elapsed">00:00:00</time>
 </header>
 
+<aside class="rail rail-l" aria-label="Lentes e visor">
+  <button id="fullToggle" class="icon" type="button" aria-pressed="false" aria-label="Tela cheia">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  </button>
+  <div id="lensChips" class="lenses" role="radiogroup" aria-label="Lente da câmera" hidden></div>
+  <button id="gridToggle" class="icon" type="button" aria-pressed="false" aria-label="Grade de enquadramento">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>
+  </button>
+</aside>
+
 <section class="hero" aria-labelledby="heroTitle">
-  <img class="hero-mark" src="./icon.png" alt="" width="64" height="64">
+  <img class="hero-mark" src="./icon.png" alt="" width="56" height="56">
   <h1 id="heroTitle">Abra o convite da mesa</h1>
   <p id="heroText">Use o link privado enviado pelo diretor de TV ou cole o convite aqui.</p>
   <ol class="steps">
@@ -52,9 +56,12 @@
     <button id="heroInvite" class="btn" type="button">Colar convite</button>
     <button id="heroTest" class="btn ghost" type="button">Testar câmera sem mesa</button>
   </div>
+  <p id="notice">Use fones. Ao falar no intercom, o microfone do programa fica mudo.</p>
+  <button id="heroHide" class="hero-hide" type="button">Não mostrar mais estas instruções</button>
 </section>
 
-<p id="dtvTalking" class="dtv-talking" role="status" aria-live="polite" hidden><span class="dtv-bars" aria-hidden="true"><i></i><i></i><i></i></span>DTV FALANDO</p>
+<p id="connection" class="status" role="status" data-kind="info">Abra o link de convite enviado pela mesa.</p>
+
 <div id="dtvNote" class="dtv-note" role="alert" hidden>
   <p class="dtv-note-from">RECADO DO DTV <span id="dtvNoteTime"></span></p>
   <p id="dtvNoteText" class="dtv-note-text"></p>
@@ -71,45 +78,39 @@
   Em pé: imagem vertical 9:16 · deite o celular para 16:9
 </p>
 
-<div class="bottom">
-  <div class="hud">
-    <p id="connection" class="status" role="status" data-kind="info">Abra o link de convite enviado pela mesa.</p>
-    <div class="telemetry">
-      <span id="micSource" hidden>MIC DO CELULAR</span>
-      <span id="qualityActual">—</span>
-      <span id="sendRate" hidden></span>
-      <span id="stats">0 Mbps</span>
-      <span id="link" hidden></span>
-      <span id="network" hidden></span>
-      <span id="battery" hidden></span>
-    </div>
-    <button id="hear" class="chip-btn" type="button" hidden>Ouvir microfone nos fones</button>
-    <p id="notice">Use fones. Ao falar no intercom, o microfone do programa fica mudo.</p>
+<footer class="strip">
+  <div class="meter-row">
+    <span class="mic-label">MIC</span>
+    <div class="vu" aria-hidden="true"><i id="micBar"></i><b id="micPeak"></b><span class="vu-scale"><em class="m18">-18</em><em class="m6">-6</em></span></div>
+    <span id="micClip" class="clip" aria-hidden="true">CLIP</span>
+    <meter id="micLevel" class="sr-only" min="0" max="1" value="0" aria-label="Nível do microfone"></meter>
   </div>
+  <button id="hear" class="chip-btn" type="button" hidden>Ouvir microfone nos fones</button>
+  <div class="telemetry">
+    <span id="micSource" hidden>MIC DO CELULAR</span>
+    <span id="qualityActual">—</span>
+    <span id="sendRate" hidden></span>
+    <span id="network" hidden></span>
+    <span id="link" hidden></span>
+    <span id="stats">0 Mbps</span>
+    <span id="battery" hidden></span>
+  </div>
+</footer>
 
-  <div id="lensChips" class="lenses" role="radiogroup" aria-label="Lente da câmera" hidden></div>
-
-  <footer class="dock">
-    <div class="meter-row">
-      <span class="mic-label">MIC</span>
-      <div class="vu" aria-hidden="true"><i id="micBar"></i><b id="micPeak"></b><span class="vu-scale"><em class="m18">-18</em><em class="m6">-6</em></span></div>
-      <span id="micClip" class="clip" aria-hidden="true">CLIP</span>
-      <meter id="micLevel" class="sr-only" min="0" max="1" value="0" aria-label="Nível do microfone"></meter>
-      <time id="elapsed">00:00:00</time>
-    </div>
-    <div class="actions">
-      <button id="mute" class="pad" type="button" aria-pressed="false" aria-label="Silenciar microfone do programa">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/><path class="slash" d="M4 4l16 16"/></svg>
-        <span id="muteLabel">MIC</span>
-      </button>
-      <button id="start" class="start" type="button"><span id="startLabel">CONECTAR</span></button>
-      <button id="ptt" class="pad" type="button" disabled aria-label="Segure para falar com o diretor de TV">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/><path d="M20 19c0 1.7-2 2.5-5 2.5"/></svg>
-        <span>SEGURE<br>P/ FALAR</span>
-      </button>
-    </div>
-  </footer>
-</div>
+<aside class="rail rail-r dock" aria-label="Controles">
+  <button id="mute" class="pad" type="button" aria-pressed="false" aria-label="Silenciar microfone do programa">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/><path class="slash" d="M4 4l16 16"/></svg>
+    <span id="muteLabel">MIC</span>
+  </button>
+  <button id="start" class="start" type="button"><i class="start-disc" aria-hidden="true"></i><span id="startLabel">CONECTAR</span></button>
+  <button id="ptt" class="pad" type="button" disabled aria-label="Segure para falar com o diretor de TV">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/><path d="M20 19c0 1.7-2 2.5-5 2.5"/></svg>
+    <span>FALAR</span>
+  </button>
+  <button id="settings" class="icon" type="button" aria-label="Ajustes">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+  </button>
+</aside>
 
 <dialog id="setup" class="sheet" aria-labelledby="setupTitle">
   <form method="dialog">
@@ -149,7 +150,7 @@
 
     <section class="group">
       <h3>Lente e imagem</h3>
-      <p class="hint">Lente, formato, zoom, balanço de branco, exposição e estabilização ficam na barra sobre a imagem: toque no parâmetro e ajuste vendo o resultado.</p>
+      <p class="hint">Lente, formato, zoom, balanço de branco, exposição e estabilização ficam na barra de status, acima da imagem: toque no parâmetro e ajuste vendo o resultado.</p>
       <label class="sr-only">Câmera
         <select id="lens" aria-label="Câmera disponível"></select>
       </label>
@@ -170,6 +171,7 @@
     <section class="group">
       <h3>Aparelho</h3>
       <label class="check"><input id="fullscreenPref" type="checkbox" checked>Tela cheia ao ativar a câmera (Android e computador)</label>
+      <label class="check"><input id="tipsPref" type="checkbox" checked>Mostrar as instruções na tela inicial</label>
       <button id="fullHelp" class="btn ghost" type="button">Tela cheia no iPhone</button>
       <button id="localTest" class="btn ghost" type="button">Testar câmera sem mesa</button>
       <p class="hint">Versão web: a câmera é a que o navegador expõe. Mantenha a tela ligada e o app visível durante a transmissão.</p>

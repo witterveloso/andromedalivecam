@@ -139,3 +139,12 @@ body.layout-editing .free-grid { margin-bottom: 52px; }
 .topbar, .topbar button, .workspace-tabs, .workspace-tabs button { text-transform: uppercase; }
 .topbar .logo-name { text-transform: none; }
 .ajuste-page .ajuste-arte .ajuste-hint { margin: 0 0 8px; opacity: .75; font-size: 12px; }
+
+/* 0.50: cabeçalho do AJUSTE centralizado: título, explicação e atalhos numa linha, botões Aplicar/Descartar na linha de baixo. */
+.ajuste-page .effects-header { justify-content: center; text-align: center; row-gap: 12px; }
+.ajuste-page .effects-header > div { flex: 1 1 100%; }
+.ajuste-page .effects-header p { max-width: 640px; margin-inline: auto; }
+.ajuste-page .fx-jump { justify-content: center; }
+.cd-card .cd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 10px; }
+.cd-card .cd-row #cdTime { width: 90px; text-align: center; }
+.cd-card .cd-row .cd-size { display: inline-flex; align-items: center; gap: 6px; flex-direction: row; margin: 0; }

@@ -64,14 +64,13 @@ test('the gateway accepts legacy profiles, while new desk invitations are capped
   assert.match(desk, /value="3840x2160">4K · 30 fps · 16 Mbps/); assert.doesNotMatch(desk, /value="1920x1080@60"/);
 });
 
-test('aba AJUSTES (0.37.1): os parâmetros da câmera começam escondidos e abrem/fecham pela aba; fechar recolhe o ajuste aberto', () => {
+test('parâmetros sempre à vista (0.50): ficam na barra de status, fora da imagem, sem aba para abrir', () => {
   const optics = read('docs/optics.js'), css = read('docs/cam.css');
-  assert.match(optics, /tab\.id = 'paramsTab'/, 'aba AJUSTES');
-  assert.match(optics, /setParams\(false\);/, 'começa escondido');
-  assert.match(optics, /bar\.hidden = !show; if \(!show && open\) toggle\(null\);/, 'fechar a aba fecha o ajuste aberto');
-  assert.match(optics, /host\.append\(tab, bar\)/);
-  assert.match(css, /body\[data-params="closed"\] \.params-row \{ display: none !important; \}/);
-  for (const f of ['optics.js', 'cam.css']) assert.equal(read('docs/' + f), read('public/cam/' + f), 'cópia da mesa igual à publicada: ' + f);
+  assert.doesNotMatch(optics, /paramsTab/, 'a aba AJUSTES saiu: os parâmetros não somem');
+  assert.match(optics, /document\.body\.dataset\.params = 'open';/);
+  assert.match(optics, /if \(host && !host\.contains\(bar\)\) host\.append\(bar\);/, 'a linha de parâmetros entra na barra de status (#params)');
+  assert.doesNotMatch(css, /data-params="closed"/);
+  for (const f of ['optics.js', 'cam.css', 'index.html', 'cam.js']) assert.equal(read('docs/' + f), read('public/cam/' + f), 'cópia da mesa igual à publicada: ' + f);
 });
 
 test('fluidez do Andrômeda Cam (0.37.5): estabilização digital começa desligada (imagem direto da câmera ao codificador), guarda de 25 q/s e buffer curto na mesa', () => {

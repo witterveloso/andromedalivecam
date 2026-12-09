@@ -70,7 +70,14 @@ jobs:
         run: |
           MODO=nuvem N=6 UPLINK_MBPS=15 LIVE_S=30 node test/saidas-envio-e2e.cjs
           MODO=nuvem N=6 UPLINK_MBPS=15 LIVE_S=30 DROP_AT=12 node test/saidas-envio-e2e.cjs
-      - name: Andrômeda Cam até a mesa (Wi-Fi, 5G, celular em pé, página guardada no celular)
+      - name: Fluxo Adaptativo medido na plataforma (internet abaixo do bitrate e internet oscilando)
+        if: runner.os == 'Linux'
+        run: |
+          # Sem o Fluxo Adaptativo a bancada precisa VER a plataforma ficando para trás (o ponto cego da bancada antiga).
+          ABR=off EXPECT=atraso UPLINK=4.5 LIVE_S=30 node test/fluxo-adaptativo-e2e.cjs
+          UPLINK=4.5 LIVE_S=40 node test/fluxo-adaptativo-e2e.cjs
+          MODO=nuvem UPLINK="10:12,3.8:22,10:60" LIVE_S=60 node test/fluxo-adaptativo-e2e.cjs
+      - name: Andrômeda Cam até a mesa (Wi-Fi, 5G, celular em pé, página guardada no celular) e Fluxo Adaptativo com a mesa de verdade
         if: runner.os == 'Linux'
         run: |
           npx --yes playwright@1.63.0 install --with-deps chromium
@@ -81,6 +88,10 @@ jobs:
           node test/cam-5g-e2e.cjs
           node test/cam-offline-e2e.cjs
           node test/ajuda-e2e.cjs
+          node test/cam-visor-e2e.cjs
+          node test/cam-ajustes-e2e.cjs
+          node test/cam-fluido-e2e.cjs
+          node test/fluxo-mesa-e2e.cjs
           for args in "MODO=wifi" "MODO=5g" "MODO=wifi DIGITAL=1" "MODO=5g DIGITAL=1" "MODO=5g PROD=9:16"; do env $args CAM_Y4M="$RUNNER_TEMP/retrato.y4m" node test/cam-retrato-e2e.cjs; done
 
   transmission:

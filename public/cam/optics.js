@@ -296,7 +296,7 @@
     const n = native(), s = raw?.getSettings?.() || {};
     const lensChip = $('#lensChips .lens[aria-checked="true"]'), lensOpt = $('#lens')?.selectedOptions?.[0];
     set('lens', lensChip?.textContent || (lensOpt && typeof lensInfo === 'function' ? lensInfo(lensOpt.text, 0).name : '—'), false);
-    set('format', s.height ? Math.min(s.width, s.height) + 'p · ' + Math.round(s.frameRate || 0) : '—', false);
+    set('format', s.height ? Math.min(s.width, s.height) + 'p' + Math.round(s.frameRate || 0) : '—', false);
     set('zoom', (framed() ? '⌖ ' : '') + fmtZoom(st.zoom) + (n.zoom || st.zoom <= 1.001 ? '' : ' dig'), false);
     set('wb', st.wb === 'manual' ? Math.round(st.kelvin) + 'K' : (s.colorTemperature ? Math.round(s.colorTemperature) + 'K' : 'Auto'), st.wb !== 'manual');
     set('exp', st.exp === 'manual' ? fmtEV(st.ev) : (Number.isFinite(s.exposureCompensation) ? fmtEV(s.exposureCompensation) : '0.0'), st.exp !== 'manual');
@@ -404,19 +404,11 @@
   }
 
   /* ---------- ligação com o app ---------- */
-  // Aba AJUSTES: os parâmetros ficam escondidos e o visor livre; um toque na aba abre, outro fecha (fecha também o ajuste aberto).
-  const tab = make('button', 'params-tab'); tab.type = 'button'; tab.id = 'paramsTab';
-  // Discreta: só uma seta transparente no canto (› abre, ‹ fecha).
-  tab.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>'; tab.title = 'Ajustes da câmera';
-  function setParams(show) {
-    document.body.dataset.params = show ? 'open' : 'closed';
-    tab.setAttribute('aria-expanded', String(show)); tab.setAttribute('aria-label', show ? 'Esconder ajustes da câmera' : 'Mostrar ajustes da câmera');
-    bar.hidden = !show; if (!show && open) toggle(null);
-  }
-  tab.onclick = () => setParams(document.body.dataset.params !== 'open');
-  setParams(false);
+  // 0.50: os parâmetros ficam sempre à vista na barra de status, fora da imagem (como num monitor de câmera). Tocar num
+  // parâmetro abre o ajuste; tocar de novo, ou no ✕, fecha. A antiga aba que escondia a barra saiu.
+  document.body.dataset.params = 'open';
   function mount() {
-    const host = $('#params'); if (host && !host.contains(bar)) host.append(tab, bar);
+    const host = $('#params'); if (host && !host.contains(bar)) host.append(bar);
     if (!document.body.contains(drawer)) document.body.append(drawer);
     const tele = $('.telemetry'); if (tele && !tele.contains(badge)) tele.append(badge);
   }

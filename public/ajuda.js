@@ -30,6 +30,8 @@
   const pretty = k => String(k || '').replace(/Space/g, 'Espaço').replace(/ArrowUp/g, '↑').replace(/ArrowDown/g, '↓').replace(/ArrowLeft/g, '←').replace(/ArrowRight/g, '→').replace(/PageDown/g, 'PgDn').replace(/PageUp/g, 'PgUp');
   const keyOf = id => { try { return window.andromedaCommands?.keyOf(id) || ''; } catch { return ''; } };
   const kbd = id => { const k = keyOf(id); return k ? k.split('+').map(p => '<kbd>' + esc(pretty(p)) + '</kbd>').join('<span class="kplus">+</span>') : '<em>sem atalho</em>'; };
+  // 0.50: no notebook, F1…F12 costumam ser teclas de brilho e volume; para a mesa receber F1, segura-se Fn junto (Fn + F1).
+  const FN = '<span class="help-fn">No notebook, as teclas F1 a F12 podem precisar do <kbd>Fn</kbd> junto: <kbd>Fn</kbd><span class="kplus">+</span><kbd>F1</kbd> e, para o direto no ar, <kbd>Shift</kbd><span class="kplus">+</span><kbd>Fn</kbd><span class="kplus">+</span><kbd>F1</kbd>.</span>';
   const onAir = () => /^(on|starting)$/.test(document.body.dataset.onair || '');
   const st = () => (typeof state !== 'undefined' ? state : {});
 
@@ -40,7 +42,7 @@
   const near = (sel, up) => () => $(sel)?.closest(up) || $(sel);
   const LESSONS = [
     { id: 'tour', area: 'Primeiros passos', color: 'accent', min: 2, title: 'Conheça a mesa', text: 'Um passeio pelas peças da tela de Operação: onde preparar, o que está no ar e onde ficam os comandos.', steps: [
-      { el: '.workspace-tabs', title: 'As áreas da mesa', text: 'Cada aba é uma área: <b>Operação</b> (o dia a dia da live), <b>Transmissão</b> (plataformas e gravação), <b>Câmera</b> (convidar celulares), <b>Funções</b>, <b>Ajuste</b> (GC, logotipo, arte) e <b>Diagnóstico</b>. <kbd>Esc</kbd> sempre volta para a Operação.' },
+      { el: '.workspace-tabs', title: 'As áreas da mesa', text: 'Cada aba é uma área: <b>Operação</b> (o dia a dia da live), <b>Transmissão</b> (plataformas e gravação), <b>Câmera</b> (convidar celulares), <b>Funções</b>, <b>Ajuste</b> (GC, logotipo, arte) e <b>Diagnóstico</b>. Abriu uma dessas páginas pela barra de cima? Aperte <kbd>Esc</kbd> e a mesa volta para a página inicial (<b>Operação</b>).' },
       { el: () => $('#liveTimer')?.closest('.topbar-center'), title: 'Situação da live', text: 'Aqui você acompanha, sem sair da Operação: tempo no ar, gravação, câmeras conectadas, formato de saída e quantos destinos estão recebendo.' },
       { el: tool('preview'), title: 'PREVIEW: o que vai entrar', text: 'O <b>Preview</b> (verde) é a sua área de preparo. O que está aqui <b>não</b> está no ar: escolha a próxima câmera, confira o enquadramento e só então corte.' },
       { el: tool('program'), title: 'PGM / AR: o que o público vê', text: 'O <b>Programa</b> (vermelho) é exatamente o que sai para as plataformas e para a gravação. Uma borda vermelha sempre indica algo no ar.' },
@@ -56,23 +58,24 @@
       { el: tool('program'), title: 'Corte (CUT)', text: () => 'Aperte ' + kbd('cut') + ' para trocar Preview e Programa na hora. A câmera que estava no ar volta para o Preview, pronta para o próximo corte.', wait: { label: () => 'Aperte ' + pretty(keyOf('cut') || 'Espaço') + ' para cortar', start: s => ({ pgm: s.pgm }), test: (s, a) => s.pgm !== a.pgm } },
       { el: () => $('.dock-panel[data-tool="cut"]') || tool('program')(), title: 'Transição suave (AUTO)', text: () => kbd('auto') + ' faz a passagem suave (MIX, DIP, WIPE ou STINGER), com a duração escolhida em <b>Funções → Corte e transições</b>. Use o CUT para ritmo e o AUTO para mudanças de assunto.' },
       { el: tool('cameras'), title: 'Direto no ar (com cuidado)', text: () => 'As teclas ' + kbd('cam0') + ' a ' + kbd('cam8') + ' colocam a câmera <b>direto no ar</b>, sem Preview. São rápidas para quem já domina a mesa.' },
-      { el: tool('bus'), title: 'Emergência', text: () => kbd('blackNow') + ' faz um <b>black</b> direto no ar, com fade, e ' + kbd('barsNow') + ' coloca <b>barras</b>. Guarde essas duas teclas: elas resolvem qualquer imprevisto em um segundo.' },
+      { el: tool('bus'), title: 'Emergência', text: () => kbd('black') + ' prepara o <b>black</b> no Preview (entra no ar com o corte) e ' + kbd('blackNow') + ' faz o black <b>direto no ar</b>, com fade. Do mesmo jeito, ' + kbd('bars') + ' prepara as <b>barras</b> e ' + kbd('barsNow') + ' coloca direto no ar.' + FN },
     ] },
     { id: 'celular', area: 'Câmera', color: 'accent', min: 3, title: 'Ligar um celular como câmera', text: 'Gere o convite, aponte o celular para o QR e a imagem chega na mesa por Wi-Fi, 4G ou 5G.', steps: [
       { el: '#camSlot', up: '.step', title: '1 · Canal e qualidade', text: 'Escolha em qual canal (CAM 1, CAM 2…) o celular vai entrar, dê um nome (ex.: <i>Plano aberto</i>) e a qualidade. 1080p30 é o ideal para a maioria das lives.' },
       { el: '#camInvite', title: '2 · Gerar convite', text: 'O convite é um link privado que vale 12 horas. Gerar outro para o mesmo canal invalida o anterior, o que é útil se o link vazar.' },
       { el: '.qr-box', up: '.step', title: '3 · Enviar ao celular', text: 'Aponte a câmera do celular para o QR, ou envie o link por WhatsApp ou cópia. No celular, toque no botão vermelho para ligar a câmera.' },
-      { el: '#redeAndromeda', up: '.step', title: 'Qualquer rede', text: 'Com o servidor da empresa configurado, o celular conecta por Wi-Fi, 4G ou 5G, sem abrir portas no roteador.' },
+      { el: '#redeAndromeda', up: '.step', title: 'Qualquer rede', text: 'Com o servidor da empresa configurado, o celular conecta por Wi-Fi, 4G ou 5G, sem abrir portas no roteador. Convite enviado? <kbd>Esc</kbd> volta para a Operação.' },
       { el: tool('cameras'), title: 'Chegou!', text: 'A imagem aparece no quadro de câmeras. Celular <b>em pé</b> chega vertical (9:16); <b>deitado</b>, horizontal (16:9). O som da câmera chega <b>desligado</b>: ligue no seletor ON da câmera ou no Mixer quando quiser usá-lo.' },
     ] },
-    { id: 'transmitir', area: 'Transmissão', color: 'pgm', min: 4, title: 'Transmitir para as plataformas', text: 'Formato, destinos, qualidade e o botão TRANSMITIR. Inclui as 6 plataformas ao mesmo tempo.', steps: [
+    { id: 'transmitir', area: 'Transmissão', color: 'pgm', min: 4, title: 'Transmitir para as plataformas', text: 'Primeiro abra a live no YouTube e no Facebook; depois formato, destinos e o botão TRANSMITIR. Inclui as 6 plataformas ao mesmo tempo.', steps: [
+      { el: '.tx-hero', title: 'Antes de tudo: abra as lives nas plataformas', text: 'Para a conexão ser mais rápida, <b>primeiro</b> abra as páginas de transmissão das plataformas: <b>YouTube Studio → Transmitir ao vivo</b>, <b>Facebook → Vídeo ao vivo</b> (Live Producer) e as outras que for usar. Deixe cada uma pronta, esperando o sinal. <b>Depois</b> conecte no Andrômeda: com a plataforma já esperando, a imagem aparece lá em poucos segundos.' },
       { el: '.tx-hero', title: 'Central de transmissão', text: 'O título diz se está tudo pronto ou o que falta. Os quadros abaixo resumem a saída, os destinos prontos, o modo (transmitir e/ou gravar) e as plataformas.' },
       { el: '.prod-format', title: 'Formato da produção', text: '<b>Horizontal 16:9</b> para YouTube e Facebook; <b>Vertical 9:16</b> para Reels, Shorts e TikTok. Em <b>Automático</b> a mesa monta os dois ao mesmo tempo quando há destinos dos dois tipos.' },
       { el: '.dest-list', title: 'Destinos', text: 'Cada plataforma recebe um servidor (RTMP) e uma <b>chave de transmissão</b>, copiada do painel da plataforma. O selo mostra se falta algo. A chave é uma senha: não compartilhe.' },
       { el: '#destAdd', up: '.dest-add', title: 'Mais plataformas', text: 'Adicione quantos destinos precisar. Com o servidor da empresa, a mesa envia <b>uma cópia só</b> e o servidor replica para todas, até 6 ao mesmo tempo sem pesar na sua internet.' },
       { el: '#txDistribution', up: 'label', title: 'Distribuição', text: '<b>Automático</b> usa o servidor da empresa quando ele está configurado; senão, envia deste computador. Para várias plataformas, prefira sempre o servidor.' },
       { el: '.record-panel', title: 'Gravação de segurança', text: 'Grave sempre que puder: se uma plataforma falhar, você ainda tem o programa inteiro no computador.' },
-      { el: '#transmitYouTube', title: 'TRANSMITIR', text: 'Quando os destinos estiverem prontos, é aqui que a live começa. A mesa avisa antes de encerrar uma transmissão em andamento, para você não parar sem querer.' },
+      { el: '#transmitYouTube', title: 'TRANSMITIR', text: 'Com as páginas das plataformas já abertas e esperando o sinal, e os destinos prontos, é aqui que a live começa. Confira nas plataformas se a imagem chegou e, se for o caso, clique em <b>Ir ao vivo</b> nelas. A mesa avisa antes de encerrar uma transmissão em andamento, para você não parar sem querer. <kbd>Esc</kbd> volta para a Operação.' },
     ] },
     { id: 'audio', area: 'Áudio', color: 'amber', min: 2, title: 'Áudio sem susto', text: 'Ligar o som das câmeras, ouvir o retorno e fazer fade.', steps: [
       { el: near('.master-panel', '.dock-panel'), title: 'O que vai para o ar', text: 'O medidor mostra o som do programa em dBFS. Fique perto de <b>-18</b> e longe do <b>0</b> (distorce). O aviso amarelo aparece quando falta som há alguns segundos.' },
@@ -82,7 +85,7 @@
     { id: 'graficos', area: 'Ajuste', color: 'accent', min: 3, title: 'GC, logotipo e arte', text: 'Prepare os elementos gráficos no AJUSTE e coloque no ar com um toque na Operação.', steps: [
       { el: '.dock-panel[data-tool="fx-editor"]', title: 'Prepare no AJUSTE', text: 'Escolha um modelo de GC (nome e cargo), carregue o logotipo, a arte ou a janela (imagem dentro da imagem). Nada disso vai ao ar enquanto você edita.' },
       { el: '.dock-panel[data-tool="fx-preview"]', title: 'Confira na prévia', text: 'A prévia mostra o elemento sobre a imagem atual do ar, para conferir posição e leitura.' },
-      { el: '#fxApply', title: 'Aplicar', text: 'Aplicar grava os ajustes no programa. Só depois disso o botão da Operação usa a versão nova.' },
+      { el: '#fxApply', title: 'Aplicar', text: 'Aplicar grava os ajustes no programa. Só depois disso o botão da Operação usa a versão nova. Pronto? <kbd>Esc</kbd> volta para a Operação. Dica: dois cliques no botão do comando (GC, LOGO, ARTE, JANELA, REGRESSIVA) abrem o ajuste dele aqui.' },
       { el: tool('bus'), title: 'No ar com um toque', text: () => 'Na Operação, os botões de comando colocam e tiram cada elemento: GC ' + kbd('gc0') + ', logotipo ' + kbd('logo') + ', arte ' + kbd('arte') + '. Botão aceso = no ar.' },
     ] },
     { id: 'equipe', area: 'Funções', color: 'pvw', min: 2, title: 'Falar com a equipe', text: 'Intercom com os operadores de câmera e recados escritos no celular.', steps: [
@@ -91,8 +94,8 @@
     ] },
     { id: 'problemas', area: 'Diagnóstico', color: 'pgm', min: 2, title: 'Quando algo dá errado', text: 'Onde olhar, o que fazer na hora e como pedir ajuda ao suporte.', steps: [
       { el: tab('diagnostics'), title: 'Diagnóstico', text: 'A mesa registra tudo o tempo todo: conexão das câmeras, envio para cada plataforma, desempenho do computador. Avisos e erros ficam destacados.' },
-      { el: '#diagExport', title: 'Enviar ao suporte', text: '<b>Exportar auditoria</b> gera um arquivo com o histórico da sessão. Mande esse arquivo ao suporte. Ele não leva suas chaves de transmissão.' },
-      { el: tool('bus'), title: 'Na hora do aperto', text: () => kbd('blackNow') + ' (black) ou ' + kbd('barsNow') + ' (barras) seguram o ar enquanto você resolve. Câmera caiu? Ela reconecta sozinha; enquanto isso, corte para outra.' },
+      { el: '#diagExport', title: 'Enviar ao suporte', text: '<b>Exportar auditoria</b> gera um arquivo com o histórico da sessão. Mande esse arquivo ao suporte. Ele não leva suas chaves de transmissão. <kbd>Esc</kbd> volta para a Operação.' },
+      { el: tool('bus'), title: 'Na hora do aperto', text: () => kbd('blackNow') + ' (black direto no ar) ou ' + kbd('barsNow') + ' (barras direto no ar) seguram o ar enquanto você resolve. Câmera caiu? Ela reconecta sozinha; enquanto isso, corte para outra.' + FN },
     ] },
   ];
 
@@ -168,7 +171,7 @@
   ];
   function renderKeys() {
     const box = make('div', 'help-keys');
-    box.innerHTML = '<header class="help-head"><div><p class="help-kicker">Atalhos do teclado</p><h2>Opere sem tirar os olhos do programa</h2><p>Lista lida da sua mesa, inclusive os atalhos que você personalizou. <kbd>F1</kbd> a <kbd>F12</kbd> funcionam em qualquer página, até com um campo de texto selecionado.</p></div></header>';
+    box.innerHTML = '<header class="help-head"><div><p class="help-kicker">Atalhos do teclado</p><h2>Opere sem tirar os olhos do programa</h2><p>Lista lida da sua mesa, inclusive os atalhos que você personalizou. <kbd>F1</kbd> a <kbd>F12</kbd> funcionam em qualquer página, até com um campo de texto selecionado. No notebook, segure <kbd>Fn</kbd> junto com a tecla F (ex.: <kbd>Fn</kbd><span class="kplus">+</span><kbd>F1</kbd>).</p></div></header>';
     const tools = make('div', 'help-tools');
     const find = make('input'); find.type = 'search'; find.placeholder = 'Buscar atalho (ex.: black, GC, trilha)'; find.setAttribute('aria-label', 'Buscar atalho');
     const custom = make('button', 'help-ghost', 'Trocar atalhos'); custom.type = 'button';
@@ -419,5 +422,25 @@
   // Só Esc é do tour (sai). As setas e as demais teclas continuam sendo da mesa.
   function onKey(e) { if (e.key === 'Escape' && tour.lesson) { stop(false); } }
 
-  window.andromedaAjuda = { lessons: LESSONS, start: startLesson, stop: () => stop(false), next, back, open: openHelp, state: () => ({ lesson: tour.lesson?.id || null, step: tour.i, target: !!tour.target, done: { ...progress.done } }) };
+  /* ---------- boas-vindas (0.50) ---------- */
+  // Ao abrir a mesa aparece um cartão no canto (a mesa continua operável) apontando o tutorial. Ele volta a cada abertura
+  // até o operador marcar "Não mostrar mais este aviso". Em testes automatizados (navegador controlado) só aparece com #boasvindas no endereço.
+  const WELCOME = 'andromeda.boasvindas.v1';
+  const welcomeOff = () => { try { return localStorage.getItem(WELCOME) === 'off'; } catch { return false; } };
+  function showWelcome() {
+    if (document.querySelector('.welcome-card')) return;
+    const card = make('aside', 'welcome-card'); card.setAttribute('role', 'dialog'); card.setAttribute('aria-labelledby', 'welcomeTitle');
+    card.innerHTML = '<strong id="welcomeTitle">Bem-vindo à Andrômeda Live</strong>' +
+      '<p>Primeira vez por aqui? A <b>AJUDA</b>, na barra de cima, tem um tutorial interativo: lições curtas, de 2 a 4 minutos, feitas na própria mesa.</p>' +
+      '<p>Abriu uma página pela barra de cima? <kbd>Esc</kbd> volta para a Operação.</p>' +
+      '<label class="welcome-never"><input type="checkbox" id="welcomeNever"> Não mostrar mais este aviso</label>' +
+      '<div class="welcome-actions"><button type="button" class="help-primary" id="welcomeLearn">Abrir o tutorial</button><button type="button" id="welcomeClose">Fechar</button></div>';
+    const close = () => { if (card.querySelector('#welcomeNever').checked) { try { localStorage.setItem(WELCOME, 'off'); } catch { /* sem armazenamento */ } } card.remove(); };
+    card.querySelector('#welcomeClose').onclick = close;
+    card.querySelector('#welcomeLearn').onclick = () => { close(); helpTab.click(); openHelp('aprender'); };
+    document.body.append(card);
+  }
+  if ((location.hash === '#boasvindas' || !navigator.webdriver) && !welcomeOff()) setTimeout(showWelcome, 1200);
+
+  window.andromedaAjuda = { lessons: LESSONS, start: startLesson, stop: () => stop(false), next, back, open: openHelp, welcome: showWelcome, state: () => ({ lesson: tour.lesson?.id || null, step: tour.i, target: !!tour.target, done: { ...progress.done } }) };
 })();

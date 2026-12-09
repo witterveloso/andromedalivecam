@@ -28,6 +28,8 @@ function createDistribution({ ffmpeg, spawnProcess, send = () => {}, audit = { i
   const local = createOutputs({ ffmpeg, spawnProcess, send, audit });
   const remote = new Map(), groups = new Map(), channels = new Set();
   let mode = 'local', ws = null, open = false, everOpen = false, closed = false, retries = 0, retryTimer = null, fallbackTimer = null;
+  // 0.51: o distribuidor diz quanto de cada formato já recebeu (rx). Distribuidor antigo, sem isso: vale o que saiu daqui.
+  const rx = { h: [0, 0], v: [0, 0] }, seq = { h: 0, v: 0 }, current = {}; let rxOn = false;
   const session = crypto.randomBytes(16).toString('hex');
   const tx = m => { if (open && ws?.readyState === 1) ws.send(JSON.stringify(m)); };
   const wire = d => ({ id: d.id, name: d.name, protocol: d.protocol, aspect: d.aspect, target: d.target });
@@ -53,13 +55,14 @@ function createDistribution({ ffmpeg, spawnProcess, send = () => {}, audit = { i
         return;
       }
       if (m.type === 'destination') { const r = remote.get(String(m.id)); if (r) { if (!r.want && m.state !== 'off') return; r.state = m.state; r.reason = m.reason || ''; if (m.state === 'sending' && !r.since) r.since = now(); if (m.state === 'off') r.since = 0; } send({ type: 'destination', id: m.id, state: m.state, reason: m.reason || '', protocol: m.protocol }); return; }
+      if (m.type === 'rx') { rxOn = true; for (const g of ['h', 'v']) if (Array.isArray(m[g])) rx[g] = [Number(m[g][0]) || 0, Number(m[g][1]) || 0]; return; }
       if (m.type === 'outputs' && Array.isArray(m.list)) { for (const s of m.list) { const r = remote.get(String(s.id)); if (r) { r.kbps = Number(s.kbps) || 0; r.dropped = Number(s.dropped) || 0; } } return; }
       if (m.type === 'notice' && m.message) send({ type: 'notice', message: 'Distribuidor: ' + String(m.message).slice(0, 400) });
     });
     sock.on('error', e => { if (ws === sock) sock.lastError = e.message; });
     sock.on('close', code => {
       if (ws !== sock) return;
-      const was = open; ws = null; open = false;
+      const was = open; ws = null; open = false; rxOn = false;
       for (const c of [...channels]) c.fail('conexão com o distribuidor caiu');
       if (closed || mode !== 'nuvem') return;
       if (was) {
@@ -75,7 +78,9 @@ function createDistribution({ ffmpeg, spawnProcess, send = () => {}, audit = { i
   // Envio de um formato ao distribuidor, com a mesma forma de um processo do FFmpeg (o distribuidor local só sabe lidar com processos).
   function channel(g) {
     const child = new EventEmitter(), progress = new PassThrough(), stderr = new PassThrough();
-    let sent = 0, done = false;
+    let sent = 0, done = false; const mine = ++seq[g];
+    // Quanto deste envio já chegou ao distribuidor: o que ele confirmou (rx), ou o que saiu daqui se ele não confirma.
+    child.acked = () => rxOn ? (rx[g][0] === mine ? rx[g][1] : 0) : sent;
     const finish = code => { if (done) return; done = true; clearInterval(timer); channels.delete(child); setImmediate(() => { progress.end(); stderr.end(); child.emit('close', code); }); };
     child.fail = why => { if (done) return; stderr.write(why); finish(1); };
     const stdin = new Writable({
@@ -88,11 +93,12 @@ function createDistribution({ ffmpeg, spawnProcess, send = () => {}, audit = { i
       final(cb) { cb(); finish(0); },
     });
     stdin.on('error', () => {});
-    const timer = setInterval(() => progress.write('total_size=' + sent + '\n'), 1000); timer.unref?.();
+    const timer = setInterval(() => progress.write('total_size=' + child.acked() + '\n'), 1000); timer.unref?.();
     Object.assign(child, { stdin, stdout: null, stderr, stdio: [stdin, null, stderr, progress], pid: undefined, kill: () => child.fail('encerrado') });
     channels.add(child);
     if (!open || ws?.readyState !== 1) setImmediate(() => child.fail('distribuidor indisponível'));
-    else tx({ type: 'stream', group: g });
+    else tx({ type: 'stream', group: g, seq: mine });
+    current[g] = child;
     return child;
   }
 
@@ -100,7 +106,10 @@ function createDistribution({ ffmpeg, spawnProcess, send = () => {}, audit = { i
     const id = UP + g;
     if (!local.has(id)) {
       const aspect = g === 'v' ? '9:16' : '16:9', label = 'Envio ao Distribuidor (' + aspect + ')';
-      local.add({ id, name: label, protocol: 'derive', aspect, internal: true, connect: () => channel(g), stallMs: 15000,
+      // Saída de rede (conta para o Fluxo Adaptativo), com fila curta: ~8 s em 6 Mbit/s. Com o bitrate se ajustando, ela não enche;
+      // se encher (internet abaixo até do piso), a imagem pula para o presente em vez de as plataformas ficarem 20 s atrasadas.
+      const big = groups.get(g) === '3840:2160';
+      local.add({ id, name: label, protocol: 'derive', aspect, internal: true, network: true, limit: (big ? 24 : 6) * 1024 * 1024, acked: () => current[g]?.acked() ?? 0, exact: () => rxOn, connect: () => channel(g), stallMs: 15000,
         reasonOf: s => /indispon|caiu/.test(String(s)) ? 'distribuidor indisponível' : 'conexão interrompida',
         onSlow: () => { audit.warn('saidas', 'envio-nuvem-lento', label + ': a internet não acompanha nem uma cópia.'); send({ type: 'notice', message: 'A internet de envio deste computador não está acompanhando nem a cópia única para o Distribuidor (' + aspect + '). Reduza o bitrate em Transmissão.' }); },
         onState: (state, reason) => { if (state === 'retrying') audit.warn('saidas', 'envio-nuvem-reconectando', label + ': ' + reason); } }, g);
@@ -165,6 +174,7 @@ function createDistribution({ ffmpeg, spawnProcess, send = () => {}, audit = { i
       const sock = ws; if (sock) { tx({ type: 'close' }); setTimeout(() => { try { sock.close(1000); } catch { /* já fechado */ } }, 500).unref?.(); }
     },
     status: () => [...local.status().filter(s => !String(s.id).startsWith(UP)), ...[...remote.values()].map(r => ({ id: r.dest.id, name: r.dest.name, protocol: r.dest.protocol, aspect: r.dest.aspect, state: r.state, reason: r.reason, kbps: r.state === 'sending' ? r.kbps : 0, since: r.since, dropped: r.dropped, via: 'nuvem' }))],
+    pressure: g => local.pressure(g),
     running: () => local.running(),
     isRunning: id => local.isRunning(id),
   };
