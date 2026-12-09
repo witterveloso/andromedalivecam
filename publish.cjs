@@ -27,6 +27,7 @@ const os = require('node:os');
 const { analyze } = require('./avsync.cjs');
 const { deriveArgs, pickDeriveEncoder, CFR30, validateConfig, validateBroadcast, validateDestination, MAX_DESTINATIONS, argsFor, argsForGroup, groupsFor, detectEncoders, redact, safeError, safeBroadcastError } = require('./encoder.cjs');
 const { createDistribution } = require('./distribuicao.cjs');
+const { createAdaptive, floorFor } = require('./abr.cjs');
 const { space } = require('./storage.cjs');
 
 /* ---------- Gravação Andrômeda ----------
@@ -90,7 +91,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
   let finished = false, receivedMedia = false;
   function finish() {
     if (finished) return; finished = true;
-    clearInterval(watchdog); clearInterval(outputsTimer); outputs.close(); dropDataChannel();
+    clearInterval(watchdog); clearInterval(outputsTimer); clearInterval(abrTimer); outputs.close(); dropDataChannel();
     if (shared.active === ws) shared.active = null;
     if (startedAt) audit.info('transmissao', 'fim', 'Envio encerrado', { segundos: startedAt ? Math.round((Date.now() - startedAt) / 1000) : 0, quadros: Math.max(0, ...[...runners.values()].map(r => r.lastFrame)), formatos: [...runners.keys()] });
     const go = () => {
@@ -188,6 +189,44 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
     };
     probe();
   }
+  /* ---------- Andrômeda Fluxo Adaptativo (0.51) ----------
+   * Cada formato tem um controle de bitrate (abr.cjs) alimentado, a cada meio segundo, pelo atraso real da pior saída de rede dele
+   * (plataformas saindo daqui, ou a cópia única para o Distribuidor na nuvem). Quem aplica:
+   *  - motor Andrômeda (H.264 no navegador): a mesa troca o bitrate do codificador na hora, sem reiniciar nada ({type:'bitrate'});
+   *  - 9:16 criado aqui a partir do 16:9: o processo dele é refeito com o bitrate novo, emendado na mesma conexão (mais espaçado).
+   * O codificador padrão (plano B, WebM) não troca bitrate ao vivo: lá ficam os avisos de sempre. */
+  const adaptive = new Map();
+  function adapt(group, kind) {
+    if (!broadcast || calibrating || adaptive.has(group.id)) return;
+    const [w, h] = String(group.size || '1920:1080').split(':').map(Number), mbps = kind === 'derive' ? broadcast.vertical.bitrate || 4 : group.bitrate || broadcast.bitrate || 6;
+    // O 9:16 daqui troca de bitrate reabrindo o processo: degraus mais espaçados.
+    const slow = kind === 'derive' ? { holdDown: 12000, holdSevere: 8000, holdUp: 20000, calmFor: 15000 } : {};
+    adaptive.set(group.id, { kind, group, abr: createAdaptive({ target: mbps * 1e6, floor: floorFor(w, h), ...slow }), noticed: false, floorWarnAt: 0, lastLag: 0 });
+  }
+  function applyRate(id, a, d, p) {
+    const fmt = a.group.aspect, mb = (d.bps / 1e6).toFixed(1).replace('.', ','), target = a.abr.target;
+    if (a.kind === 'native') send({ type: 'bitrate', group: id, bps: d.bps, target, reason: d.reason });
+    else if (a.kind === 'derive') { if (!derived) return; broadcast.vertical = { ...broadcast.vertical, bitrate: d.bps / 1e6 }; outputs.restart(DERIVED); }
+    audit[d.kind === 'down' ? 'warn' : 'info']('transmissao', d.kind === 'down' ? 'fluxo-desceu' : 'fluxo-subiu', 'Fluxo Adaptativo ' + fmt + ': ' + mb + ' Mbit/s (' + d.reason + ')',
+      { formato: fmt, bitrateMbps: +(d.bps / 1e6).toFixed(2), alvoMbps: +(target / 1e6).toFixed(2), atrasoS: p ? +p.lag.toFixed(2) : null, saida: p?.worst || null, aceitandoMbps: p?.out ? +(p.out / 1e6).toFixed(2) : null });
+    if (d.kind === 'down' && !a.noticed) { a.noticed = true; send({ type: 'notice', message: 'Fluxo Adaptativo: a internet de envio não estava levando a imagem ' + fmt + ' a tempo. O bitrate desceu para ' + mb + ' Mbit/s para as plataformas não travarem (mesma resolução, 30 q/s). Volta sozinho quando a internet melhorar.' }); }
+    else if (d.kind === 'up' && d.bps >= target && a.noticed) { a.noticed = false; send({ type: 'notice', message: 'Fluxo Adaptativo: internet de envio normal de novo; imagem ' + fmt + ' de volta a ' + mb + ' Mbit/s.' }); }
+  }
+  const abrTimer = setInterval(() => {
+    if (!broadcast || stopping) return;
+    for (const [id, a] of adaptive) {
+      const p = outputs.pressure(id), d = a.abr.sample(p || { lag: NaN });
+      if (p) a.lastLag = p.lag;
+      if (d) applyRate(id, a, d, p);
+      // No piso e ainda atrasando: nem o mínimo cabe na internet. O operador precisa agir (cabo, outra rede, menos destinos).
+      if (a.abr.starving() > 15000 && Date.now() - a.floorWarnAt > 120000) {
+        a.floorWarnAt = Date.now();
+        const m = 'A internet de envio não sustenta nem ' + (a.abr.floor / 1e6).toFixed(1).replace('.', ',') + ' Mbit/s para a imagem ' + a.group.aspect + (p?.outputs > 1 && outputs.mode !== 'nuvem' ? ' em ' + p.outputs + ' plataformas' : '') + '. As plataformas podem pular alguns segundos. Use cabo de rede, outra internet' + (outputs.mode !== 'nuvem' ? ', o Distribuidor Andrômeda (nuvem)' : '') + ' ou desligue um destino.';
+        audit.warn('transmissao', 'fluxo-no-piso', m, { formato: a.group.aspect, atrasoS: p ? +p.lag.toFixed(1) : null }); send({ type: 'notice', message: m });
+      }
+    }
+  }, 500); abrTimer.unref?.();
+
   let derived = null;
   function startDerived(vGroup) {
     if (derived) return true;
@@ -207,7 +246,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
         const next = { '1080p': '720p', '720p': '540p' };
         let what;
         if (!derived.fast) { derived.fast = true; what = 'codificação do 9:16 mais leve'; }
-        else if (next[broadcast.vertical.resolution]) { broadcast.vertical = { ...broadcast.vertical, resolution: next[broadcast.vertical.resolution], bitrate: Math.min(broadcast.vertical.bitrate || 4, broadcast.vertical.resolution === '1080p' ? 4 : 3) }; what = '9:16 reduzido para ' + (broadcast.vertical.resolution === '720p' ? '720×1280' : '540×960'); }
+        else if (next[broadcast.vertical.resolution]) { broadcast.vertical = { ...broadcast.vertical, resolution: next[broadcast.vertical.resolution], bitrate: Math.min(broadcast.vertical.bitrate || 4, broadcast.vertical.resolution === '1080p' ? 4 : 3) }; what = '9:16 reduzido para ' + (broadcast.vertical.resolution === '720p' ? '720×1280' : '540×960'); const a = adaptive.get('v'); if (a?.kind === 'derive') { const px = broadcast.vertical.resolution === '720p' ? [720, 1280] : [540, 960]; a.abr.reset(Math.min(a.abr.target, broadcast.vertical.bitrate * 1e6), floorFor(...px)); } }
         else return;
         audit.warn('transmissao', 'vertical-degrau', 'O computador não acompanhava o 9:16 (' + speed.toFixed(2) + 'x): ' + what, { velocidade: speed });
         send({ type: 'notice', message: 'O computador estava no limite com o 9:16: ' + what + ' para o YouTube e as outras saídas 16:9 não sentirem.', overload: true });
@@ -220,6 +259,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
       onEnd: () => outputs.endGroup('v'),
       onState: (state, reason) => { if (state === 'retrying' && !stopping) { if (derived && derived.encoder !== 'libx264' && ++derived.hwFails >= 2) { audit.warn('transmissao', 'vertical-sem-placa', 'A placa de vídeo (' + derived.encoder + ') não sustentou o 9:16: voltando para o processador, em modo leve.'); derived.encoder = 'libx264'; derived.fast = true; } audit.warn('transmissao', 'vertical-reiniciando', 'Saída 9:16 reiniciando: ' + reason); send({ type: 'notice', message: 'A saída 9:16 reiniciou sozinha (' + reason + '). Os destinos 9:16 voltam em instantes; o 16:9 seguiu normal.' }); } } }, 'h');
     outputs.start(DERIVED); if (vGroup.record) outputs.start(recorders.get('v').id);
+    adapt(vGroup, 'derive');
     audit.info('transmissao', 'vertical-servico', 'Saída 9:16 criada no serviço a partir da imagem 16:9 (' + (broadcast.vertical.mode === 'crop' ? 'recorte' : broadcast.vertical.mode === 'blur' ? 'fundo desfocado' : 'barras') + ', ' + derived.encoder + ')', { codificador: derived.encoder, enquadramento: broadcast.vertical.mode });
     return true;
   }
@@ -324,7 +364,8 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
   // O motor próprio falhou no navegador: o serviço passa todos os formatos para o codificador padrão (WebM) sem encerrar a sessão.
   function useStandardEngine(reason) {
     if (!broadcast || stopping || broadcast.engine !== 'native') return;
-    broadcast.engine = 'webm'; audit.warn('transmissao', 'motor-padrao', 'Motor próprio desligado: ' + reason + '. Passando ao codificador padrão.', { motivo: reason });
+    broadcast.engine = 'webm'; for (const [id, a] of adaptive) if (a.kind === 'native') adaptive.delete(id);
+    audit.warn('transmissao', 'motor-padrao', 'Motor próprio desligado: ' + reason + '. Passando ao codificador padrão.', { motivo: reason });
     for (const r of [...runners.values()]) {
       if (r.failed || r.closed) continue;
       r.dying = true; try { r.child.stdin.end(); } catch { /* já fechado */ }
@@ -512,7 +553,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
       for (const d of cfg.destinations) if (!d.on) send({ type: 'destination', id: d.id, state: 'standby', reason: '' });
       for (const d of cfg.destinations) if (d.warning) { send({ type: 'destination', id: d.id, state: 'warning', reason: d.warning }); audit.warn('transmissao', 'destino-suspeito', d.warning); }
       for (const g of groups) if (g.record) send({ type: 'recording', file: g.record.file, format: g.aspect, free: cfg.record.space.free });
-      for (const g of groups) if (!g.derived) { launch(g, argsForGroup(cfg, g)); addRecorder(g); }
+      for (const g of groups) if (!g.derived) { launch(g, argsForGroup(cfg, g)); addRecorder(g); if (cfg.engine === 'native' && g.destinations.length) adapt(g, 'native'); }
       const vg = groups.find(g => g.derived); if (vg) startDerived(vg);
       // Uma conexão por vez, com 150 ms entre elas: abrir 12 processos juntos pesa no computador e na rede no pior momento (a abertura).
       cfg.destinations.filter(d => d.on).forEach((d, i) => { const t = setTimeout(() => { if (!stopping) outputs.start(d.id); }, i * 150); t.unref?.(); });
@@ -545,7 +586,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
       // Formato da imagem principal (16:9): sempre disponível. 9:16 criado no serviço: liga na hora, mesmo que não estivesse rodando.
       let gid = null, list = null;
       const g = [...runners.values()].find(r => r.group.aspect === d.aspect && !r.failed && (r.group.destinations.length || r.group.feed));
-      if (g) { gid = g.group.id; list = g.group.destinations; }
+      if (g) { gid = g.group.id; list = g.group.destinations; if (broadcast.engine === 'native') adapt(g.group, 'native'); }
       else if (d.aspect === '9:16' && broadcast.derive) {
         if (!derived && !startDerived({ id: 'v', aspect: '9:16', size: ({ '1080p': '1080:1920', '540p': '540:960' })[broadcast.vertical.resolution] || '720:1280', bitrate: broadcast.vertical.bitrate, destinations: [], record: null, derived: true })) { reject('A imagem principal não está pronta para criar o 9:16. Tente de novo em instantes.'); return; }
         gid = 'v'; list = derived.group.destinations;

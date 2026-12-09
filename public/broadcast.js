@@ -428,7 +428,7 @@
     const captureTypes = ['video/x-matroska;codecs=avc1,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus'].filter(t => MediaRecorder.isTypeSupported(t));
     if (!captureTypes.length) { txStatus('Este navegador não oferece o formato de captura necessário. Use Chrome ou Edge.'); return; }
     liveTx.vertical = wantsVertical(); // formato desta live (fixo até ela terminar)
-    const epoch = ++liveTx.epoch; liveTx.phase = 'preparing'; liveTx.dataKey = null; liveTx.direct = false; window.andromedaLight = false; /* modo leve: só volta se esta live também precisar */ live.states.clear(); live.recording = null; live.recorded = null; sync(); txStatus('Preparando saída PROGRAM…');
+    const epoch = ++liveTx.epoch; liveTx.phase = 'preparing'; liveTx.dataKey = null; liveTx.direct = false; liveTx.abr = {}; liveTx.abrOff = false; window.andromedaLight = false; /* modo leve: só volta se esta live também precisar */ live.states.clear(); live.recording = null; live.recorded = null; sync(); txStatus('Preparando saída PROGRAM…');
     try {
       const session = await checkBridge(); if (epoch !== liveTx.epoch) return; liveTx.apiToken = session?.token;
       if (!session?.ffmpegReady) throw Error('Codificador indisponível. Execute INSTALAR.bat e INICIAR.bat.');
@@ -696,14 +696,17 @@
       liveTx.downshift = downshift;
       const startNative = async groups => {
         groupsReady = groups; const outputs = [];
-        if (groups.includes('h') || !dual) outputs.push({ id: 'h', canvas: programOutput, width, height, bitrate: outBitrate * 1e6, onChunk: sendNative(0) });
-        if (needV && groups.includes('v')) { const c = vOut(); outputs.push({ id: 'v', canvas: c, width: c.width, height: c.height, bitrate: vRate() * 1e6, onChunk: sendNative(1) }); }
+        // Fluxo Adaptativo (0.51): uma saída reaberta no meio da live volta no bitrate que o serviço pediu por último, nunca acima do escolhido.
+        const rate = (id, chosen) => liveTx.abr?.[id] > 0 ? Math.min(chosen, liveTx.abr[id]) : chosen;
+        if (groups.includes('h') || !dual) outputs.push({ id: 'h', canvas: programOutput, width, height, bitrate: rate('h', outBitrate * 1e6), onChunk: sendNative(0) });
+        if (needV && groups.includes('v')) { const c = vOut(); outputs.push({ id: 'v', canvas: c, width: c.width, height: c.height, bitrate: rate('v', vRate() * 1e6), onChunk: sendNative(1) }); }
         nativeSession = (fixed ? AndromedaEngine.createDedicated : AndromedaEngine.create)({
           audioTrack: destination.stream.getAudioTracks()[0], outputs, avSyncMs: liveTx.calibrating ? 0 : avSyncFor('native'), capture: liveTx.capture || 'stream',
           // Vídeo codificado vai do Worker direto ao serviço (canal de dados): a live não depende da tela da mesa estar respondendo.
           data: fixed && liveTx.dataKey ? { url: 'ws://' + location.host + '/publish-data', protocol: 'andromeda.' + session.token, key: liveTx.dataKey, dual, limit: (outRes === '2160p' ? 32 : 6) * 1024 * 1024 } : null,
           onData: (ok, lost) => { liveTx.direct = ok; if (lost) { log('Canal direto do vídeo caiu: o envio continua pelo caminho da mesa.'); window.andromedaAudit?.('warn', 'canal-direto', 'Canal direto do vídeo caiu; envio continua pela mesa'); } else window.andromedaAudit?.(ok ? 'info' : 'warn', 'canal-direto', ok ? 'Vídeo vai do processo de vídeo direto ao serviço (independe da tela da mesa)' : 'Canal direto indisponível: vídeo passa pela tela da mesa'); },
-          onError: e => fallbackToStandard(e.message),
+          // A troca de bitrate ao vivo mexeu na configuração do H.264 neste computador: a saída recomeça e o bitrate fica fixo.
+          onError: e => { if (/troca de bitrate/.test(e.message)) { liveTx.abrOff = true; liveTx.abr = {}; window.andromedaAudit?.('warn', 'fluxo-adaptativo-desligado', 'Este codificador não aceita trocar o bitrate ao vivo; o bitrate fica fixo nesta live.'); } fallbackToStandard(e.message); },
           onStats: s => { liveTx.nativeStats = s;
             if (Date.now() - (liveTx.workerAuditAt || 0) > 15000) {
               liveTx.workerAuditAt = Date.now();
@@ -761,6 +764,15 @@
           txStatus((liveTx.notice ? liveTx.notice + ' — ' : '') + (targets.length ? airCount + ' de ' + targets.length + ' destino(s) no ar' : 'Gravando') + ' · ' + msg.frames + ' quadros' + (trouble ? ' · ' + trouble + ' reconectando' : '') + (targets.length ? '. Cada destino entra e sai do ar no próprio cartão.' : '. Só gravando: nada vai para as plataformas.'));
         }
         else if (msg.type === 'health') { liveTx.health = msg; }
+        // Fluxo Adaptativo (0.51): o serviço mediu a internet de envio e pede outro bitrate. Mesmo codificador, mesma resolução, 30 q/s.
+        else if (msg.type === 'bitrate') {
+          if (liveTx.abrOff || engine !== 'native' || !(msg.bps > 0)) return;
+          liveTx.abr = { ...(liveTx.abr || {}), [msg.group]: msg.bps };
+          nativeSession?.setBitrate?.(msg.group, msg.bps);
+          const fmt = msg.group === 'v' ? '9:16' : '16:9', mb = (msg.bps / 1e6).toFixed(1).replace('.', ','), full = msg.target && msg.bps >= msg.target;
+          liveTx.flow = { ...(liveTx.flow || {}), [msg.group]: { bps: msg.bps, target: msg.target } };
+          log(full ? 'Fluxo Adaptativo: ' + fmt + ' de volta a ' + mb + ' Mbit/s.' : 'Fluxo Adaptativo: ' + fmt + ' em ' + mb + ' Mbit/s (' + (msg.reason || 'internet de envio') + ').');
+        }
         else if (msg.type === 'restart') { if (engine === 'native') nativeSession?.restart(msg.group); else reopen(msg.group); log(msg.message); }
         else if (msg.type === 'engine') { log(msg.message); }
         else if (msg.type === 'distribution') { if (msg.mode === 'nuvem' && msg.state === 'connected') log('Distribuidor Andrômeda conectado: as plataformas saem da nuvem; daqui sai uma cópia de cada formato.'); else if (msg.state === 'connecting') log('Conectando ao Distribuidor Andrômeda…'); liveTx.distribution = msg; }
