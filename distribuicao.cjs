@@ -109,7 +109,7 @@ function createDistribution({ ffmpeg, spawnProcess, send = () => {}, audit = { i
       // Saída de rede (conta para o Fluxo Adaptativo), com fila curta: ~8 s em 6 Mbit/s. Com o bitrate se ajustando, ela não enche;
       // se encher (internet abaixo até do piso), a imagem pula para o presente em vez de as plataformas ficarem 20 s atrasadas.
       const big = groups.get(g) === '3840:2160';
-      local.add({ id, name: label, protocol: 'derive', aspect, internal: true, network: true, limit: (big ? 24 : 6) * 1024 * 1024, acked: () => current[g]?.acked() ?? 0, connect: () => channel(g), stallMs: 15000,
+      local.add({ id, name: label, protocol: 'derive', aspect, internal: true, network: true, limit: (big ? 24 : 6) * 1024 * 1024, acked: () => current[g]?.acked() ?? 0, exact: () => rxOn, connect: () => channel(g), stallMs: 15000,
         reasonOf: s => /indispon|caiu/.test(String(s)) ? 'distribuidor indisponível' : 'conexão interrompida',
         onSlow: () => { audit.warn('saidas', 'envio-nuvem-lento', label + ': a internet não acompanha nem uma cópia.'); send({ type: 'notice', message: 'A internet de envio deste computador não está acompanhando nem a cópia única para o Distribuidor (' + aspect + '). Reduza o bitrate em Transmissão.' }); },
         onState: (state, reason) => { if (state === 'retrying') audit.warn('saidas', 'envio-nuvem-reconectando', label + ': ' + reason); } }, g);

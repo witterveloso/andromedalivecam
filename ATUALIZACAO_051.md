@@ -36,9 +36,17 @@ ou pelo Distribuidor Andrômeda no servidor.
   - **Não desce à toa:**
     - um soluço que já está escoando não conta;
     - a fila guardada no começo da live não conta;
-    - também não desce enquanto a internet já leva mais do que a imagem produz, porque a fila está esvaziando sozinha.
-  - **Sobe de novo sozinho**: 15% de cada vez, depois de 8 s de internet folgada. Não tenta de novo, por 60 s, o
-    bitrate que acabou de falhar.
+    - também não desce enquanto a internet já leva mais do que a imagem produz, porque a fila está esvaziando sozinha;
+    - nem logo depois de uma descida, se a internet já leva o bitrate novo: a descida anterior ainda está chegando.
+  - **Sobe de novo sozinho**, depois de 8 s de internet folgada:
+    - 25% de cada vez enquanto está bem abaixo de onde travou, depois 15%, a cada 6 s;
+    - não tenta de novo, por 60 s, o bitrate que acabou de falhar;
+    - um degrau novo fica 15 s em teste: se a internet não o leva, volta logo ao anterior, com pouca fila.
+  - **Direto para as plataformas**, sem o Distribuidor: a fila que passa do que a internet leva fica alguns segundos
+    escondida no roteador e no sistema. Por isso a subida é rápida só até o que a internet levava no último aperto.
+    Acima disso, sobe 8% de cada vez, com 20 s entre um degrau e outro.
+  - **Pelo Distribuidor Andrômeda** (servidor atualizado): o servidor confirma o que recebeu, a medida é exata, e a subida
+    vai no ritmo normal até o bitrate escolhido.
   - **Piso por resolução**: 2,5 Mbit/s em 1080p, 1,5 em 720p, 1 em 540p, 10 em 4K. Abaixo disso a imagem perderia a alta
     definição. Se a internet não leva nem o piso, a mesa avisa o operador.
 - **Avisos na mesa:**
@@ -52,15 +60,17 @@ ou pelo Distribuidor Andrômeda no servidor.
 
 | Situação | Sem Fluxo Adaptativo | Com Fluxo Adaptativo |
 |---|---|---|
-| Envio de 4,5 Mbit/s, live de 6 Mbit/s, 40 s | atraso subindo sem parar: 9,4 s no fim | máximo 4,1 s nos primeiros segundos, **0,02 s no fim** |
-| Pela nuvem, internet 10 → 3,8 → 10 Mbit/s | 6,6 s de atraso | máximo 2,8 s, **0,03 s no fim**, voltou a 5 Mbit/s sozinho |
-| Mesa de verdade (Motor Andrômeda no navegador), envio de 4 Mbit/s, 50 s | 14 s de atraso (teste anterior) | máximo 4,3 s, **0,5 s no fim**, 1080p inteiro, 0 erro de imagem |
+| Envio de 4,5 Mbit/s, live de 6 Mbit/s, 40 s | atraso subindo sem parar: 9,4 s no fim | máximo 4,1 s nos primeiros segundos, **0,04 s no fim** |
+| O mesmo, 100 s | (cresce sem parar) | máximo 4,1 s no começo; no fim 1,4 s, num degrau em teste acima da internet |
+| Pela nuvem, internet 10 → 3,8 → 10 Mbit/s | 6,6 s de atraso | máximo 2,8 s, **0,03 s no fim**, voltou a 5,7 Mbit/s sozinho |
+| Mesa de verdade (Motor Andrômeda no navegador), envio de 4 Mbit/s, 50 s | 14 s de atraso (teste anterior) | máximo 4,0 s, **0,03 s no fim**, 1080p inteiro, 0 erro de imagem |
 
 Em todos os casos foi uma conexão só com a plataforma, sem reconexão, e o maior buraco na imagem ficou abaixo de 200 ms.
 
 ## Testes novos (rodam no CI)
 
-- `test/abr.test.cjs`: 13 casos da decisão (desce, não desce à toa, sobe, piso, memória, fila esvaziando).
+- `test/abr.test.cjs`: 19 casos da decisão (desce, não desce à toa, sobe, piso, memória, fila esvaziando, degrau em
+  teste, subida com e sem confirmação de quem recebe).
 - `test/fluxo-adaptativo-e2e.cjs`: entrega de verdade com uma internet limitada ou oscilando, local e pela nuvem. Mede
   o atraso na plataforma.
 - `test/fluxo-mesa-e2e.cjs`: a mesa de verdade no navegador. Motor Andrômeda, internet de envio de 4 Mbit/s, e a imagem
@@ -69,6 +79,8 @@ Em todos os casos foi uma conexão só com a plataforma, sem reconexão, e o mai
 ## Limites conhecidos
 
 - **Plano B** (computador sem o codificador do navegador, imagem webm) não troca bitrate ao vivo.
+- **Direto para as plataformas**, a internet que melhora de verdade demora mais para ser aproveitada (8% a cada 20 s acima
+  do último aperto). Com o Distribuidor atualizado, a qualidade volta mais rápido.
 - **Imagem 9:16 derivada** muda o bitrate reiniciando o codificador dela, com uma emenda sem buraco. Por isso ela é mais
   lenta para descer e para subir.
 - **Codificador do navegador**: alguns computadores não descem até o bitrate pedido em imagens muito detalhadas. No teste,

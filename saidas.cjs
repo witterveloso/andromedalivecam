@@ -158,8 +158,10 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
     }
     const queued = (o.child?.stdin?.writableLength || 0) / Math.max(f.bps || 0, 1);
     if (o.t0 == null || o.outTime == null) return Math.max(0, (f.edge - o.inTs) / 1000) + queued;
-    // Entre dois relatórios (1 s) a saída anda no tempo real; parado há mais que isso, o atraso cresce.
-    const sent = o.outTime + Math.min((t - o.outAt) / 1000, 1.25);
+    // Entre dois relatórios (1 s) a saída anda no ritmo medido entre os dois últimos (no máximo o tempo real): uma internet que
+    // leva 90% da imagem aparece como atraso subindo 0,1 s por segundo já, sem esperar o processo travar de vez. Parado há
+    // mais que 1,25 s, o atraso cresce no tempo real.
+    const sent = o.outTime + Math.min((t - o.outAt) / 1000, 1.25) * Math.min(1, o.outSpeed ?? 1);
     return Math.max(0, (f.edge - o.t0) / 1000 - sent);
   }
 
@@ -202,7 +204,7 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
     o.dest.onStart?.();
     // Processos pesados do próprio serviço (o 9:16) rodam com prioridade abaixo do normal: se o computador apertar, quem cede é ele, nunca a mesa nem a codificação principal.
     if (o.dest.lowPriority && child.pid) { try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* sem permissão: segue normal */ } }
-    Object.assign(o, { child, ending: false, fedAt: 0, sentBytes: 0, advancedAt: 0, framesOut: 0, frameMoved: false, progress: '', stderr: '', launchedAt: now(), t0: null, inTs: null, outTime: null, outAt: 0, wrote: 0, marks: [], kbpsAvg: 0 });
+    Object.assign(o, { child, ending: false, fedAt: 0, sentBytes: 0, advancedAt: 0, framesOut: 0, frameMoved: false, progress: '', stderr: '', launchedAt: now(), t0: null, inTs: null, outTime: null, outAt: 0, outSpeed: null, wrote: 0, marks: [], kbpsAvg: 0 });
     emit(o, o.everSent ? 'retrying' : 'connecting', o.everSent ? o.reason || 'reconectando' : '');
     child.stdin.on('error', () => { /* o processo saiu: o fechamento decide o que fazer */ });
     child.on('error', () => { o.stderr = (o.stderr + 'spawn failed').slice(-4096); });
@@ -216,7 +218,7 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
         if (line.startsWith('frame=')) { const fr = Number(line.slice(6)); if (fr > o.framesOut) { o.framesOut = fr; o.frameMoved = true; } continue; }
         // Velocidade do processo (1,00x = acompanha o tempo real). Abaixo de 0,92x por 6 s seguidos: o computador não dá conta, e quem criou a saída decide o que fazer.
         // Até que instante da imagem o processo já enviou (relativo ao primeiro quadro que recebeu): mede o atraso real (0.51).
-        if (line.startsWith('out_time_us=')) { const us = Number(line.slice(12)); if (Number.isFinite(us)) { o.outTime = us / 1e6; o.outAt = now(); } continue; }
+        if (line.startsWith('out_time_us=')) { const us = Number(line.slice(12)); if (Number.isFinite(us)) { const at = now(), tm = us / 1e6; if (o.outTime != null && at - o.outAt >= 300) o.outSpeed = Math.max(0, (tm - o.outTime) / ((at - o.outAt) / 1000)); o.outTime = tm; o.outAt = at; } continue; }
         if (line.startsWith('speed=')) { const sp = parseFloat(line.slice(6)); if (o.dest.onLag && o.state === 'sending' && now() - o.launchedAt > 15000 && Number.isFinite(sp)) { o.slowCount = sp < 0.92 ? (o.slowCount || 0) + 1 : 0; if (o.slowCount >= 6) { o.slowCount = 0; o.dest.onLag(sp); } } continue; }
         if (!line.startsWith('total_size=')) continue;
         if (o.ending || !o.want || o.child !== child) continue; // saindo do ar: o último relatório do processo não conta como "no ar"
@@ -343,15 +345,15 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
     // Gravação e 9:16 (saídas internas) não contam; o envio ao Distribuidor conta (dest.network). null = nada para medir.
     pressure(groupId) {
       const f = feeds.get(groupId); if (!f || f.ended || !(f.bps > 20000) || f.edge == null) return null;
-      const t = now(); let lag = 0, ratio = Infinity, out = Infinity, n = 0, worst = '';
+      const t = now(); let lag = 0, ratio = Infinity, out = Infinity, n = 0, worst = '', exact = true;
       for (const o of outputs.values()) {
         if (o.groupId !== groupId || !o.child || o.ending || !o.want || o.state !== 'sending' || (o.dest.internal && !o.dest.network)) continue;
         if (t - o.launchedAt < 4000) continue; // começando: o GOP guardado vai de uma vez e ainda está saindo
-        n++;
+        n++; if (!o.dest.exact?.()) exact = false; // exato: quem recebe confirma o que chegou (Distribuidor atualizado)
         const l = lagOf(o, f, t); if (l >= lag) { lag = l; worst = o.dest.name; }
         if (o.kbpsAvg > 0) { ratio = Math.min(ratio, o.kbpsAvg * 125 / f.bps); out = Math.min(out, o.kbpsAvg * 1000); }
       }
-      return n ? { lag, ratio: Number.isFinite(ratio) ? ratio : 0, out: Number.isFinite(out) ? out : 0, outputs: n, worst, bps: Math.round(f.bps * 8) } : null;
+      return n ? { lag, ratio: Number.isFinite(ratio) ? ratio : 0, out: Number.isFinite(out) ? out : 0, exact, outputs: n, worst, bps: Math.round(f.bps * 8) } : null;
     },
     status: () => [...outputs.values()].map(o => ({ id: o.dest.id, name: o.dest.name, protocol: o.dest.protocol, aspect: o.dest.aspect, state: o.state, reason: o.reason, kbps: o.state === 'sending' ? o.kbps : 0, since: o.since, dropped: o.dropped })),
     running: () => [...outputs.values()].filter(o => o.child).length,
