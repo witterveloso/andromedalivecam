@@ -61,8 +61,8 @@
     { id: 'gc0', name: () => 'GC', sub: () => window.andromedaGcList?.label() || '', run: () => window.andromedaGcList ? window.andromedaGcList.run() : $('#fxGC0').click(), on: () => fx.live.layers[0]?.on, settings: () => { openGC(0); setTimeout(() => document.querySelector('#gcCredits')?.scrollIntoView({ block: 'start' }), 80); } }, // dois cliques: configurações do GC (modelos, cores e a sequência dos créditos)
     { id: 'logo', name: () => 'LOGO', run: () => $('#fxLogo').click(), on: () => fx.live.logo.on, settings: () => openFx('#logoFile') },
     // ARTE: arte (cartaz, aviso, patrocinador) por cima da imagem do AR, com fade de 2 s. Dois cliques: carregar e escolher as artes.
-    { id: 'arte', name: () => 'ARTE', sub: () => window.andromedaArte?.label() || '', run: () => window.andromedaArte?.toggle(), on: () => !!window.andromedaArte?.isOn(), settings: b => openPop(b, 'ARTE', window.andromedaArte.panel()) },
-    { id: 'countdown', name: () => 'REGRESSIVA', sub: () => R.formatClock(countdown.on ? (countdown.paused ?? Math.max(0, (countdown.endAt - performance.now()) / 1000)) : countdown.seconds), run: () => R.toggleCountdown(), on: () => countdown.on, settings: b => popCountdown(b) },
+    { id: 'arte', name: () => 'ARTE', sub: () => window.andromedaArte?.label() || '', run: () => window.andromedaArte?.toggle(), on: () => !!window.andromedaArte?.isOn(), settings: () => openAjuste('Arte') },
+    { id: 'countdown', name: () => 'REGRESSIVA', sub: () => R.formatClock(countdown.on ? (countdown.paused ?? Math.max(0, (countdown.endAt - performance.now()) / 1000)) : countdown.seconds), run: () => R.toggleCountdown(), on: () => countdown.on, settings: () => openAjuste('Regressiva') },
     { id: 'pip', name: () => 'JANELA', run: () => $('#fxPip').click(), on: () => fx.live.pip.on, settings: () => openFx('#pipSource') },
     { id: 'vinheta', name: () => 'VINHETA', sub: () => (vinhetaPlayer.loop ? '↻ ' : '') + (vinhetaPlayer.running && vinhetaPlayer.item?.duration ? '−' + R.formatClock(vinhetaPlayer.item.duration - vinhetaPlayer.item.el.currentTime) : vinhetaPlayer.item?.name || 'sem vídeo') + (vinhetaPlayer.loop && !vinhetaPlayer.running ? ' · LOOP' : '') + (vinhetaPlayer.audio === false ? ' · SEM ÁUDIO' : ''), run: () => R.vinhetaToPreview(), on: () => state.pgm === VINHETA_SOURCE, prv: () => state.prv === VINHETA_SOURCE, settings: b => popVinheta(b) },
     { id: 'black', name: () => 'BLACK', sub: () => black.on ? 'direto no AR' : '', run: () => R.blackToPreview(), on: () => state.pgm === 10 || black.on, prv: () => state.prv === 10, settings: b => popBlack(b) },
@@ -201,6 +201,12 @@
     populatePipSources(); openWorkspace('ajuste');
     const el = $(selector); if (el) { el.closest('.fx-card')?.scrollIntoView({ block: 'center' }); setTimeout(() => el.focus(), 50); }
   }
+  // 0.50: o que também existe na barra de cima (AJUSTE) abre lá com dois cliques, no ajuste certo, como os atalhos do topo da página.
+  function openAjuste(label) {
+    openWorkspace('ajuste');
+    const jump = [...document.querySelectorAll('.ajuste-page .fx-jump button')].find(b => b.textContent.trim() === label);
+    if (jump) jump.click();
+  }
   function openGC(n) { openWorkspace('ajuste'); $('#fxLayer').value = String(n); loadForm(); $('#fxLayer').closest('.fx-card')?.scrollIntoView({ block: 'center' }); setTimeout(() => $('#gcTitle').focus(), 50); }
   function openVT() {
     openWorkspace('operation');
@@ -219,18 +225,13 @@
     const below = r.bottom + 8, h = pop.offsetHeight; pop.style.top = (below + h > innerHeight - 12 ? Math.max(12, r.top - h - 8) : below) + 'px';
     pop.querySelector('input,select,button:not(.cmd-pop-close)')?.focus();
   }
-  function closePop() { if (pop.hidden) return; pop.hidden = true; if (pop.contains(R.cdRow)) document.body.append(Object.assign(R.cdRow, { hidden: true })); popFor?.focus(); popFor = null; }
+  function closePop() { if (pop.hidden) return; pop.hidden = true; popFor?.focus(); popFor = null; }
   document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && e.target !== popFor) closePop(); }, true);
   pop.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); } });
-  document.body.append(Object.assign(R.cdRow, { hidden: true }));
+  // 0.50: tempo, NO AR, pausar e reiniciar da regressiva ficam no ajuste Regressiva (página AJUSTE), aberto com dois cliques no botão.
+  { const card = document.querySelector('.cd-card'), help = card?.querySelector('.cd-help'); R.cdRow.hidden = false; if (help) help.after(R.cdRow); else (card || document.body).append(R.cdRow); }
 
   function note(text) { return make('p', 'cmd-pop-note', text); }
-  function popCountdown(b) {
-    R.cdRow.hidden = false;
-    const more = make('button', 'cmd-pop-link', 'Texto, estilo e cores…'); more.type = 'button'; more.onclick = () => { closePop(); openFx('#cdTitle'); };
-    const where = make('div', 'cmd-pop-field'); where.append(make('span', '', 'Onde fica o relógio'), R.cdPositionPicker());
-    openPop(b, 'Regressiva', R.cdRow, where, note('Ajuste o tempo (ex.: 5:00) antes de colocar no AR. Escolha a posição do relógio (ou Tela cheia); vale na hora, inclusive com ela no AR. Com ela no AR: pausar ou reiniciar.'), more);
-  }
   function popVinheta(b) {
     const label = make('label', 'cmd-pop-field', 'Vídeo da vinheta'), input = make('input'); input.type = 'file'; input.accept = 'video/*'; label.append(input);
     input.onchange = () => { if (input.files[0]) R.setVinheta(input.files[0]); paint(); closePop(); };

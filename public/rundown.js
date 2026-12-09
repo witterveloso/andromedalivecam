@@ -136,7 +136,7 @@ function cdPositionPicker() {
 
 /* ---------- página GC e efeitos: estilo da regressiva ---------- */
 const cdCard = rundownEl('section', 'fx-card cd-card');
-cdCard.innerHTML = '<h3>Regressiva</h3><p class="cd-help">O botão <b>REGRESSIVA</b> fica em <b>Comandos</b> e entra direto no AR; o tempo se ajusta com duplo clique nele. Estes ajustes valem na hora, inclusive com a regressiva no AR.</p>' +
+cdCard.innerHTML = '<h3>Regressiva</h3><p class="cd-help">O botão <b>REGRESSIVA</b> fica em <b>Comandos</b> e entra direto no AR; dois cliques nele abrem este ajuste. Acerte o tempo antes de colocar no AR. Os outros ajustes valem na hora, inclusive com a regressiva no AR.</p>' +
   '<label>Texto acima dos números<input id="cdTitle" maxlength="60" placeholder="Ex.: Começamos em"></label>' +
   '<label>Estilo<select id="cdStyle"><option value="full">Tela cheia · abertura (imagem do PGM escurecida ao fundo)</option><option value="corner">No canto · relógio compacto</option></select></label>' +
   '<div class="cd-pos-field"><span>Onde fica o relógio</span><div id="cdPosHost"></div></div>' +

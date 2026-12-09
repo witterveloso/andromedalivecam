@@ -38,14 +38,18 @@ test('tela no ar limpa: some em 8 s sem toque, volta com qualquer toque, e nunca
   assert.match(css, /body\[data-clean="on"\] \.status:not\(\[data-kind="error"\]\):not\(\[data-kind="warn"\]\)/, 'alertas e erros continuam visíveis');
 });
 
-test('visor limpo: sem véu sobre a imagem e dados de transmissão no rodapé', () => {
+test('visor broadcast (0.50): imagem livre entre as barras, tally como moldura e comandos fora do quadro', () => {
   const css = read('../docs/cam.css').replace(/\r\n/g, '\n');
-  const last = css.slice(css.lastIndexOf('Visor limpo'));
-  assert.match(last, /body\[data-tally="program"\] \.frame \{ box-shadow: inset 0 0 0 5px var\(--pgm\); \}/, 'tally só como borda sólida, sem brilho vermelho por cima da imagem');
-  assert.match(last, /\.top, \.bottom \{ background: none; \}/, 'sem degradê escuro no topo e no rodapé');
-  assert.match(last, /\.hud \.telemetry \{ order: 9; \}/, 'dados de transmissão sempre na última linha');
-  assert.match(last, /body\[data-clean="on"\] \.telemetry \{ opacity: 1; \}/, 'dados legíveis na tela limpa');
-  assert.match(last, /body\[data-clean="on"\] \.chip-btn \{ display: none; \}/, 'botão escondido não ocupa lugar');
+  assert.equal(css, read('../public/cam/cam.css').replace(/\r\n/g, '\n'), 'cópia publicada igual à da mesa');
+  assert.match(css, /grid-template-areas: "lrail top rrail" "lrail view rrail" "lrail strip rrail";/, 'deitado: barra de status em cima, comandos nas laterais, medidores embaixo, imagem no meio');
+  assert.match(css, /#view, #viewProc \{[^}]*grid-area: view;[^}]*object-fit: contain;/, 'imagem inteira na área própria, sem corte');
+  assert.match(css, /body\[data-tally="program"\] \.frame \{ box-shadow: inset 0 0 0 4px var\(--pgm\); \}/, 'tally só como borda sólida, sem véu vermelho por cima da imagem');
+  assert.match(css, /body\[data-clean="on"\] \.chip-btn \{ display: none; \}/, 'botão escondido não ocupa lugar');
+  assert.match(css, /body:not\(\[data-info="on"\]\) #qualityActual/, 'números técnicos só quando o operador pede');
+  const html = read('../docs/index.html');
+  for (const id of ['tally', 'cameraName', 'params', 'elapsed']) assert.match(html.slice(html.indexOf('<header class="top">'), html.indexOf('</header>')), new RegExp('id="' + id + '"'), 'na barra de status: ' + id);
+  const dock = html.slice(html.indexOf('<aside class="rail rail-r dock"'), html.indexOf('</aside>', html.indexOf('<aside class="rail rail-r dock"')));
+  for (const id of ['mute', 'start', 'ptt', 'settings']) assert.match(dock, new RegExp('id="' + id + '"'), 'comando na lateral direita: ' + id);
 });
 
 test('imagem acompanha o celular: em pé sai 9:16 (1080×1920), deitado sai 16:9, e girar com a câmera ligada gira a imagem', () => {

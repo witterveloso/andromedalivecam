@@ -1041,19 +1041,20 @@ setInterval(async () => {
       const link = q('#link'), ms = Math.round(rtt * 1000), loss = lost || 0;
       const level = ms < 150 && loss < .02 ? 'good' : ms < 400 && loss < .08 ? 'fair' : 'poor';
       link.hidden = false; link.dataset.level = level;
-      link.textContent = ({ good: 'Enlace bom', fair: 'Enlace instável', poor: 'Enlace fraco' })[level] + ' · ' + ms + ' ms';
+      // 0.50: na faixa de baixo, só as barras de sinal e o atraso; a descrição fica no título (toque longo / leitor de tela).
+      link.textContent = ms + ' ms'; link.title = ({ good: 'Enlace bom', fair: 'Enlace instável', poor: 'Enlace fraco' })[level] + ' · ' + ms + ' ms';
     }
   } catch { /* estatísticas indisponíveis neste navegador */ }
 }, 1000);
 
 if (navigator.getBattery) navigator.getBattery().then(b => {
-  const update = () => { const el = q('#battery'); el.hidden = false; el.dataset.level = b.level < .2 && !b.charging ? 'poor' : ''; el.textContent = 'Bateria ' + Math.round(b.level * 100) + '%' + (b.charging ? ' · carregando' : ''); };
+  const update = () => { const el = q('#battery'); el.hidden = false; el.dataset.level = b.level < .2 && !b.charging ? 'poor' : ''; el.textContent = Math.round(b.level * 100) + '%' + (b.charging ? ' ⚡' : ''); el.title = 'Bateria ' + Math.round(b.level * 100) + '%' + (b.charging ? ' · carregando' : ''); };
   update(); b.addEventListener('levelchange', update); b.addEventListener('chargingchange', update);
 }).catch(() => {});
 
 const connection = navigator.connection;
 function showNetwork() {
-  const name = ({ wifi: 'Wi-Fi', cellular: 'Dados móveis', ethernet: 'Cabo' })[connection?.type];
+  const name = ({ wifi: 'Wi-Fi', cellular: 'Móvel', ethernet: 'Cabo' })[connection?.type];
   const el = q('#network'); el.hidden = !name; el.textContent = name || '';
 }
 if (connection) { showNetwork(); connection.addEventListener?.('change', showNetwork); }
@@ -1086,6 +1087,12 @@ q('#echoPref').checked = prefs.get('echo', '0') === '1';
 q('#echoPref').onchange = () => { prefs.set('echo', q('#echoPref').checked ? '1' : '0'); if (cam.stream) applyMic().catch(() => {}); };
 q('#fullscreenPref').checked = prefs.get('fullscreen', '1') === '1';
 q('#fullscreenPref').onchange = () => prefs.set('fullscreen', q('#fullscreenPref').checked ? '1' : '0');
+// 0.50: as instruções da tela inicial (fones, permissões, posição) aparecem na primeira vez e podem ser dispensadas
+// com "Não mostrar mais"; voltam pelos Ajustes → Aparelho.
+function paintTips() { const on = prefs.get('tips', 'on') !== 'off'; root.dataset.tips = on ? 'on' : 'off'; q('#tipsPref').checked = on; }
+q('#heroHide').onclick = () => { prefs.set('tips', 'off'); paintTips(); };
+q('#tipsPref').onchange = () => { prefs.set('tips', q('#tipsPref').checked ? 'on' : 'off'); paintTips(); };
+paintTips();
 q('#fullToggle').onclick = toggleFullscreen;
 // 0.48: visor limpo. Resolução, taxa e enlace ficam escondidos; um toque no relógio mostra ou esconde (fica lembrado).
 {

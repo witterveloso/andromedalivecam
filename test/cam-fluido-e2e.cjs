@@ -13,7 +13,7 @@ const srv = http.createServer((q, r) => { const u = q.url.split('?')[0], f = pat
     await p.goto('http://localhost:3302/'); await p.waitForTimeout(600); await p.click('#heroTest'); await p.waitForTimeout(600); await p.click('#start'); await p.waitForTimeout(3500);
     const direct = await p.evaluate(() => ({ optics: document.body.dataset.optics || '', proc: !!document.querySelector('#viewProc') && !document.querySelector('#viewProc').hidden }));
     assert.equal(direct.optics, '', 'padrão: sem processamento digital (câmera direto ao codificador)'); assert.equal(direct.proc, false);
-    await p.click('#paramsTab'); await p.click('.param[data-param="stab"]'); await p.waitForTimeout(300);
+    await p.click('.param[data-param="stab"]'); await p.waitForTimeout(300);
     await p.click('.drawer button[aria-checked="false"]:not([data-v="off"])').catch(() => {}); await p.waitForTimeout(800);
     const on = await p.evaluate(() => document.body.dataset.optics || '');
     console.log('padrão: direto · após o operador escolher estabilização: ' + (on || 'ainda direto (aparelho de teste tem estabilização própria)'));

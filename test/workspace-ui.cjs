@@ -127,7 +127,7 @@ assert(q('.cmd-btn[data-cmd=pip]'),'the PiP command is on the desk');assert(!q('
 // Regressiva direto no AR; tempo no ajuste (duplo clique).
 rd.cdRow.querySelector('#cdTime').value='2:30';rd.cdRow.querySelector('#cdTime').dispatchEvent(new w.Event('change'));assert.equal(rd.countdown.seconds,150);rd.cdRow.querySelector('#cdPlus').click();assert.equal(rd.countdown.seconds,180);
 q('.cmd-btn[data-cmd=countdown]').click();assert(rd.countdown.on,'REGRESSIVA goes straight to air');assert(rd.cdRow.querySelector('#cdTime').disabled,'time locked while on air');q('.cmd-btn[data-cmd=countdown]').click();assert(!rd.countdown.on);
-q('.cmd-btn[data-cmd=countdown]').dispatchEvent(new w.MouseEvent('dblclick',{bubbles:true}));assert(!q('.cmd-pop').hidden&&q('.cmd-pop').contains(rd.cdRow),'double click opens the countdown settings');q('.cmd-pop-close').click();assert(q('.cmd-pop').hidden);
+q('.cmd-btn[data-cmd=countdown]').dispatchEvent(new w.MouseEvent('dblclick',{bubbles:true}));assert(q('.cmd-pop').hidden,'no popup: the countdown settings live in AJUSTE');assert(!q('.ajuste-page').hidden&&q('.cd-card').contains(rd.cdRow)&&!rd.cdRow.hidden,'double click opens the Regressiva settings in AJUSTE, with the time');
 // Áudio no MASTER (Habilitar áudio e Fones) e estilos modernos dos botões; a barra antiga do mixer sai de vista.
 assert(q('.master-panel #masterAudioOn')&&q('.master-panel #masterPhones'),'enable audio and headphones live in the MASTER panel');
 cmd.setStyle('neon');assert.equal(q('[data-tool=bus] .cmd-grid').dataset.btnStyle,'neon');assert.equal(q('.master-panel').dataset.btnStyle,'neon');cmd.setStyle('nada');assert.equal(cmd.layout().style,'vidro','unknown style falls back to Vidro');

@@ -81,6 +81,9 @@ jobs:
           node test/cam-5g-e2e.cjs
           node test/cam-offline-e2e.cjs
           node test/ajuda-e2e.cjs
+          node test/cam-visor-e2e.cjs
+          node test/cam-ajustes-e2e.cjs
+          node test/cam-fluido-e2e.cjs
           for args in "MODO=wifi" "MODO=5g" "MODO=wifi DIGITAL=1" "MODO=5g DIGITAL=1" "MODO=5g PROD=9:16"; do env $args CAM_Y4M="$RUNNER_TEMP/retrato.y4m" node test/cam-retrato-e2e.cjs; done
 
   transmission:
