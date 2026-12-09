@@ -85,3 +85,28 @@ cd /root/andromedalivecam && git pull && bash cloud/atualizar.sh
 ```
 
 Um servidor ainda não atualizado continua funcionando. Nesse caso, a mesa mede a nuvem pelo que mandou, como antes.
+
+## Também nesta versão (0.49.1 e 0.50)
+
+Esta é a primeira versão publicada desde a 0.49.0, então traz também:
+
+- **Andrômeda Cam com visor broadcast em tela cheia (0.50):**
+  - a imagem fica livre no centro;
+  - barra de status em cima (tally, nome, LENTE, FORMATO, ZOOM, WB, EXP, ESTAB, FOCO e tempo);
+  - comandos na lateral, no lugar do polegar;
+  - celular em pé com a faixa central livre;
+  - as instruções da tela inicial podem ser dispensadas.
+  - Detalhes em `ATUALIZACAO_050.md`.
+- **Mesa (0.50):**
+  - GC, LOGO, ARTE, JANELA e REGRESSIVA abrem o AJUSTE com dois cliques nos comandos;
+  - o cabeçalho do AJUSTE está centralizado;
+  - o cartão de boas-vindas tem **Não mostrar mais este aviso**.
+- **Tutorial da AJUDA (0.50):**
+  - **Esc** volta para a página inicial da mesa;
+  - a transmissão manda abrir primeiro as páginas do YouTube e do Facebook e só depois conectar no Andrômeda;
+  - **Fn+F1** no notebook.
+- **Rede móvel (0.49.1):** com o servidor da empresa configurado, a caixa não mostra mais o passo a passo do roteador.
+  Detalhes em `ATUALIZACAO_049.md`.
+
+Depois de publicar, atualize o servidor (comando acima) para que o link da câmera sirva o visor novo e o Distribuidor confirme os
+bytes recebidos.
