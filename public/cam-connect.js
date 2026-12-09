@@ -129,18 +129,24 @@
     const ports = (o.port || 3478) + ' UDP e TCP' + (o.directPort ? ' e ' + o.directPort + ' TCP' : '');
     state.textContent = mobile ? '4G/5G pronto' : !o.ready ? 'com problema' : !r ? 'conferindo…' : 'roteador fechado';
     state.dataset.tone = mobile ? 'ok' : !o.ready ? 'error' : 'warn';
-    q('#turnPaths').textContent = mobile ? 'Ligado: ' + paths.join(' + ') + '. A imagem vai do celular direto para esta mesa, sem servidores de terceiros.'
+    // 0.49.1: com o servidor da empresa configurado, o 4G/5G chega por ele e o roteador desta mesa não precisa de nada. O passo a passo
+    // do roteador (portas, IP público) some para não confundir o operador; só volta se ele já tiver salvo um endereço à mão (para poder remover).
+    const empresa = !!o.network && !r?.reachable && !r?.direct;
+    q('#turnPaths').textContent = empresa && paths.length === 1 ? 'Ligado pelo servidor da Rede Andrômeda da empresa: câmeras no 4G/5G chegam a esta mesa sem configurar o roteador.'
+      : mobile ? 'Ligado: ' + paths.join(' + ') + '. A imagem vai do celular direto para esta mesa, sem servidores de terceiros.'
       : 'O 4G/5G ainda não chega nesta mesa. No Wi-Fi da mesa já funciona.';
     q('#turnPaths').dataset.tone = mobile ? 'ok' : 'warn';
     q('#turnOwnInfo').textContent = !o.ready ? 'A Rede Andrômeda desta mesa não iniciou: ' + (o.error || 'porta ocupada') + '.'
       : r?.reachable ? (r.direct ? 'Computador ligado direto na internet: IP público ' + r.externalIP + '.' : 'Portas ' + ports + ' abertas no roteador' + (r.via ? ' (' + r.via + ')' : '') + '. IP público ' + r.externalIP + '.')
+      : o.network ? 'O 4G/5G chega pelo servidor da empresa. Não é preciso configurar o roteador desta mesa.'
       : !r ? 'Pedindo ao roteador para abrir as portas…'
       : r.direct || /CGNAT/i.test(r.error || '') || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(r.externalIP || '') ? 'A internet desta mesa usa endereço compartilhado da operadora (CGNAT): de fora não há caminho até ela. Peça à operadora um IP público (IP fixo/IP real) ou use o servidor da Rede Andrômeda da empresa.'
       : r.levels === 2 || /dois roteadores/.test(r.error || '') ? 'Há dois roteadores (Mesh + modem): ative o UPnP no modem ou ponha o Mesh em modo ponte. A mesa tenta de novo sozinha a cada minuto.'
       : 'O roteador não abriu as portas (UPnP/NAT-PMP desligado). Ligue o UPnP no roteador, ou encaminhe as portas ' + ports + ' para ' + (o.lan || 'este computador') + '. A mesa tenta de novo sozinha a cada minuto.';
     // Passo a passo manual: só aparece quando o roteador não abriu as portas sozinho (e o computador está atrás de um roteador).
     const man = o.manual, needsManual = !!o.ready && !(r?.reachable && !man?.active) && !(r?.direct), manualWrap = q('#turnManual');
-    manualWrap.hidden = !(needsManual || man);
+    manualWrap.hidden = !((needsManual && !empresa) || man);
+    q('.turn-actions').hidden = empresa && !man;
     q('#turnLanIp').textContent = o.lan || 'deste computador'; q('#turnPortList').textContent = ports;
     if (document.activeElement !== q('#turnHost')) q('#turnHost').value = man?.host || ''; q('#turnHostClear').hidden = !man;
     q('#turnHostNote').textContent = !man ? '' : man.check?.ok ? 'Pronto: a porta responde em ' + man.host + '. Gere os convites e teste com o celular no 4G/5G.'
