@@ -52,6 +52,9 @@ método de captura.
   da última vez e fica com o que entrega mais quadros novos. O resultado antigo, que travava em 12 fps, foi descartado.
 - Se a captura pela placa falhar no meio da live (driver ou placa reiniciada), a saída reabre na captura por fluxo, na
   mesma resolução, sem passar para o codificador padrão.
+- A captura pela placa só é usada com placa de vídeo de verdade. Sem placa, ou com o driver ausente ou bloqueado (o
+  desenho roda no processador), ela é recusada já no teste e a mesa fica com a captura por fluxo ou por quadro. Antes,
+  nesse caso, a captura pela placa podia passar no teste curto e ficar para trás na live com gravação.
 - **Cadência adaptativa no modo leve.** A mesa não fica mais presa em 15. Começa em 15 e sobe para 20, 24 e 30 imagens
   novas por segundo quando o computador acompanha por 10 s. Desce em 4 s se não acompanhar, e o degrau que falhou espera
   o dobro antes de tentar de novo. Chegando a 30 estável, a mesa sai do modo leve. A saída segue em 1080p a 30 q/s o

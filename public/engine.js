@@ -280,12 +280,17 @@ void main() {
   o = vec4(a, b);
 }`;
   const BT709 = { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false };
-  function nv12Reader({ width, height, ring = 4 }) {
+  function nv12Reader({ width, height, ring = 4, software = false }) {
     if (!(width % 4 === 0 && height % 2 === 0 && width >= 16 && height >= 16)) throw Error('tamanho ' + width + '×' + height + ' fora da captura pela placa');
     if (typeof OffscreenCanvas === 'undefined') throw Error('OffscreenCanvas indisponível');
     const W4 = width / 4, H15 = height * 3 / 2, size = width * height * 3 / 2;
     const gl = new OffscreenCanvas(W4, H15).getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
     if (!gl) throw Error('WebGL2 indisponível no processo de vídeo');
+    // Sem placa de vídeo de verdade (driver ausente ou bloqueado, máquina virtual) o WebGL roda no processador (SwiftShader, WARP,
+    // llvmpipe): a conversão e a leitura passam a disputar a CPU com a mesa e a captura pela placa fica pior que as outras. Recusa já
+    // na abertura, e o teste antes da live segue para a captura por fluxo ou por quadro. (software: true só no ensaio do conversor.)
+    const info = gl.getExtension('WEBGL_debug_renderer_info'), renderer = String((info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || '');
+    if (!software && /swiftshader|llvmpipe|softpipe|lavapipe|basic render|microsoft basic|\bwarp\b|software/i.test(renderer)) { gl.getExtension('WEBGL_lose_context')?.loseContext(); throw Error('sem placa de vídeo para a conversão (renderizador por software: ' + renderer.slice(0, 80) + ')'); }
     const shader = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw Error('programa da placa: ' + gl.getShaderInfoLog(sh)); return sh; };
     const prog = gl.createProgram(); gl.attachShader(prog, shader(gl.VERTEX_SHADER, NV12_VS)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, NV12_FS)); gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw Error('programa da placa: ' + gl.getProgramInfoLog(prog));
@@ -486,7 +491,7 @@ void main() {
         // The browser captures finished canvas frames. The transferable streams let
         // the Worker read them without a full-size VideoFrame copy on the UI thread.
         if (capture === 'gpu') {
-          worker.postMessage({type:'init',audio,videos:[],gpu:outputs.map(({id,width,height})=>({id,width,height})),data:options.data || null,outputs:outputs.map(({id,width,height,bitrate})=>({id,width,height,bitrate})),avSyncMs:options.avSyncMs || 0},[audio]);
+          worker.postMessage({type:'init',audio,videos:[],gpu:outputs.map(({id,width,height})=>({id,width,height,software:options.gpuSoftware === true})),data:options.data || null,outputs:outputs.map(({id,width,height,bitrate})=>({id,width,height,bitrate})),avSyncMs:options.avSyncMs || 0},[audio]);
           for (const o of outputs) {
             inflight.set(o.id, 0);
             // A cada desenho da mesa: um ImageBitmap do canvas (fica na placa) vai ao processo de vídeo. No máximo 3 a caminho por

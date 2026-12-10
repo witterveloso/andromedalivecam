@@ -33,7 +33,7 @@ const pub = path.join(__dirname, '..', 'public');
         let reader;
         onmessage = async ({ data: m }) => {
           try {
-            reader ||= AndromedaEngine.nv12Reader({ width: m.w, height: m.h });
+            reader ||= AndromedaEngine.nv12Reader({ width: m.w, height: m.h, software: true }); // ensaio do conversor: vale também sem placa de vídeo
             const pushed = []; for (const [i, b] of m.bitmaps.entries()) pushed.push(reader.push(b, 1000 * (i + 1)));
             const frames = []; const t0 = performance.now();
             while (frames.length < pushed.filter(Boolean).length && performance.now() - t0 < 8000) { frames.push(...reader.poll()); await new Promise(r => setTimeout(r, 4)); }
@@ -76,7 +76,7 @@ const pub = path.join(__dirname, '..', 'public');
       const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const g = c.getContext('2d'); document.body.append(c);
       const ac = new AudioContext({ sampleRate: 48000 }), osc = ac.createOscillator(), dst = ac.createMediaStreamDestination(); osc.connect(dst); osc.start();
       let n = 0, bytes = 0, stats = null, err = null;
-      const session = AndromedaEngine.createDedicated({ audioTrack: dst.stream.getAudioTracks()[0], capture: 'gpu', outputs: [{ id: 'h', canvas: c, width: 1280, height: 720, bitrate: 3e6, onChunk: b => { bytes += b.length; } }], onStats: x => { stats = x; }, onError: e => { err = e.message; } });
+      const session = AndromedaEngine.createDedicated({ audioTrack: dst.stream.getAudioTracks()[0], capture: 'gpu', gpuSoftware: true, outputs: [{ id: 'h', canvas: c, width: 1280, height: 720, bitrate: 3e6, onChunk: b => { bytes += b.length; } }], onStats: x => { stats = x; }, onError: e => { err = e.message; } });
       let raf = true; const draw = () => { if (!raf) return; g.fillStyle = 'hsl(' + (n * 7 % 360) + ',80%,50%)'; g.fillRect(0, 0, 1280, 720); n++; for (const sink of window.andromedaFrameSinks || []) sink(); setTimeout(draw, 33); };
       await session.start(); draw();
       await new Promise(r => setTimeout(r, 4000)); raf = false;

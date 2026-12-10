@@ -141,7 +141,7 @@ test('monitores nativos: PREVIEW e miniaturas de câmeras ao vivo vão por <vide
 
 test('0.52: Captura Andrômeda pela placa (NV12 com leitura assíncrona) e cadência adaptativa do modo leve', () => {
   const e = read('public/engine.js'), b = read('public/broadcast.js');
-  assert.match(e, /function nv12Reader\(\{ width, height, ring = 4 \}\)/, 'anel de 4 leituras'); assert.match(e, /gl\.fenceSync\(gl\.SYNC_GPU_COMMANDS_COMPLETE, 0\)/); assert.match(e, /gl\.clientWaitSync\(slot\.fence, 0, 0\)/, 'nunca espera a placa');
+  assert.match(e, /function nv12Reader\(\{ width, height, ring = 4, software = false \}\)/, 'anel de 4 leituras'); assert.match(e, /!software && \/swiftshader\|llvmpipe\|[^/]*basic render[^/]*\/i\.test\(renderer\)/, 'sem placa de vídeo (WebGL por software) a captura pela placa é recusada'); assert.match(e, /software:options\.gpuSoftware === true/, 'só o ensaio libera o WebGL por software'); assert.match(e, /gl\.fenceSync\(gl\.SYNC_GPU_COMMANDS_COMPLETE, 0\)/); assert.match(e, /gl\.clientWaitSync\(slot\.fence, 0, 0\)/, 'nunca espera a placa');
   assert.match(e, /format: 'NV12'/); assert.match(e, /BT709 = \{ primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false \}/);
   assert.match(e, /if \(closed \|\| \(inflight\.get\(o\.id\) \|\| 0\) >= 3\) return;/, 'no máximo 3 imagens a caminho por saída');
   assert.match(e, /throw Error\('Captura pela placa: ' \+ e\.message\)/, 'falha na abertura identificada');
