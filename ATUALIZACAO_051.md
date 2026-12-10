@@ -1,3 +1,39 @@
+# Andrômeda Live 0.51.1: a mesa entrega 1080p ou 4K, nunca menos
+
+Pedido do dono do produto: "ele tá dando 720, mas a mesa tem que entregar 1080 e 4K. O padrão é 1080."
+
+**O problema.** O botão "Verificar e ajustar automaticamente" (Transmissão → Avançado → Este computador) tinha uma escada
+de opções que descia para 720p quando o processador, codificando sozinho (x264), passava de 30% de uso. A placa de vídeo
+só entrava quando nem o 720p cabia. Num notebook como o do dono (Intel Core i5-8265U), o resultado era "720p ·
+equilibrado" e o codificador travado em "Processador (x264)". Isso contrariava a regra da própria mesa: nunca abaixo de
+1080p30.
+
+**O que mudou.**
+- O teste mede o computador **na resolução da transmissão**: 1920×1080 (padrão) ou 3840×2160 (4K). Nada abaixo de 1080p
+  é medido nem escolhido. A resolução escolhida fica como está.
+- **A placa de vídeo vem primeiro.** Se houver codificador de placa (Intel Quick Sync, NVIDIA NVENC, AMD AMF), ele é
+  medido no tamanho da transmissão. Se codificar a 1,25× o tempo real ou mais, é a escolha: o processador fica livre para
+  a mesa. Ex.: "Ajustado: 1080p · placa de vídeo (Intel Quick Sync)".
+- Sem placa que dê conta, o x264 desce só a **velocidade** (equilibrado → rápido → máximo desempenho), nunca a resolução.
+- Se nem a velocidade mais rápida cabe na folga, o cartão mostra **"No limite"** e diz o que fazer (motor de envio
+  Automático/Andrômeda, driver de vídeo, fechar programas, cabo de força). A transmissão continua em 1080p ou 4K.
+- O teste não trava mais o codificador em "Processador (x264)": usa a placa medida ou volta para "Automático".
+- Memória livre abaixo de 1 GB agora gera aviso (no cartão e ao iniciar a live). Antes o aviso só vinha abaixo de 600 MB.
+- **Aviso de upload corrigido.** Com bitrate 18 e Facebook na lista, o texto pedia 47 Mbps de upload, mas a saída 16:9 é
+  ajustada ao limite da plataforma mais restrita (6 Mbps no Facebook). Agora o texto usa o bitrate que de fato sai
+  (no mesmo exemplo: 16 Mbps para YouTube + Facebook saindo do computador).
+
+**Testes.** O teste do perfil agora cobre: o notebook do dono (x264 1080p 1,5×/2,7×) fica em 1080p; com Quick Sync,
+escolhe a placa; placa lenta demais fica no processador e diz por quê; a 2ª placa serve quando a 1ª falha; 4K é medido e
+mantido em 3840×2160; configuração antiga com 720p vira 1080p; saída vertical divide a folga (desce a velocidade, não a
+resolução). Conferido também na mesa de verdade: 1080p → "1080p · equilibrado"; 4K → "No limite: 4K · máximo
+desempenho", resolução mantida em 4K.
+
+**Depois de instalar:** abra Transmissão → Avançado → Este computador e clique de novo em "Verificar e ajustar
+automaticamente". Assim a mesa troca o codificador que a versão anterior deixou em "Processador (x264)".
+
+---
+
 # Andrômeda Live 0.51: Fluxo Adaptativo (imagem em alta definição sem travar quando a internet de envio cai)
 
 Pedido do dono do produto: a transmissão ainda tinha falhas. Era preciso auditar o caminho da imagem da mesa até as

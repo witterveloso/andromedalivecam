@@ -2,8 +2,9 @@
 /*
  * Pré-voo e perfil automático (cartão "Este computador" no Codificador).
  *
- * - Verificar e ajustar: mede quanto o computador codifica (mesmos parâmetros da transmissão) e escolhe sozinho resolução,
- *   velocidade do codificador e, se preciso, o codificador da placa de vídeo, deixando folga para o navegador e o sistema.
+ * - Verificar e ajustar: mede quanto o computador codifica na resolução da transmissão (1080p ou 4K, mesmos parâmetros) e
+ *   escolhe sozinho o codificador (a placa de vídeo primeiro) e a velocidade, deixando folga para o navegador e o sistema.
+ *   A resolução nunca desce: a regra da mesa é 1080p30 no mínimo.
  * - Ao iniciar uma transmissão: confere se os servidores das plataformas respondem a partir daqui. Se nenhum responder, não
  *   inicia (a live falharia); se algum não responder, avisa e segue (a mesa tenta reconectar sozinha).
  * - Modo leve: se o codificador ficar para trás durante a live, a mesa desenha as miniaturas com menos frequência
@@ -18,12 +19,13 @@
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Andromeda-Token': session.token }, body: JSON.stringify(body || {}) });
     const out = await r.json().catch(() => ({})); if (!r.ok) throw Error(out.error || 'Falha ' + r.status); return out;
   };
+  const LOW_MEMORY_MB = 1024; // abaixo disso o Windows começa a usar o disco como memória e a mesa engasga
   const PRESET_NAMES = { veryfast: 'Equilibrado (melhor qualidade)', superfast: 'Rápido (menos CPU)', ultrafast: 'Máximo desempenho (menos CPU ainda)' };
   if (!PRESET_NAMES[model.preset]) model.preset = 'veryfast';
 
   const card = make('section', 'pf-card'); card.setAttribute('aria-label', 'Este computador');
   card.innerHTML = '<h4>Este computador</h4>' +
-    '<p class="pf-help">Mede quanto o computador codifica e escolhe sozinho a resolução e a velocidade que deixam folga para a transmissão não travar.</p>' +
+    '<p class="pf-help">Mede quanto o computador codifica na resolução da transmissão (1080p ou 4K) e escolhe sozinho o codificador (a placa de vídeo primeiro) e a velocidade que deixam folga para não travar. A resolução nunca desce.</p>' +
     '<div class="pf-row"><button type="button" id="pfRun">Verificar e ajustar automaticamente</button><span id="pfState" class="pf-state" role="status"></span></div>' +
     '<label class="pf-field">Motor de envio <select id="pfEngine"></select></label><p class="pf-note" id="pfEngineNote"></p>' +
     '<label class="pf-field">Velocidade do codificador (motor padrão) <select id="pfPreset"></select></label>' +
@@ -48,11 +50,15 @@
   function paint() { q('#pfRun').disabled = running || busy(); q('#pfPreset').disabled = busy(); q('#pfEngine').disabled = busy(); q('#pfRun').textContent = running ? 'Medindo o computador…' : 'Verificar e ajustar automaticamente'; if (document.activeElement !== q('#pfPreset')) q('#pfPreset').value = model.preset; }
   setInterval(paint, 700);
 
-  function applyProfile(rec, hardware) {
-    model.resolution = rec.resolution; model.preset = rec.preset;
-    const res = document.querySelector('#txResolution'); if (res) { res.value = rec.resolution; res.dispatchEvent(new Event('change')); }
-    if (rec.encoder && rec.encoder !== 'libx264') { const enc = document.querySelector('#txEncoder'); if (enc && [...enc.options].some(o => o.value === rec.encoder)) { enc.value = rec.encoder; enc.dispatchEvent(new Event('change')); model.encoder = rec.encoder; } }
-    else { const enc = document.querySelector('#txEncoder'); if (enc && model.encoder !== 'libx264') { enc.value = 'libx264'; enc.dispatchEvent(new Event('change')); } model.encoder = 'libx264'; }
+  // A resolução fica como está (1080p ou 4K): o perfil escolhe só o codificador e a velocidade.
+  function applyProfile(rec, hardware = []) {
+    model.preset = rec.preset;
+    const enc = document.querySelector('#txEncoder'), pick = v => { if (enc && [...enc.options].some(o => o.value === v)) { enc.value = v; enc.dispatchEvent(new Event('change')); } model.encoder = v; };
+    if (rec.encoder && rec.encoder !== 'libx264') pick(rec.encoder);
+    // A placa existe mas foi medida abaixo do necessário nesta resolução: o processador é a escolha medida.
+    else if (hardware.length) pick('libx264');
+    // Sem placa: "Automático" e "Processador" dão no mesmo; só corrige um codificador que não existe neste computador.
+    else if (model.encoder !== 'auto' && model.encoder !== 'libx264') pick('auto');
     model.profiledAt = Date.now(); B.save(); paint();
   }
   async function run() {
@@ -60,12 +66,13 @@
     running = true; paint(); q('#pfList').replaceChildren(); q('#pfState').textContent = 'Medindo (alguns segundos)…'; q('#pfNote').textContent = '';
     try {
       const vertical = model.recordFormats !== '16:9' && model.record || model.destinations.some(d => d.enabled && d.aspect === '9:16');
-      const out = await api('/api/benchmark', { vertical: !!vertical, verticalHeight: window.andromedaVertical?.settings.resolution === '1080p' ? 1920 : 1280 });
+      const out = await api('/api/benchmark', { resolution: model.resolution === '2160p' ? '2160p' : '1080p', vertical: !!vertical, verticalHeight: window.andromedaVertical?.settings.resolution === '1080p' ? 1920 : 1280 });
       for (const t of out.tests) { const li = make('li', '', t.label + ': ' + (t.speed ? t.speed.toString().replace('.', ',') + '× o tempo real' : 'falhou')); q('#pfList').append(li); }
       if (!out.recommended) { q('#pfState').textContent = 'Não foi possível medir.'; q('#pfNote').textContent = out.notes.join(' '); return; }
       applyProfile(out.recommended, out.hardware);
-      q('#pfState').textContent = 'Ajustado: ' + out.recommended.label + (out.recommended.load !== null ? ' · usa cerca de ' + out.recommended.load + '% do computador' : '');
-      q('#pfNote').textContent = (out.machine.cores + ' núcleos · ' + out.machine.model + ' · ' + Math.round(out.machine.freeMemoryMB / 1024 * 10) / 10 + ' GB de memória livre. ') + out.notes.join(' ');
+      q('#pfState').textContent = (out.recommended.limit ? 'No limite: ' : 'Ajustado: ') + out.recommended.label + (out.recommended.load !== null ? ' · usa cerca de ' + out.recommended.load + '% do computador' : '');
+      const gb = Math.round(out.machine.freeMemoryMB / 1024 * 10) / 10, lowMem = out.machine.freeMemoryMB < LOW_MEMORY_MB ? 'Pouca memória livre: feche outros programas (navegadores com muitas abas, editores de vídeo) antes de transmitir. ' : '';
+      q('#pfNote').textContent = (out.machine.cores + ' núcleos · ' + out.machine.model + ' · ' + String(gb).replace('.', ',') + ' GB de memória livre. ') + lowMem + out.notes.join(' ');
       log('Computador verificado: ' + out.recommended.label); try { window.andromedaAudit?.('info', 'perfil-automatico', 'Perfil automático: ' + out.recommended.label, { nucleos: out.machine.cores, testes: out.tests.map(t => t.size + ' ' + t.preset + ' ' + t.speed + 'x').join('; ') }); } catch { /* auditoria opcional */ }
     } catch (e) { q('#pfState').textContent = 'Não foi possível medir: ' + e.message; }
     finally { running = false; paint(); }
@@ -83,7 +90,7 @@
       const warn = [];
       if (down.length) warn.push(down.map(d => d.name + ' não respondeu (' + d.error + '); a mesa tenta reconectar sozinha').join('; '));
       if (!model.profiledAt) warn.push('dica: clique em "Verificar e ajustar automaticamente" (Codificador) para a mesa escolher o melhor perfil para este computador');
-      if (out.machine.freeMemoryMB < 600) warn.push('pouca memória livre (' + out.machine.freeMemoryMB + ' MB): feche outros programas');
+      if (out.machine.freeMemoryMB < LOW_MEMORY_MB) warn.push('pouca memória livre (' + out.machine.freeMemoryMB + ' MB): feche outros programas');
       return warn.length ? { warn: warn.join(' · ') } : {};
     } catch { return {}; } // se o pré-voo falhar, não impede a transmissão
   };

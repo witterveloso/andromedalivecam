@@ -356,12 +356,14 @@
     applyProduction(); paintProduction();
     { const vc = document.querySelector('.vertical-panel'); if (vc) vc.hidden = productionVertical(); } // na produção vertical não há recorte: o PGM já é 9:16
     const on = streaming() ? onAtStart().length : 0, vert = streaming() ? onAtStart().filter(d => d.aspect === '9:16') : [], vbit = vRate();
-    const total = model.bitrate * (on - vert.length) + vbit * vert.length;
+    // Mesmo bitrate que sai na hora de transmitir: em 1080p o 16:9 é ajustado ao limite da plataforma mais restrita (ex.: Facebook 6 Mbps).
+    const hBit = model.resolution === '2160p' ? model.bitrate : Math.min(model.bitrate, ...(streaming() ? active() : []).filter(d => d.aspect !== '9:16').map(d => PLATFORM_CAP_MBPS[d.platform] || Infinity));
+    const total = hBit * (on - vert.length) + vbit * vert.length;
     window.andromedaVertical?.setUses(model.destinations.filter(d => streaming() && d.enabled && d.aspect === '9:16').map(d => d.name).concat(model.record && model.recordFormats !== '16:9' ? ['gravação'] : []));
     paintCompliance();
     const waiting = streaming() ? active().length - on : 0;
     // Envio que sai DESTE computador: uma cópia por plataforma, ou uma por formato com o Distribuidor Andrômeda.
-    const all = streaming() ? active() : [], anyH = all.some(d => d.aspect !== '9:16'), anyV = all.some(d => d.aspect === '9:16'), cloudRate = (anyH ? model.bitrate : 0) + (anyV ? vbit : 0);
+    const all = streaming() ? active() : [], anyH = all.some(d => d.aspect !== '9:16'), anyV = all.some(d => d.aspect === '9:16'), cloudRate = (anyH ? hBit : 0) + (anyV ? vbit : 0);
     upload.textContent = !streaming() ? 'Só gravar: nada é enviado às plataformas.' : on || waiting ? (on ? (viaCloud() ? 'Distribuidor Andrômeda: daqui sai 1 cópia por formato (' + cloudRate + ' Mbps) e a nuvem envia para ' + all.length + ' plataforma(s). Reserve ' + Math.ceil(cloudRate * 1.3) + ' Mbps de upload estável.' : 'Envio simultâneo para ' + on + ' destino(s) saindo deste computador: reserve pelo menos ' + (total * 1.3).toFixed(0) + ' Mbps de upload estável.' + (on >= 3 ? ' Com 3 ou mais plataformas, o Distribuidor Andrômeda (nuvem) manda uma cópia só daqui.' : '')) : 'Nenhum destino no ar ao iniciar.') + (waiting ? ' ' + waiting + ' em espera: entram no ar quando você quiser, com a live rodando.' : '') : 'Nenhum destino pronto: informe servidor e chave.';
     if (model.record) {
       const vbit = vRate(), rate = (model.recordFormats !== '9:16' ? model.bitrate * 1000 + 128 : 0) + (model.recordFormats !== '16:9' ? vbit * 1000 + 128 : 0);
