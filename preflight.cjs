@@ -5,9 +5,11 @@
  * Duas perguntas que decidem se uma transmissão corre bem num computador comum:
  *  1. Os servidores das plataformas respondem a partir daqui? (conexão TCP na porta que a transmissão vai usar)
  *  2. O computador codifica com folga? O teste codifica um sinal sintético com os mesmos parâmetros da transmissão e mede
- *     quantas vezes mais rápido que o tempo real ele roda. A mesa escolhe a melhor opção que deixa o codificador usando
- *     no máximo ~30% do computador: o resto fica para o navegador (que desenha a mesa e codifica o 1º trecho), o sistema e
- *     picos. Se o processador não aguentar com folga e houver um codificador de placa de vídeo, ela passa a ser a escolha.
+ *     quantas vezes mais rápido que o tempo real ele roda, NA RESOLUÇÃO DA TRANSMISSÃO (1080p, o padrão, ou 4K). A regra da
+ *     mesa é nunca transmitir abaixo de 1080p30: o teste escolhe o codificador e a velocidade, nunca uma resolução menor.
+ *     Primeiro a placa de vídeo (NVENC, Quick Sync, AMF…): se ela codifica com folga, é a escolha, porque deixa o processador
+ *     para a mesa. Sem ela, o x264 na velocidade que deixa o codificador usando no máximo ~30% do computador. Se nem a
+ *     velocidade mais rápida cabe, a mesa avisa que está no limite e diz o que fazer, mas mantém a resolução.
  */
 const net = require('node:net'), os = require('node:os'), { spawn } = require('node:child_process');
 
@@ -57,44 +59,73 @@ function benchmarkRun(ffmpeg, { width, height, preset, encoderArgs }, frames = 1
   });
 }
 
-// Candidatos do melhor para o mais leve. Cada um é (resolução horizontal, velocidade do x264).
-const LADDER = [
-  { resolution: '1080p', preset: 'veryfast', width: 1920, height: 1080, label: '1080p · equilibrado' },
-  { resolution: '1080p', preset: 'superfast', width: 1920, height: 1080, label: '1080p · rápido' },
-  { resolution: '720p', preset: 'veryfast', width: 1280, height: 720, label: '720p · equilibrado' },
-  { resolution: '720p', preset: 'superfast', width: 1280, height: 720, label: '720p · rápido' },
-  { resolution: '720p', preset: 'ultrafast', width: 1280, height: 720, label: '720p · máximo desempenho' },
+// Tamanho medido = tamanho transmitido. 720p não existe mais como saída (regra: nunca abaixo de 1080p30).
+const SIZES = { '1080p': { width: 1920, height: 1080, name: '1080p' }, '2160p': { width: 3840, height: 2160, name: '4K' } };
+// Velocidades do x264, da melhor imagem para a mais leve.
+const PRESETS = [
+  { preset: 'veryfast', name: 'equilibrado' },
+  { preset: 'superfast', name: 'rápido' },
+  { preset: 'ultrafast', name: 'máximo desempenho' },
 ];
+const HW_NAMES = { h264_nvenc: 'NVIDIA NVENC', h264_qsv: 'Intel Quick Sync', h264_amf: 'AMD AMF', h264_videotoolbox: 'Apple VideoToolbox', h264_mf: 'Windows Media Foundation' };
+const HW_MIN_SPEED = 1.25; // a placa de vídeo precisa codificar ao menos 1,25× o tempo real (folga para picos)
 const costOf = speed => speed ? 1 / speed : Infinity;
+const fmt = n => String(Math.round(n * 10) / 10).replace('.', ',');
 
 /*
- * opts: { ffmpeg, x264Args(preset)→args, hardware: ['h264_nvenc',…], vertical: null | { width, height }, onProgress }
- * Devolve { recommended: { resolution, preset, encoder, label, load }, tests: [...], cores, notes: [...] }
+ * opts: { ffmpeg, resolution: '1080p' | '2160p', x264Args(preset)→args, hwArgs(encoder)→args, hardware: ['h264_qsv',…],
+ *         vertical: null | { width, height }, onProgress }
+ * Devolve { recommended: { resolution, preset, encoder, label, load, limit }, tests: [...], cores, notes: [...] }
+ * recommended.resolution é sempre a resolução pedida.
  */
 async function chooseProfile(opts) {
-  const { ffmpeg, x264Args, hardware = [], vertical = null, onProgress = () => {}, bench = benchmarkRun } = opts, tests = [], notes = [];
-  const cores = os.cpus().length;
-  // A saída vertical (se houver) custa o mesmo que um 720p: mede uma vez, com o preset de cada candidato.
-  const cache = new Map();
-  const speedOf = async c => {
-    const key = c.width + 'x' + c.height + c.preset;
-    if (!cache.has(key)) { onProgress('Medindo ' + c.label + '…'); const sp = await bench(ffmpeg, { width: c.width, height: c.height, preset: c.preset, encoderArgs: x264Args }); cache.set(key, sp); tests.push({ label: c.label, size: c.width + '×' + c.height, preset: c.preset, speed: sp ? Math.round(sp * 10) / 10 : null }); }
+  const { ffmpeg, x264Args, hwArgs = null, hardware = [], vertical = null, onProgress = () => {}, bench = benchmarkRun } = opts, tests = [], notes = [];
+  const resolution = SIZES[opts.resolution] ? opts.resolution : '1080p', { width, height, name: R } = SIZES[resolution];
+  const cores = os.cpus().length, cache = new Map();
+  const measure = async (label, w, h, preset, encoderArgs, encoder) => {
+    const key = w + 'x' + h + preset;
+    if (!cache.has(key)) { onProgress('Medindo ' + label + '…'); const sp = await bench(ffmpeg, { width: w, height: h, preset, encoderArgs }); cache.set(key, sp); tests.push({ label, size: w + '×' + h, preset, encoder, speed: sp ? Math.round(sp * 10) / 10 : null }); }
     return cache.get(key);
   };
-  let chosen = null;
-  for (const c of LADDER) {
-    const sp = await speedOf(c); if (!sp) continue;
+  const vLabel = what => 'vertical ' + vertical.width + '×' + vertical.height + ' · ' + what;
+
+  // 1. Placa de vídeo, medida no tamanho da transmissão (e na vertical, se houver: as duas dividem a placa).
+  let hw = null; const hwSlow = [];
+  if (hwArgs) for (const encoder of hardware) {
+    const name = HW_NAMES[encoder] || encoder, sp = await measure(R + ' · placa de vídeo (' + name + ')', width, height, encoder, hwArgs, encoder);
     let load = costOf(sp);
-    if (vertical) { const v = await speedOf({ ...LADDER[2], width: vertical.width, height: vertical.height, preset: c.preset, label: 'vertical ' + vertical.width + '×' + vertical.height + ' · ' + c.preset }); load += costOf(v); }
-    if (load <= BUDGET) { chosen = { ...c, encoder: 'libx264', load }; break; }
-    if (c === LADDER.at(-1)) chosen = { ...c, encoder: 'libx264', load, over: true };
+    if (sp && vertical) load += costOf(await measure(vLabel('placa de vídeo (' + name + ')'), vertical.width, vertical.height, encoder, hwArgs, encoder));
+    if (sp && load <= 1 / HW_MIN_SPEED) { hw = { encoder, name, speed: sp }; break; }
+    hwSlow.push(name + (sp ? ' (' + fmt(sp) + '× o tempo real)' : ' (não funcionou neste tamanho)'));
   }
-  if (!chosen) { notes.push('Não foi possível medir o codificador. Confira a instalação do FFmpeg.'); return { recommended: null, tests, cores, notes }; }
-  if (chosen.over) {
-    if (hardware.length) { const encoder = hardware[0]; chosen = { ...LADDER[0], encoder, load: null, label: '1080p · codificador da placa de vídeo (' + encoder + ')' }; notes.push('O processador não codifica com folga: usando o codificador da placa de vídeo, que alivia a CPU.'); }
-    else notes.push('Este computador está no limite para transmitir: feche outros programas, use o cabo de força e evite gravar nos dois formatos ao mesmo tempo.');
+  // 2. Processador (x264) no mesmo tamanho: decide a velocidade (é também o reserva se a placa falhar no meio da live).
+  let fit = null, fastest = null;
+  for (const p of PRESETS) {
+    const sp = await measure(R + ' · ' + p.name, width, height, p.preset, x264Args, 'libx264'); if (!sp) continue;
+    let load = costOf(sp);
+    if (vertical) load += costOf(await measure(vLabel(p.name), vertical.width, vertical.height, p.preset, x264Args, 'libx264'));
+    if (!fastest || load < fastest.load) fastest = { ...p, load };
+    if (load <= BUDGET) { fit = { ...p, load }; break; }
   }
-  return { recommended: { resolution: chosen.resolution, preset: chosen.preset, encoder: chosen.encoder, label: chosen.label, load: chosen.load === null ? null : Math.round(chosen.load * 100) }, tests, cores, notes };
+  if (hwSlow.length) notes.push('Placa de vídeo medida abaixo do necessário para ' + R + ': ' + hwSlow.join(', ') + '.');
+  const pct = load => Math.round(load * 100);
+  if (hw) {
+    const preset = (fit || fastest || PRESETS[0]).preset;
+    notes.push('A placa de vídeo (' + hw.name + ') codifica ' + R + ' a ' + fmt(hw.speed) + '× o tempo real e deixa o processador livre para a mesa.');
+    return { recommended: { resolution, preset, encoder: hw.encoder, label: R + ' · placa de vídeo (' + hw.name + ')', load: null, limit: false }, tests, cores, notes };
+  }
+  if (fit) return { recommended: { resolution, preset: fit.preset, encoder: 'libx264', label: R + ' · ' + fit.name, load: pct(fit.load), limit: false }, tests, cores, notes };
+  // Placa de vídeo presente mas não medida (chamada sem hwArgs): melhor que o processador no limite.
+  if (!hwArgs && hardware.length) {
+    const encoder = hardware[0], name = HW_NAMES[encoder] || encoder;
+    notes.push('O processador não codifica ' + R + ' com folga: usando o codificador da placa de vídeo (' + name + '), que alivia a CPU.');
+    return { recommended: { resolution, preset: (fastest || PRESETS[2]).preset, encoder, label: R + ' · placa de vídeo (' + name + ')', load: null, limit: false }, tests, cores, notes };
+  }
+  if (!fastest) { notes.push('Não foi possível medir o codificador. Confira a instalação do FFmpeg.'); return { recommended: null, tests, cores, notes }; }
+  notes.push('Este computador está no limite para transmitir em ' + R + ' pelo processador (o codificador usaria cerca de ' + pct(fastest.load) + '% dele). ' +
+    'A mesa mantém ' + R + ': para não travar, deixe o Motor de envio em Automático ou Andrômeda (codifica no navegador, pela placa de vídeo quando houver), ' +
+    'atualize o driver de vídeo, feche outros programas e use o cabo de força.');
+  return { recommended: { resolution, preset: fastest.preset, encoder: 'libx264', label: R + ' · ' + fastest.name, load: pct(fastest.load), limit: true }, tests, cores, notes };
 }
 
 function machineInfo() {
@@ -102,4 +133,4 @@ function machineInfo() {
   return { cores: cpus.length, model: (cpus[0]?.model || '').replace(/\s+/g, ' ').trim(), freeMemoryMB: Math.round(os.freemem() / 1048576), totalMemoryMB: Math.round(os.totalmem() / 1048576), load1: Math.round(os.loadavg()[0] * 100) / 100, platform: process.platform };
 }
 
-module.exports = { parseTarget, reach, checkDestinations, benchmarkRun, chooseProfile, machineInfo, LADDER, BUDGET };
+module.exports = { parseTarget, reach, checkDestinations, benchmarkRun, chooseProfile, machineInfo, SIZES, PRESETS, HW_NAMES, HW_MIN_SPEED, BUDGET };

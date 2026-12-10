@@ -95,9 +95,12 @@ test('0.27.7: ARTE no AR com fade de 2 s, guardada no computador; Comandos sem V
 
 test('0.27.7: captura por quadro como segundo método, Controle de câmera pelo vídeo nativo, Diagnóstico só monta a tabela à vista', () => {
   const e = read('public/engine.js'), b = read('public/broadcast.js'), k = read('public/camctl.js'), n = read('public/native-monitors.js'), d = read('public/diagnostics.js'), r = read('public/rundown.js');
-  assert.match(e, /const capture = options\.capture === 'frame' \? 'frame' : 'stream'/); assert.match(e, /\(inflight\.get\(o\.id\) \|\| 0\) >= 2\) return;/, 'no máximo 2 quadros em trânsito');
+  assert.match(e, /const capture = \['frame', 'gpu'\]\.includes\(options\.capture\) \? options\.capture : 'stream'/); assert.match(e, /\(inflight\.get\(o\.id\) \|\| 0\) >= 2\) return;/, 'no máximo 2 quadros em trânsito');
   assert.match(e, /if \(!session\) m\.frame\.close\(\); else \{ try \{ session\.setFrame\(m\.id, m\.frame\); \} catch \(e\) \{ try \{ m\.frame\.close\(\); \} catch \{\} \} \}/, 'todo quadro recebido é entregue ou fechado');
-  assert.match(b, /\(check\.composedFps \|\| 0\) >= 25 && \(check\.receivedFps \|\| 0\) < 28\.5/); assert.match(b, /capture: liveTx\.capture \|\| 'stream'/); assert.match(b, /localStorage\.setItem\('andromeda\.tx\.capture\.v1', other\)/);
+  // 0.52: o teste antes da live experimenta todos os métodos (pela placa, por fluxo, por quadro) e guarda o vencedor; não depende mais
+  // de a composição passar de 25 q/s (a live auditada compunha 25,2 e ficou presa na captura de 12 q/s).
+  assert.match(b, /const CAPTURES = \['gpu', 'stream', 'frame'\]/); assert.match(b, /const order = \[liveTx\.capture, \.\.\.CAPTURES\.filter\(c => c !== liveTx\.capture\)\]/); assert.match(b, /if \(r\.ok\) break;/);
+  assert.match(b, /capture: liveTx\.capture \|\| 'stream'/); assert.match(b, /localStorage\.setItem\('andromeda\.tx\.capture\.v1', c\.capture\)/); assert.match(b, /QKEY = 'andromeda\.tx\.qual\.v2'/);
   assert.match(n, /streamOf: i =>/); assert.match(k, /if \(!native\) try \{ pvCtx\.drawImage\(el, dx, dy, dw, dh\); \}/); assert.match(k, /function pvDetach\(\)/);
   assert.match(d, /if \(data\.events\.length && !page\.hidden\) paint\(\);/); assert.match(r, /el\.videoWidth \* el\.videoHeight > 1920 \* 1080 \* 1\.2/);
 });
@@ -114,14 +117,14 @@ test('0.28.0: conformidade técnica — limites por plataforma, RTMPS, High@4.1,
 
 test('captura do PGM no Worker: todo quadro lido é fechado, mesmo sem sessão ou com erro na entrega', () => {
   const e = read('public/engine.js');
-  assert.match(e, /if \(!session\) \{ value\.close\(\); continue; \}/); assert.match(e, /else if \(m\.type === 'abort'\) \{ ending = true; session\?\.abort\(\); await closeData\(false\); await settle\(\);/, 'encerramento lê a fila até o fim em vez de descartar quadros'); assert.doesNotMatch(e, /else if \(m\.type === 'stop'\) \{ await Promise\.all\(readers\.map\(r=>r\.cancel/); assert.match(e, /try \{ session\.setFrame\(id, value\); \} catch \(e\) \{ try \{ value\.close\(\); \} catch \{\} throw e; \}/);
+  assert.match(e, /if \(!session\) \{ value\.close\(\); continue; \}/); assert.match(e, /else if \(m\.type === 'abort'\) \{ ending = true; stopGpu\(\); session\?\.abort\(\); await closeData\(false\); await settle\(\);/, 'encerramento lê a fila até o fim em vez de descartar quadros'); assert.doesNotMatch(e, /else if \(m\.type === 'stop'\) \{ await Promise\.all\(readers\.map\(r=>r\.cancel/); assert.match(e, /try \{ session\.setFrame\(id, value\); \} catch \(e\) \{ try \{ value\.close\(\); \} catch \{\} throw e; \}/);
 });
 
 test('prioridade do AR: enquanto transmite, PREVIEW e miniaturas só usam a folga do quadro e rodam mais devagar', () => {
   const h = read('public/index.html');
   assert.match(h, /const monitorBudget = \(\) => onAirNow\(\) \? 13 : 22;/); assert.match(h, /if \(performance\.now\(\) - renderAt >= monitorBudget\(\)\) break;/);
   assert.match(h, /cams\[i\]\?\.conn \? \(onAirNow\(\) \? \(window\.andromedaLight \? 500 : 200\) : 95\) : 995/, 'miniaturas a 5 q/s no ar (2 q/s no modo leve)'); assert.match(h, /nextPreview = t \+ \(light \? 250 : onAirNow\(\) \? 100 : 64\)/, 'PREVIEW a 10 q/s no ar (4 q/s no modo leve)');
-  assert.match(h, /light=\(!!window\.andromedaLight\|\|startup\)&&onAirNow\(\),step=1000\/\(light\?15:30\)/, 'modo leve: a mesa compõe 15 imagens/s no ar (a saída segue 30 q/s)');
+  assert.match(h, /light=\(!!window\.andromedaLight\|\|startup\)&&onAirNow\(\),step=1000\/\(light\?\(startup\?15:\(window\.andromedaComposeFps\|\|15\)\):30\)/, 'modo leve: a mesa compõe 15 imagens/s no ar e sobe sozinha (20, 24, 30) quando acompanha (a saída segue 30 q/s)');
   assert.match(h, /startup=typeof liveTx!=='undefined'&&liveTx\.phase==='connecting',/, '0.37.6: enquanto conecta com as plataformas a mesa compõe leve para não travar; no envio volta a 30 composições/s');
   assert.match(h, /if\(document\.hidden\?now-rafAt>120:now-rafAt>1000\)/, 'com a janela à vista, rAF lento não vira desenho forçado (placa de vídeo atrasada)');
   assert.match(h, /\[w, h\] = \(window\.andromedaOrient\|\|\(x=>x\)\)\(onAirNow\(\) \? \[640, 360\] : \[960, 540\]\)/, 'no formato da produção (em pé na vertical)');
@@ -134,4 +137,14 @@ test('monitores nativos: PREVIEW e miniaturas de câmeras ao vivo vão por <vide
   assert.match(h, /if \(window\.andromedaNativeMonitors\?\.covers\(c\)\) \{ monitorDue\.set\(c, t \+ 500\); continue; \}/);
   assert.match(h, /const prvNative = window\.andromedaNativeMonitors\?\.covers\(\$\('#monPreview canvas'\)\) && !window\.andromedaRemotePreview\?\.\(\);/, 'a mesa remota que assiste o PREVIEW continua recebendo o canvas');
   assert.match(r, /window\.andromedaRemotePreview = \(\) =>/);
+});
+
+test('0.52: Captura Andrômeda pela placa (NV12 com leitura assíncrona) e cadência adaptativa do modo leve', () => {
+  const e = read('public/engine.js'), b = read('public/broadcast.js');
+  assert.match(e, /function nv12Reader\(\{ width, height, ring = 4, software = false \}\)/, 'anel de 4 leituras'); assert.match(e, /!software && \/swiftshader\|llvmpipe\|[^/]*basic render[^/]*\/i\.test\(renderer\)/, 'sem placa de vídeo (WebGL por software) a captura pela placa é recusada'); assert.match(e, /software:options\.gpuSoftware === true/, 'só o ensaio libera o WebGL por software'); assert.match(e, /gl\.fenceSync\(gl\.SYNC_GPU_COMMANDS_COMPLETE, 0\)/); assert.match(e, /gl\.clientWaitSync\(slot\.fence, 0, 0\)/, 'nunca espera a placa');
+  assert.match(e, /format: 'NV12'/); assert.match(e, /BT709 = \{ primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false \}/);
+  assert.match(e, /if \(closed \|\| \(inflight\.get\(o\.id\) \|\| 0\) >= 3\) return;/, 'no máximo 3 imagens a caminho por saída');
+  assert.match(e, /throw Error\('Captura pela placa: ' \+ e\.message\)/, 'falha na abertura identificada');
+  assert.match(b, /\/Captura pela placa\/\.test\(e\.message\) && liveTx\.capture === 'gpu'/, 'falha no meio da live reabre na captura por fluxo');
+  assert.match(b, /const LEVELS = \[15, 20, 24, 30\]/); assert.match(b, /waitFor\[level\] = \(waitFor\[level\] \|\| 10\) \* 2/, 'degrau que falhou espera o dobro'); assert.match(b, /if \(next === 30\) \{ window\.andromedaLight = false;/);
 });

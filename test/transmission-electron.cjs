@@ -58,7 +58,7 @@ app.whenReady().then(async()=>{
    const samples=[];
    for(let i=0;i<seconds;i++){
      await wait(1000);
-     samples.push(await run('({phase:liveTx.phase,engine:liveTx.engine,stats:liveTx.nativeStats,pgm:window.andromedaProgramFrames})'));
+     samples.push(await run('({phase:liveTx.phase,engine:liveTx.engine,capture:liveTx.capture,light:!!window.andromedaLight,composeFps:window.andromedaComposeFps||30,stats:liveTx.nativeStats,pgm:window.andromedaProgramFrames})'));
      if(i===3||i===7)await run('state.prv=(state.pgm+1)%3;cut()');
    }
    await run('stopTransport()');await until(()=>run('liveTx.phase === "idle"'),15000);
@@ -82,7 +82,9 @@ app.whenReady().then(async()=>{
      const kt=[...keys.matchAll(/pts_time:([0-9.]+)/g)].map(m=>Number(m[1])),gaps=kt.slice(1).map((t,i)=>t-kt[i]);
      return {video:v&&{codec:v[1],profile:v[2]||'',size:v[3]+'x'+v[4],fps:Number(v[5])},audio:a&&{codec:a[1],profile:a[2]||'',hz:Number(a[3]),layout:a[4]},keyframes:kt.length,keyframeGapMaxS:gaps.length?Math.max(...gaps):null};
    };
-   const r={attempt:attempt+1,samples,received:analyze(received),recorded:analyze(record),receiverLog,conformidade:compliance(received)};report.runs.push(r);fs.writeFileSync(reportPath,JSON.stringify(report,null,2));
+   // Diagnóstico: o que a mesa registrou sobre a captura e o modo leve nesta tentativa.
+   const deskLog=await run('state.events.map(e=>e.time+" "+e.message).filter(l=>/captura|leve|imagens novas|sobrecarga|limite|chegando da mesa|parou/i.test(l)).slice(0,12).reverse()');
+   const r={attempt:attempt+1,deskLog,samples,received:analyze(received),recorded:analyze(record),receiverLog,conformidade:compliance(received)};report.runs.push(r);fs.writeFileSync(reportPath,JSON.stringify(report,null,2));
    {const c=r.conformidade;assert.equal(c.video?.codec,'h264','H.264');assert.match(c.video?.profile||'',/High/,'perfil High');assert.equal(c.video?.size,dimensions,'resolução');assert(Math.abs((c.video?.fps||0)-30)<0.01,'30 fps');
     assert.equal(c.audio?.codec,'aac','áudio AAC');assert.match(c.audio?.profile||'',/LC/,'AAC-LC');assert.equal(c.audio?.hz,48000,'48 kHz');assert.equal(c.audio?.layout,'stereo','estéreo');
     assert(c.keyframes>=Math.floor(seconds/2)-1&&c.keyframeGapMaxS!==null&&c.keyframeGapMaxS<=2.1,'quadro-chave a cada 2 s (máx. medido '+c.keyframeGapMaxS+' s)');}

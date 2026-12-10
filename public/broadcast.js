@@ -356,13 +356,19 @@
     applyProduction(); paintProduction();
     { const vc = document.querySelector('.vertical-panel'); if (vc) vc.hidden = productionVertical(); } // na produção vertical não há recorte: o PGM já é 9:16
     const on = streaming() ? onAtStart().length : 0, vert = streaming() ? onAtStart().filter(d => d.aspect === '9:16') : [], vbit = vRate();
-    const total = model.bitrate * (on - vert.length) + vbit * vert.length;
+    // Mesmo bitrate que sai na hora de transmitir: em 1080p o 16:9 é ajustado ao limite da plataforma mais restrita (ex.: Facebook 6 Mbps).
+    const hBit = model.resolution === '2160p' ? model.bitrate : Math.min(model.bitrate, ...(streaming() ? active() : []).filter(d => d.aspect !== '9:16').map(d => PLATFORM_CAP_MBPS[d.platform] || Infinity));
+    const total = hBit * (on - vert.length) + vbit * vert.length;
     window.andromedaVertical?.setUses(model.destinations.filter(d => streaming() && d.enabled && d.aspect === '9:16').map(d => d.name).concat(model.record && model.recordFormats !== '16:9' ? ['gravação'] : []));
     paintCompliance();
     const waiting = streaming() ? active().length - on : 0;
     // Envio que sai DESTE computador: uma cópia por plataforma, ou uma por formato com o Distribuidor Andrômeda.
-    const all = streaming() ? active() : [], anyH = all.some(d => d.aspect !== '9:16'), anyV = all.some(d => d.aspect === '9:16'), cloudRate = (anyH ? model.bitrate : 0) + (anyV ? vbit : 0);
-    upload.textContent = !streaming() ? 'Só gravar: nada é enviado às plataformas.' : on || waiting ? (on ? (viaCloud() ? 'Distribuidor Andrômeda: daqui sai 1 cópia por formato (' + cloudRate + ' Mbps) e a nuvem envia para ' + all.length + ' plataforma(s). Reserve ' + Math.ceil(cloudRate * 1.3) + ' Mbps de upload estável.' : 'Envio simultâneo para ' + on + ' destino(s) saindo deste computador: reserve pelo menos ' + (total * 1.3).toFixed(0) + ' Mbps de upload estável.' + (on >= 3 ? ' Com 3 ou mais plataformas, o Distribuidor Andrômeda (nuvem) manda uma cópia só daqui.' : '')) : 'Nenhum destino no ar ao iniciar.') + (waiting ? ' ' + waiting + ' em espera: entram no ar quando você quiser, com a live rodando.' : '') : 'Nenhum destino pronto: informe servidor e chave.';
+    // 0.52: com o Distribuidor atualizado (visto numa live anterior), o 9:16 é criado lá a partir da cópia 16:9: daqui sai uma cópia só.
+    // A gravação 9:16 neste computador continua pedindo o 9:16 feito aqui (e a cópia 9:16 sobe junto).
+    const all = streaming() ? active() : [], anyH = all.some(d => d.aspect !== '9:16'), anyV = all.some(d => d.aspect === '9:16');
+    const v916 = anyV && viaCloud() && !(model.record && model.recordFormats !== '16:9') && (() => { try { return localStorage.getItem('andromeda.nuvem.916') === '1'; } catch { return false; } })();
+    const cloudRate = (anyH || v916 ? hBit : 0) + (anyV && !v916 ? vbit : 0);
+    upload.textContent = !streaming() ? 'Só gravar: nada é enviado às plataformas.' : on || waiting ? (on ? (viaCloud() ? 'Distribuidor Andrômeda: daqui sai ' + (v916 ? '1 cópia 16:9 (' + cloudRate + ' Mbps); o 9:16 é criado na nuvem' : '1 cópia por formato (' + cloudRate + ' Mbps)') + ' e a nuvem envia para ' + all.length + ' plataforma(s). Reserve ' + Math.ceil(cloudRate * 1.3) + ' Mbps de upload estável.' : 'Envio simultâneo para ' + on + ' destino(s) saindo deste computador: reserve pelo menos ' + (total * 1.3).toFixed(0) + ' Mbps de upload estável.' + (on >= 3 ? ' Com 3 ou mais plataformas, o Distribuidor Andrômeda (nuvem) manda uma cópia só daqui.' : '')) : 'Nenhum destino no ar ao iniciar.') + (waiting ? ' ' + waiting + ' em espera: entram no ar quando você quiser, com a live rodando.' : '') : 'Nenhum destino pronto: informe servidor e chave.';
     if (model.record) {
       const vbit = vRate(), rate = (model.recordFormats !== '9:16' ? model.bitrate * 1000 + 128 : 0) + (model.recordFormats !== '16:9' ? vbit * 1000 + 128 : 0);
       const perHour = rate * 3600 / 8 / 1e6, free = live.checked?.free;
@@ -428,7 +434,7 @@
     const captureTypes = ['video/x-matroska;codecs=avc1,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus'].filter(t => MediaRecorder.isTypeSupported(t));
     if (!captureTypes.length) { txStatus('Este navegador não oferece o formato de captura necessário. Use Chrome ou Edge.'); return; }
     liveTx.vertical = wantsVertical(); // formato desta live (fixo até ela terminar)
-    const epoch = ++liveTx.epoch; liveTx.phase = 'preparing'; liveTx.dataKey = null; liveTx.direct = false; liveTx.abr = {}; liveTx.abrOff = false; window.andromedaLight = false; /* modo leve: só volta se esta live também precisar */ live.states.clear(); live.recording = null; live.recorded = null; sync(); txStatus('Preparando saída PROGRAM…');
+    const epoch = ++liveTx.epoch; liveTx.phase = 'preparing'; liveTx.dataKey = null; liveTx.direct = false; liveTx.abr = {}; liveTx.abrOff = false; window.andromedaLight = false; window.andromedaComposeFps = null; liveTx.lightOffAt = 0; /* modo leve: só volta se esta live também precisar */ live.states.clear(); live.recording = null; live.recorded = null; sync(); txStatus('Preparando saída PROGRAM…');
     try {
       const session = await checkBridge(); if (epoch !== liveTx.epoch) return; liveTx.apiToken = session?.token;
       if (!session?.ffmpegReady) throw Error('Codificador indisponível. Execute INSTALAR.bat e INICIAR.bat.');
@@ -527,33 +533,40 @@
       } else if (false) { const b = readBench(outRes); const hit = null; if (hit && hit[0] < width) { [width, height] = [hit[0], hit[1]]; for (const canvas of [hdBase, overlay, programOutput]) { canvas.width = width; canvas.height = height; } } }
       if (fixed && engine === 'native') {
         txStatus('Verificando PGM e codificador em '+outRes+'30 antes de abrir o envio…');
-        // Captura lembrada: se a captura por quadro já foi a que sustentou 30 fps neste computador, o teste começa por ela.
-        liveTx.capture = (() => { try { return localStorage.getItem('andromeda.tx.capture.v1') === 'frame' ? 'frame' : 'stream'; } catch { return 'stream'; } })();
+        // Três jeitos de levar o PGM ao codificador (0.52): pela placa (NV12 com leitura assíncrona), por fluxo e por quadro. O teste
+        // começa pelo que venceu da última vez neste computador e experimenta os outros até um sustentar 30 quadros novos por segundo.
+        const CAPTURES = ['gpu', 'stream', 'frame'].filter(c => (c !== 'gpu' || typeof OffscreenCanvas !== 'undefined') && (c === 'stream' || !!window.VideoFrame));
+        const CAPTURE_NAME = { gpu: 'pela placa', stream: 'por fluxo', frame: 'por quadro' };
+        liveTx.capture = (() => { try { const c = localStorage.getItem('andromeda.tx.capture.v1'); return CAPTURES.includes(c) ? c : CAPTURES[0]; } catch { return CAPTURES[0]; } })();
         const testOutput = (capture = liveTx.capture) => {
           const outputs = [];
           if (needH) outputs.push({ id:'h', canvas:programOutput, width, height, bitrate:outBitrate * 1e6 });
           if (needV) { const c=vOut(); outputs.push({ id:'v', canvas:c, width:c.width, height:c.height, bitrate:vRate() * 1e6 }); }
           return AndromedaEngine.qualify({ audioTrack:destination.stream.getAudioTracks()[0], outputs, avSyncMs:avSyncFor('native'), capture, cancelled:()=>epoch !== liveTx.epoch });
         };
-        // Teste do computador lembrado por 24 h (mesmo tamanho, formatos e captura): a 2ª live em diante entra no ar sem esperar os 4 s do teste.
-        const QKEY = 'andromeda.tx.qual.v1', qsig = [width, height, needH ? 1 : 0, needV ? 1 : 0, liveTx.capture, Math.round(outBitrate)].join('/');
-        const readQual = () => { try { const v = JSON.parse(localStorage.getItem(QKEY) || 'null'); return v && v.sig === qsig && Date.now() - v.at < 864e5 && !liveTx.calibrating ? v.check : null; } catch { return null; } };
-        const writeQual = c => { if (!c || c.cancelled || !(c.ok || (c.fps || 0) >= 28.5)) return; try { localStorage.setItem(QKEY, JSON.stringify({ sig: qsig, at: Date.now(), check: { ok: !!c.ok, fps: c.fps, freshFps: c.freshFps, composedFps: c.composedFps, receivedFps: c.receivedFps, reason: c.reason, capture: c.capture } })); } catch { /* sem armazenamento */ } };
+        // Teste do computador lembrado por 24 h (mesmo tamanho e formatos): a 2ª live em diante entra no ar sem esperar o teste.
+        // v2 (0.52): guarda também o método de captura vencedor. O resultado da 0.51 (que travava em "captura 12 fps" e impedia
+        // experimentar outro método por 24 h) não vale mais.
+        const QKEY = 'andromeda.tx.qual.v2', qsig = [width, height, needH ? 1 : 0, needV ? 1 : 0, Math.round(outBitrate)].join('/');
+        const readQual = () => { try { const v = JSON.parse(localStorage.getItem(QKEY) || 'null'); return v && v.sig === qsig && Date.now() - v.at < 864e5 && !liveTx.calibrating && CAPTURES.includes(v.check?.capture) ? v.check : null; } catch { return null; } };
+        const writeQual = c => { if (!c || c.cancelled || !(c.ok || (c.fps || 0) >= 28.5)) return; try { localStorage.setItem(QKEY, JSON.stringify({ sig: qsig, at: Date.now(), check: { ok: !!c.ok, fps: c.fps, freshFps: c.freshFps, composedFps: c.composedFps, receivedFps: c.receivedFps, reason: c.reason, capture: c.capture } })); localStorage.setItem('andromeda.tx.capture.v1', c.capture); } catch { /* sem armazenamento */ } };
+        // Melhor resultado: o que sustenta 30 codificados e entrega mais quadros novos do PGM.
+        const score = c => !c || c.cancelled ? -1 : (c.ok ? 1000 : 0) + ((c.fps || 0) >= 28.5 ? 100 : 0) + (c.freshFps || 0);
         let check = readQual(); const remembered = !!check;
-        if (remembered) { txStatus('Saída ' + outRes + '30 já verificada neste computador: abrindo o envio…'); window.andromedaAudit?.('info', 'teste-saida-dedicada', 'Teste lembrado (24 h): ' + (check.reason || 'ok'), { fps: check.fps, lembrado: true }); }
-        else check = await testOutput();
-        if (epoch !== liveTx.epoch || check.cancelled) return;
-        if (!remembered) writeQual(check);
-        window.andromedaAudit?.(check.ok ? 'info' : 'warn', 'teste-saida-dedicada', check.reason || 'Teste interrompido', { fps:check.fps, fpsPGM:check.freshFps });
-        // A mesa desenhou bem, mas a captura do canvas ficou para trás: antes de baixar a resolução, tenta a captura por quadro na mesma resolução.
-        if (!remembered && !check.ok && !check.cancelled && (check.composedFps || 0) >= 25 && (check.receivedFps || 0) < 28.5 && window.VideoFrame) {
-          const other = liveTx.capture === 'frame' ? 'stream' : 'frame';
-          txStatus('Captura em ' + outRes + ' abaixo de 30 fps. Testando o outro método de captura…');
-          const alt = await testOutput(other);
-          if (epoch !== liveTx.epoch || alt.cancelled) return;
-          window.andromedaAudit?.(alt.ok ? 'info' : 'warn', 'teste-saida-dedicada', alt.reason || 'Teste interrompido', { fps:alt.fps, fpsPGM:alt.freshFps, captura:other });
-          if (alt.ok) { check = alt; liveTx.capture = other; writeQual({ ...alt, ok: true }); try { localStorage.setItem('andromeda.tx.capture.v1', other); } catch { /* sem armazenamento */ } log('Saída em ' + outRes + '30 com captura ' + (other === 'frame' ? 'por quadro' : 'por fluxo') + ' (o outro método não sustentou 30 fps neste computador).'); }
+        if (remembered) { liveTx.capture = check.capture; txStatus('Saída ' + outRes + '30 já verificada neste computador: abrindo o envio…'); window.andromedaAudit?.('info', 'teste-saida-dedicada', 'Teste lembrado (24 h): ' + (check.reason || 'ok'), { fps: check.fps, lembrado: true, captura: check.capture }); }
+        else {
+          const order = [liveTx.capture, ...CAPTURES.filter(c => c !== liveTx.capture)], tried = [];
+          for (const c of order) {
+            if (tried.length) txStatus('Captura ' + CAPTURE_NAME[tried[tried.length - 1].capture] + ' abaixo de 30 quadros novos. Testando a captura ' + CAPTURE_NAME[c] + '…');
+            const r = await testOutput(c); if (epoch !== liveTx.epoch || r.cancelled) return;
+            tried.push(r); window.andromedaAudit?.(r.ok ? 'info' : 'warn', 'teste-saida-dedicada', r.reason || 'Teste interrompido', { fps: r.fps, fpsPGM: r.freshFps, captura: c });
+            if (r.ok) break;
+          }
+          check = tried.reduce((a, b) => score(b) > score(a) ? b : a);
+          liveTx.capture = check.capture || 'stream'; writeQual(check);
+          if (tried.length > 1) log('Teste da captura: ' + tried.map(r => CAPTURE_NAME[r.capture] + ' ' + Math.round(r.freshFps || 0) + ' novos/s').join(' · ') + '. Usando a captura ' + CAPTURE_NAME[liveTx.capture] + '.');
         }
+        if (epoch !== liveTx.epoch || check.cancelled) return;
         if (!check.ok && ['2160p','1080p'].includes(outRes) && needH && !needV) {
           const ladder=[[1920,1080,'1080p']].filter(([w])=>w<width); // só 4K → 1080p; abaixo de 1080p nunca
           for (const [w,h,label] of ladder) {
@@ -613,7 +626,7 @@
       const socket = new WebSocket('ws://' + location.host + '/publish', 'andromeda.' + session.token); liveTx.socket = socket; liveTx.pending = 0; liveTx.notice = sizeNote; liveTx.phase = 'connecting';
       // Cada destino começa no ar ou em espera. RTMP/SRT vão ao distribuidor do serviço; WHIP sai direto da mesa (WebRTC).
       const serverTargets = targets.filter(d => protocolOf(d) !== 'whip'), whipTargets = targets.filter(d => protocolOf(d) === 'whip');
-      live.sent = new Set(serverTargets.map(d => d.id)); live.rates.clear();
+      live.sent = new Set(serverTargets.map(d => d.id)); live.rates.clear(); live.upload = null; live.via = ''; live.vertical = null;
       for (const d of targets) live.states.set(d.id, { state: d.start === 'standby' ? 'standby' : 'connecting' });
       sync(); txStatus('Conectando o codificador…');
       liveTx.stopTimer = setTimeout(() => { if (epoch === liveTx.epoch && liveTx.phase !== 'sending') finishTransport('O codificador não iniciou o envio. Confira a conexão e tente de novo.'); }, 35000);
@@ -694,6 +707,22 @@
         await startNative(groupsReady); return true;
       };
       liveTx.downshift = downshift;
+      /* Cadência adaptativa (0.52): o modo leve não prende a mesa em 15 imagens novas por segundo. Ele começa em 15 e sobe um degrau
+       * (15 → 20 → 24 → 30) quando os quadros novos acompanham por 10 s; desce em 4 s se a captura ou o codificador ficarem para trás,
+       * e o degrau que falhou espera o dobro antes de tentar de novo. Chegando a 30 estável, a mesa sai do modo leve.
+       * A saída continua 1080p a 30 q/s constantes o tempo todo: só muda quantas imagens novas a mesa desenha. */
+      const LEVELS = [15, 20, 24, 30], waitFor = {}; let cadUp = 0, cadDown = 0;
+      const cadence = s => {
+        if (!fixed || !window.andromedaLight || document.hidden || liveTx.phase !== 'sending' || epoch !== liveTx.epoch) { cadUp = cadDown = 0; return; }
+        if (!LEVELS.includes(window.andromedaComposeFps)) { window.andromedaComposeFps = Date.now() - (liveTx.lightOffAt || 0) < 60000 ? 24 : 15; if (liveTx.lightOffAt) waitFor[30] = (waitFor[30] || 10) * 2; liveTx.lightOffAt = 0; return; }
+        const level = window.andromedaComposeFps, i = LEVELS.indexOf(level), fresh = s.freshFps || 0, comp = s.composedFps || 0;
+        const bad = fresh < level * 0.8 || (s.dropped || 0) > 2 || (s.fps || 0) < 27, good = fresh >= level - 1.5 && comp >= level - 1.5 && !(s.dropped > 0) && (s.fps || 0) >= 28.5;
+        if (bad) { cadUp = 0; if (++cadDown >= 4 && i > 0) { cadDown = 0; waitFor[level] = (waitFor[level] || 10) * 2; window.andromedaComposeFps = LEVELS[i - 1]; window.andromedaAudit?.('info', 'cadencia-mesa', 'Mesa em ' + LEVELS[i - 1] + ' imagens novas por segundo (' + level + ' não acompanhou)', { de: level, para: LEVELS[i - 1], novos: fresh }); } return; }
+        cadDown = 0; if (!good || i >= LEVELS.length - 1) { cadUp = 0; return; }
+        const next = LEVELS[i + 1]; if (++cadUp < (waitFor[next] || 10)) return; cadUp = 0;
+        if (next === 30) { window.andromedaLight = false; window.andromedaComposeFps = null; liveTx.lightOffAt = Date.now(); log('Mesa de volta a 30 imagens novas por segundo: o computador acompanhou.'); window.andromedaAudit?.('info', 'cadencia-mesa', 'Mesa saiu do modo leve: 30 imagens novas por segundo', { novos: fresh }); }
+        else { window.andromedaComposeFps = next; window.andromedaAudit?.('info', 'cadencia-mesa', 'Mesa subiu para ' + next + ' imagens novas por segundo', { de: level, para: next, novos: fresh }); }
+      };
       const startNative = async groups => {
         groupsReady = groups; const outputs = [];
         // Fluxo Adaptativo (0.51): uma saída reaberta no meio da live volta no bitrate que o serviço pediu por último, nunca acima do escolhido.
@@ -706,18 +735,30 @@
           data: fixed && liveTx.dataKey ? { url: 'ws://' + location.host + '/publish-data', protocol: 'andromeda.' + session.token, key: liveTx.dataKey, dual, limit: (outRes === '2160p' ? 32 : 6) * 1024 * 1024 } : null,
           onData: (ok, lost) => { liveTx.direct = ok; if (lost) { log('Canal direto do vídeo caiu: o envio continua pelo caminho da mesa.'); window.andromedaAudit?.('warn', 'canal-direto', 'Canal direto do vídeo caiu; envio continua pela mesa'); } else window.andromedaAudit?.(ok ? 'info' : 'warn', 'canal-direto', ok ? 'Vídeo vai do processo de vídeo direto ao serviço (independe da tela da mesa)' : 'Canal direto indisponível: vídeo passa pela tela da mesa'); },
           // A troca de bitrate ao vivo mexeu na configuração do H.264 neste computador: a saída recomeça e o bitrate fica fixo.
-          onError: e => { if (/troca de bitrate/.test(e.message)) { liveTx.abrOff = true; liveTx.abr = {}; window.andromedaAudit?.('warn', 'fluxo-adaptativo-desligado', 'Este codificador não aceita trocar o bitrate ao vivo; o bitrate fica fixo nesta live.'); } fallbackToStandard(e.message); },
+          onError: e => {
+            // A captura pela placa falhou no meio da live (placa reiniciada, driver): a mesma saída reabre na captura por fluxo, sem
+            // passar para o codificador padrão. Esta live e as próximas usam a captura por fluxo até o próximo teste.
+            if (/Captura pela placa/.test(e.message) && liveTx.capture === 'gpu' && epoch === liveTx.epoch) {
+              liveTx.capture = 'stream'; liveTx.captureFellBack = epoch; try { localStorage.setItem('andromeda.tx.capture.v1', 'stream'); localStorage.removeItem('andromeda.tx.qual.v2'); } catch { /* sem armazenamento */ }
+              const old = nativeSession; nativeSession = null; liveTx.native = null; try { old?.abort(); } catch { /* já parado */ }
+              const m = 'A captura pela placa de vídeo parou (' + e.message.replace(/^Captura pela placa( \(\w+\))?: /, '') + '). A saída continua com a captura por fluxo, na mesma resolução.';
+              log(m); liveTx.notice = m; window.andromedaAudit?.('warn', 'captura-placa-falhou', m);
+              if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resync', reason: 'captura pela placa reiniciada' }));
+              startNative(groupsReady); return;
+            }
+            if (/troca de bitrate/.test(e.message)) { liveTx.abrOff = true; liveTx.abr = {}; window.andromedaAudit?.('warn', 'fluxo-adaptativo-desligado', 'Este codificador não aceita trocar o bitrate ao vivo; o bitrate fica fixo nesta live.'); } fallbackToStandard(e.message); },
           onStats: s => { liveTx.nativeStats = s;
             if (Date.now() - (liveTx.workerAuditAt || 0) > 15000) {
               liveTx.workerAuditAt = Date.now();
               window.andromedaAudit?.('info','saida-dedicada','Cadência do codificador H.264',s);
             } if (s.dropped > 4) nativeDown++; else nativeDown = 0;
             over = (s.dropped > 4 || (s.fps > 0 && s.fps < 22)) ? over + 1 : 0; const nowRf = typeof rf === 'number' ? rf : 0, desk = nowRf - lastRf; lastRf = nowRf; deskSlow = desk < 10 && !document.hidden ? deskSlow + 1 : 0;
+            cadence(s);
             severe = s.dropped > 10 ? severe + 1 : 0; // sinal forte (mais de 10 de 30 quadros descartados por segundo): reage em 3 s, depois de 8 s de aquecimento
             if (severe >= 3) downshift('mais de um terço dos quadros descartados por 3 s seguidos', false, 8000); else if (over >= 10) downshift('quadros descartados por 10 s seguidos'); else if (deskSlow >= 8) downshift('a mesa caiu para ' + desk + ' quadros por segundo'); if (nativeDown >= 5 && Date.now() - (liveTx.overloadAt || 0) > 60000) { liveTx.overloadAt = Date.now(); window.andromedaLight = true; const m = 'Atenção: o computador não está acompanhando a codificação (' + s.dropped + ' quadros descartados no último segundo). Mesa em modo leve; feche programas pesados (a saída continua em 1080p30).'; log(m); liveTx.notice = m; window.andromedaAudit?.('warn', 'sobrecarga', m, { motor: 'andromeda', descartados: s.dropped }); } },
         });
         liveTx.native = nativeSession;
-        try { await nativeSession.start(); log(fixed ? 'Saída dedicada ativa: H.264 em Worker, alvo 30 fps, vídeo compartilhado entre envio e gravação.' : 'Motor Andrômeda ativo: H.264, uma codificação de vídeo.'); } catch (e) { fallbackToStandard(e.message); }
+        try { await nativeSession.start(); log(fixed ? 'Saída dedicada ativa: H.264 em Worker, alvo 30 fps, vídeo compartilhado entre envio e gravação.' : 'Motor Andrômeda ativo: H.264, uma codificação de vídeo.'); } catch (e) { if (liveTx.captureFellBack === epoch && /Captura pela placa/.test(e.message)) return; /* já reabrindo na captura por fluxo */ fallbackToStandard(e.message); }
       };
       // Autorrecuperação: o codificador de um formato foi reiniciado no serviço e precisa de um gravador novo (o WebM só tem
       // cabeçalho no começo de cada gravador). O antigo é solto sem enviar mais nada.
@@ -751,7 +792,9 @@
           else if (msg.state === 'error') log(name + ': ' + msg.reason);
         }
         // Resumo das saídas do serviço (mesmo computador, mesmo relógio): taxa real e hora em que cada destino entrou no ar.
-        else if (msg.type === 'outputs') { for (const o of msg.list || []) if (o.state === 'sending') live.rates.set(o.id, { kbps: o.kbps, since: o.since || 0 }); else live.rates.delete(o.id); paintStatus(); }
+        // upload (0.52): o que sai deste computador pela internet, medido pelo serviço. Com o Distribuidor, as taxas de cada
+        // plataforma (live.rates) saem do servidor e não deste computador: somá-las mostrava 10,3 Mbps com 5,4 saindo daqui.
+        else if (msg.type === 'outputs') { for (const o of msg.list || []) if (o.state === 'sending') live.rates.set(o.id, { kbps: o.kbps, since: o.since || 0, via: o.via || '' }); else live.rates.delete(o.id); live.upload = Number.isFinite(msg.upload) ? msg.upload : null; live.via = msg.via || ''; if (msg.vertical !== live.vertical) { live.vertical = msg.vertical || null; try { if (msg.vertical === 'nuvem') localStorage.setItem('andromeda.nuvem.916', '1'); else if (msg.vertical === 'local' && msg.via === 'nuvem') localStorage.removeItem('andromeda.nuvem.916'); } catch { /* sem armazenamento */ } } paintStatus(); }
         else if (msg.type === 'sending' && liveTx.phase !== 'stopping') {
           if (liveTx.phase !== 'sending') {
             clearTimeout(liveTx.stopTimer); liveTx.startedAt = Date.now(); state.liveSecs = 0;
@@ -876,8 +919,15 @@
     const sending = liveTx.phase === 'sending', on = streaming() ? active().length : 0, rate = sending ? (model.bitrate * Math.max(1, on)).toFixed(0) + ' Mbps alvo' + (on > 1 ? ' (' + on + '×' + model.bitrate + ')' : '') : '0 Mbps';
     // Barra do topo com dados reais: taxa medida pelo serviço em cada destino e quantos estão no ar.
     const stats = $$('.tb-stat'), states = [...live.states.values()].map(s => s.state), air = states.filter(s => s === 'sending').length, total = states.filter(s => s !== 'standby' && s !== 'off').length;
-    const kbps = [...live.rates.values()].reduce((a, r) => a + (r.kbps || 0), 0);
-    if (stats[3]) stats[3].querySelector('.tb-val').textContent = sending ? (kbps ? (kbps / 1000).toFixed(1) + ' Mbps' : '…') : '—';
+    // SAÍDA = o que sai deste computador: o envio medido pelo serviço (plataformas daqui + cópia ao Distribuidor) + WebRTC (WHIP, sai do
+    // navegador). Serviço antigo, sem a medida: soma das plataformas, como antes.
+    const whipKbps = [...live.whip.keys()].reduce((a, id) => a + (live.rates.get(id)?.kbps || 0), 0);
+    const cloudOut = [...live.rates.values()].filter(r => r.via === 'nuvem'), kbps = live.upload != null ? live.upload + whipKbps : [...live.rates.values()].reduce((a, r) => a + (r.kbps || 0), 0);
+    if (stats[3]) {
+      const el = stats[3].querySelector('.tb-val'), mb = v => (v / 1000).toFixed(1).replace('.', ',') + ' Mbps';
+      el.textContent = sending ? (kbps ? mb(kbps) + (cloudOut.length ? ' · nuvem ×' + cloudOut.length : '') : '…') : '—';
+      stats[3].title = sending && cloudOut.length ? 'Sai deste computador: ' + mb(kbps) + ' (uma cópia ao Distribuidor Andrômeda). Do servidor para as ' + cloudOut.length + ' plataformas: ' + mb(cloudOut.reduce((a, r) => a + (r.kbps || 0), 0)) + (live.vertical === 'nuvem' ? '; o 9:16 é criado lá.' : '.') : '';
+    }
     if (stats[4]) { stats[4].querySelector('.tb-val').textContent = busyTx() && states.length ? air + ' / ' + total + ' no ar' : '—'; stats[4].dataset.health = !busyTx() ? '' : air && air === total ? 'ok' : air ? 'warn' : 'bad'; }
     document.body.dataset.onair = sending ? 'on' : busyTx() ? 'starting' : '';
     const bd = $('.bd-val'); if (bd) bd.textContent = rate;

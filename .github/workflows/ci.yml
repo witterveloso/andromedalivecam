@@ -64,6 +64,9 @@ jobs:
           curl -fsS http://127.0.0.1:8091/health | grep -q '"ok":true'
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' http://127.0.0.1:8091/distribuir)" = 401
           docker exec distribuidor ffmpeg -hide_banner -protocols | grep -qw rtmps
+          # 0.52: o 9:16 é criado no Distribuidor. O FFmpeg do contêiner precisa do x264 e dos filtros do 9:16 (recorte, desfoque, barras).
+          for m in blur crop bars; do docker exec distribuidor node -e "const {spawnSync}=require('child_process');const {verticalFilter}=require('./encoder.cjs');const r=spawnSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=1920x1080:r=30:d=2','-filter_complex',verticalFilter({mode:'$m'},[1080,1920]),'-map','[v]','-c:v','libx264','-preset','superfast','-f','null','-']);process.stderr.write(String(r.stderr));process.exit(r.status)"; done
+          curl -fsS http://127.0.0.1:8091/health | grep -q '"nove16":0'
           docker rm -f distribuidor
       - name: Seis plataformas pelo Distribuidor Andrômeda com 15 Mbit/s de envio (e a queda da internet da mesa)
         if: runner.os == 'Linux'
@@ -92,6 +95,9 @@ jobs:
           node test/cam-ajustes-e2e.cjs
           node test/cam-fluido-e2e.cjs
           node test/fluxo-mesa-e2e.cjs
+          node test/captura-placa-e2e.cjs
+          # 0.52: seis plataformas pela nuvem com a mesa de verdade; o 9:16 (Instagram, TikTok) é criado no Distribuidor.
+          MODO=nuvem N=6 LIVE_S=20 node test/seis-plataformas-e2e.cjs
           for args in "MODO=wifi" "MODO=5g" "MODO=wifi DIGITAL=1" "MODO=5g DIGITAL=1" "MODO=5g PROD=9:16"; do env $args CAM_Y4M="$RUNNER_TEMP/retrato.y4m" node test/cam-retrato-e2e.cjs; done
 
   transmission:

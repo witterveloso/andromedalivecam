@@ -117,7 +117,9 @@ function reasonOf(stderr) {
 
 /* ---------- distribuidor ---------- */
 
-function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info() {}, warn() {}, error() {} }, now = () => Date.now(), tickMs = 1000 }) {
+// place: onde este distribuidor roda. 'mesa' (este computador) ou 'nuvem' (Distribuidor Andrômeda): os avisos dizem a causa certa.
+function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info() {}, warn() {}, error() {} }, now = () => Date.now(), tickMs = 1000, place = 'mesa' }) {
+  const cloud = place === 'nuvem';
   const feeds = new Map(), outputs = new Map();
   let closing = false, uplinkWarnAt = -Infinity;
   const emit = (o, state, reason = '') => {
@@ -179,7 +181,7 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
           o.mode = 'key'; o.dropped++; o.lagAt = now();
           // Vários destinos atrasados ao mesmo tempo = a internet de ENVIO não comporta tudo (cada destino usa o bitrate inteiro): avisa a mesa uma vez por minuto.
           const lagging = [...outputs.values()].filter(x => x.lagAt && now() - x.lagAt < 20000 && !x.dest.internal);
-          if (lagging.length >= 2 && now() - uplinkWarnAt > 60000) { uplinkWarnAt = now(); const m = lagging.length + ' destinos estão atrasados ao mesmo tempo: a internet de envio deste computador não comporta todas as saídas. Reduza o bitrate em Transmissão ou desligue um destino; as outras continuam no ar.'; audit.warn('saidas', 'envio-no-limite', m, { destinos: lagging.map(x => x.dest.name) }); send({ type: 'notice', message: m }); }
+          if (lagging.length >= 2 && now() - uplinkWarnAt > 60000) { uplinkWarnAt = now(); const m = cloud ? lagging.length + ' plataformas estão recebendo mais devagar do que a imagem chega ao servidor. Elas pulam alguns segundos e seguem no ar; se repetir, reduza o bitrate em Transmissão.' : lagging.length + ' destinos estão atrasados ao mesmo tempo: a internet de envio deste computador não comporta todas as saídas. Reduza o bitrate em Transmissão ou desligue um destino; as outras continuam no ar.'; audit.warn('saidas', 'envio-no-limite', m, { destinos: lagging.map(x => x.dest.name) }); send({ type: 'notice', message: m }); }
           if (now() - o.slowAt > 30000 && o.dest.onSlow) { o.slowAt = now(); o.dest.onSlow(); }
           else if (now() - o.slowAt > 30000) { o.slowAt = now(); const m = o.dest.name + ': a conexão não está acompanhando. Este destino pula alguns segundos; os outros seguem normais.'; audit.warn('saidas', 'destino-lento', m, { destino: o.dest.name }); send({ type: 'notice', message: m }); }
           continue;
@@ -274,9 +276,13 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
     if (behind.length >= 2 && t - uplinkWarnAt > 60000) {
       uplinkWarnAt = t;
       const live = [...outputs.values()].filter(o => o.child && o.want && !o.dest.internal), need = live.reduce((n, o) => n + (feeds.get(o.groupId)?.bps || 0) * 8 / 1e6, 0), got = live.reduce((n, o) => n + (o.kbps || 0) / 1000, 0);
-      const m = 'A internet de envio deste computador não comporta ' + live.length + ' plataformas ao mesmo tempo: elas pedem cerca de ' + need.toFixed(1) + ' Mbit/s e estão saindo ' + got.toFixed(1) + ' Mbit/s. Use o Distribuidor Andrômeda (nuvem), que recebe uma cópia só e manda para todas, ou desligue um destino.';
-      audit.warn('saidas', 'envio-insuficiente', m, { plataformas: live.map(o => o.dest.name), precisaMbps: +need.toFixed(1), saindoMbps: +got.toFixed(1) });
-      send({ type: 'notice', message: m }); send({ type: 'uplink', need: +need.toFixed(1), got: +got.toFixed(1), count: live.length });
+      // No servidor, a causa não é a internet do computador da mesa (ela manda uma cópia só): as plataformas estão aceitando devagar,
+      // ou a imagem chegou em rajada depois de uma pausa da mesa. O aviso diz isso, sem mandar usar o distribuidor que já está em uso.
+      const m = cloud
+        ? live.length + ' plataformas estão recebendo do servidor mais devagar que a imagem: pedem cerca de ' + need.toFixed(1) + ' Mbit/s e estão levando ' + got.toFixed(1) + ' Mbit/s. Elas seguem no ar e pulam alguns segundos se precisar. Se repetir, reduza o bitrate em Transmissão.'
+        : 'A internet de envio deste computador não comporta ' + live.length + ' plataformas ao mesmo tempo: elas pedem cerca de ' + need.toFixed(1) + ' Mbit/s e estão saindo ' + got.toFixed(1) + ' Mbit/s. Use o Distribuidor Andrômeda (nuvem), que recebe uma cópia só e manda para todas, ou desligue um destino.';
+      audit.warn('saidas', cloud ? 'plataformas-lentas' : 'envio-insuficiente', m, { plataformas: live.map(o => o.dest.name), precisaMbps: +need.toFixed(1), saindoMbps: +got.toFixed(1) });
+      send({ type: 'notice', message: m }); if (!cloud) send({ type: 'uplink', need: +need.toFixed(1), got: +got.toFixed(1), count: live.length });
     }
     for (const o of outputs.values()) {
       if (!o.child || o.ending || !o.want) continue;
@@ -330,7 +336,8 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
       // Emenda (mesma linha do tempo, processo novo): os destinos continuam conectados e só pulam para o quadro-chave novo.
       if (splice && f.head) { Object.assign(f, { rest: null, splice: true, ended: false }); return; }
       Object.assign(f, createFeed(), { ended: false });
-      for (const o of outputs.values()) if (o.groupId === groupId && o.child && o.want) { o.restartNow = true; end(o, 2000); }
+      // Quem cria outra imagem a partir desta (o 9:16) fica sabendo: a próxima abertura dele começa do zero (tempos novos), sem emenda.
+      for (const o of outputs.values()) if (o.groupId === groupId) { o.dest.onReset?.(); if (o.child && o.want) { o.restartNow = true; end(o, 2000); } }
     },
     // O codificador do formato terminou: os destinos dele encerram com o fim do sinal.
     endGroup(groupId) {
@@ -357,6 +364,9 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
     },
     status: () => [...outputs.values()].map(o => ({ id: o.dest.id, name: o.dest.name, protocol: o.dest.protocol, aspect: o.dest.aspect, state: o.state, reason: o.reason, kbps: o.state === 'sending' ? o.kbps : 0, since: o.since, dropped: o.dropped })),
     running: () => [...outputs.values()].filter(o => o.child).length,
+    // Envio real deste distribuidor pela internet (kbit/s): plataformas ligadas daqui e o envio ao Distribuidor Andrômeda. Gravação e
+    // 9:16 (saídas internas) não usam a internet. É o número do "SAÍDA" na barra da mesa (0.52; antes somava as plataformas da nuvem).
+    upload: () => [...outputs.values()].reduce((n, o) => n + (o.child && o.want && o.state === 'sending' && (!o.dest.internal || o.dest.network) ? Math.round(o.kbpsAvg || o.kbps || 0) : 0), 0),
     isRunning: id => !!outputs.get(id)?.child,
   };
   return api;

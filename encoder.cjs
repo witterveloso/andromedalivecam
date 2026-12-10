@@ -297,8 +297,11 @@ function verticalFilter({ mode = 'crop', pos = 0.5 } = {}, [W, H] = [1080, 1920]
   if (mode === 'bars') return '[0:v:0]scale=' + SW + ':-2:flags=bicubic,pad=' + W + ':' + H + ':(ow-iw)/2:(oh-ih)/2:black' + tail;
   return '[0:v:0]crop=' + cw + ':ih:(iw-' + cw + ')*' + p + ':0,scale=' + W + ':' + H + ':flags=bicubic' + tail;
 }
-// Codificador do 9:16: placa de vídeo primeiro (não pesa no processador), senão x264 rápido.
-const pickDeriveEncoder = (available = []) => ['h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_mf', 'h264_videotoolbox'].find(e => available.includes(e)) || 'libx264';
+// Codificador do 9:16 feito neste computador: placa de vídeo primeiro (não pesa no processador), senão x264 rápido.
+// gpuBusy (0.52): a mesa já usa a placa (motor Andrômeda codificando o 16:9 e a composição). A placa integrada (Intel QSV, Media
+// Foundation, AMD de processador) é a mesma que desenha a mesa: um segundo vídeo nela travou a mesa por até 24 s num notebook
+// i5-8265U (0,26× e depois quadros parados). Nesse caso só entram codificadores em chip próprio (NVIDIA, Apple).
+const pickDeriveEncoder = (available = [], { gpuBusy = false } = {}) => (gpuBusy ? ['h264_nvenc', 'h264_videotoolbox'] : ['h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_mf', 'h264_videotoolbox']).find(e => available.includes(e)) || 'libx264';
 // O 9:16 é um segundo H.264: mais pesado que todo o resto do envio junto. Por isso roda com no máximo 2 fios de processamento (o resto
 // do computador fica para a mesa e para a codificação principal) e, se mesmo assim não acompanhar, o serviço desce um degrau sozinho (fast).
 const DERIVE_SIZE = { '1080p': [1080, 1920], '720p': [720, 1280], '540p': [540, 960] };
@@ -308,7 +311,10 @@ function deriveArgs({ vertical = {}, encoder = 'libx264', record = null, fast = 
   const outs = [FEED]; if (record) outs.push('[' + RECORD_FIFO + ']' + teeEscape(record.file));
   // -copyts: o 9:16 segue o relógio da imagem principal. Refeito no meio da live (enquadramento novo), continua na mesma linha do
   // tempo, e o distribuidor emenda sem derrubar a conexão com as plataformas.
-  return ['-hide_banner', '-loglevel', 'warning', '-nostdin', '-nostats', '-copyts', '-probesize', '500000', '-analyzeduration', '300000', ...(process.platform === 'win32' ? ['-hwaccel', 'auto'] : []), '-f', 'flv', '-i', 'pipe:0',
+  // Decodificação pela placa só quando o 9:16 também é codificado nela (Windows). Com x264, decodificar na placa e trazer cada quadro
+  // de volta para a memória só disputa a placa com a mesa: o processador decodifica o 16:9 com folga.
+  const gpu = encoder !== 'libx264' && !!ENCODERS[encoder];
+  return ['-hide_banner', '-loglevel', 'warning', '-nostdin', '-nostats', '-copyts', '-probesize', '500000', '-analyzeduration', '300000', ...(process.platform === 'win32' && gpu ? ['-hwaccel', 'auto'] : []), '-f', 'flv', '-i', 'pipe:0',
     '-filter_complex_threads', '1', '-filter_complex', verticalFilter(vertical, [W, H]), '-map', '[v]', '-map', '0:a:0?', '-r', '30',
     ...ENCODERS[ENCODERS[encoder] ? encoder : 'libx264'](kb, preset), ...(encoder === 'libx264' || !ENCODERS[encoder] ? ['-threads', '2'] : []), '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
     '-c:a', 'copy', '-progress', 'pipe:3', '-stats_period', '1', '-flags', '+global_header', '-f', 'tee', outs.join('|')];

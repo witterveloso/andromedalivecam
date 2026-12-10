@@ -252,6 +252,94 @@
     return { ok: !failed, fps: Math.round(outAfter / secs * 10) / 10, skipped, hardware, width, height };
   }
 
+  /* ---------- Captura Andrômeda pela placa (0.52) ----------
+   * O PGM é desenhado na placa de vídeo. A captura por fluxo ou por quadro lê cada quadro inteiro de volta (RGBA, 8 MB em 1080p) e
+   * espera essa leitura terminar antes do próximo: num notebook com vídeo integrado (i5-8265U, UHD 620) isso parou em 12 quadros
+   * por segundo com a mesa desenhando 25. Aqui, no processo de vídeo:
+   *  1. o quadro chega como ImageBitmap (cópia dentro da placa, sem leitura);
+   *  2. um programa da placa converte para NV12 (BT.709, faixa de TV) — o formato que o codificador H.264 usa — com 1,5 byte por
+   *     pixel em vez de 4: 3 MB por quadro em 1080p;
+   *  3. a leitura é assíncrona, com até 4 quadros a caminho ao mesmo tempo (anel de buffers + cercas): nenhuma espera trava a mesa,
+   *     e o tempo de ida e volta da placa não limita mais a cadência.
+   * Saída: VideoFrame NV12 em memória, entregue à mesma sessão (fila, 30 q/s fixos, quadro-chave a cada 2 s). */
+  const NV12_VS = `#version 300 es
+void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
+  const NV12_FS = `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D src; uniform int H;
+out vec4 o;
+vec3 px(int x, int y) { return texelFetch(src, ivec2(x, y), 0).rgb; }
+float luma(vec3 c) { return (16.0 + 219.0 * dot(c, vec3(0.2126, 0.7152, 0.0722))) / 255.0; }
+vec2 chroma(vec3 c) { return vec2(128.0 + 224.0 * dot(c, vec3(-0.11457, -0.38543, 0.5)), 128.0 + 224.0 * dot(c, vec3(0.5, -0.45415, -0.04585))) / 255.0; }
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  if (p.y < H) { int x = p.x * 4; o = vec4(luma(px(x, p.y)), luma(px(x + 1, p.y)), luma(px(x + 2, p.y)), luma(px(x + 3, p.y))); return; }
+  int y = (p.y - H) * 2, x = p.x * 4;
+  vec2 a = chroma((px(x, y) + px(x + 1, y) + px(x, y + 1) + px(x + 1, y + 1)) * 0.25);
+  vec2 b = chroma((px(x + 2, y) + px(x + 3, y) + px(x + 2, y + 1) + px(x + 3, y + 1)) * 0.25);
+  o = vec4(a, b);
+}`;
+  const BT709 = { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false };
+  function nv12Reader({ width, height, ring = 4, software = false }) {
+    if (!(width % 4 === 0 && height % 2 === 0 && width >= 16 && height >= 16)) throw Error('tamanho ' + width + '×' + height + ' fora da captura pela placa');
+    if (typeof OffscreenCanvas === 'undefined') throw Error('OffscreenCanvas indisponível');
+    const W4 = width / 4, H15 = height * 3 / 2, size = width * height * 3 / 2;
+    const gl = new OffscreenCanvas(W4, H15).getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
+    if (!gl) throw Error('WebGL2 indisponível no processo de vídeo');
+    // Sem placa de vídeo de verdade (driver ausente ou bloqueado, máquina virtual) o WebGL roda no processador (SwiftShader, WARP,
+    // llvmpipe): a conversão e a leitura passam a disputar a CPU com a mesa e a captura pela placa fica pior que as outras. Recusa já
+    // na abertura, e o teste antes da live segue para a captura por fluxo ou por quadro. (software: true só no ensaio do conversor.)
+    const info = gl.getExtension('WEBGL_debug_renderer_info'), renderer = String((info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || '');
+    if (!software && /swiftshader|llvmpipe|softpipe|lavapipe|basic render|microsoft basic|\bwarp\b|software/i.test(renderer)) { gl.getExtension('WEBGL_lose_context')?.loseContext(); throw Error('sem placa de vídeo para a conversão (renderizador por software: ' + renderer.slice(0, 80) + ')'); }
+    const shader = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw Error('programa da placa: ' + gl.getShaderInfoLog(sh)); return sh; };
+    const prog = gl.createProgram(); gl.attachShader(prog, shader(gl.VERTEX_SHADER, NV12_VS)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, NV12_FS)); gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw Error('programa da placa: ' + gl.getProgramInfoLog(prog));
+    gl.useProgram(prog); gl.uniform1i(gl.getUniformLocation(prog, 'src'), 0); gl.uniform1i(gl.getUniformLocation(prog, 'H'), height);
+    gl.bindVertexArray(gl.createVertexArray());
+    const src = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    const dst = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, dst); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, W4, H15); gl.bindTexture(gl.TEXTURE_2D, src);
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, dst, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('destino da placa incompleto');
+    gl.viewport(0, 0, W4, H15); gl.pixelStorei(gl.PACK_ALIGNMENT, 4);
+    const slots = Array.from({ length: ring }, () => { const b = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.bufferData(gl.PIXEL_PACK_BUFFER, size, gl.STREAM_READ); return { buf: b, fence: null, ts: 0 }; });
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const order = []; let lost = false, converted = 0, skipped = 0;
+    return {
+      // Converte um quadro e começa a leitura. false = anel cheio (a placa ainda não devolveu 4 quadros): este é pulado, sem atraso.
+      push(bitmap, timestamp) {
+        try {
+          if (lost || gl.isContextLost()) { lost = true; throw Error('a placa de vídeo reiniciou'); }
+          const slot = slots.find(x => !x.fence); if (!slot || bitmap.width !== width || bitmap.height !== height) { skipped++; return false; }
+          gl.bindTexture(gl.TEXTURE_2D, src); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, slot.buf); gl.readPixels(0, 0, W4, H15, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+          slot.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); slot.ts = timestamp; order.push(slot); gl.flush();
+          return true;
+        } finally { bitmap.close(); }
+      },
+      // Quadros cuja leitura já terminou, na ordem em que chegaram (VideoFrame NV12; quem recebe fecha).
+      poll() {
+        const out = [];
+        while (order.length) {
+          const slot = order[0], st = gl.clientWaitSync(slot.fence, 0, 0);
+          if (st === gl.TIMEOUT_EXPIRED) break;
+          order.shift(); gl.deleteSync(slot.fence); slot.fence = null;
+          if (st === gl.WAIT_FAILED) { lost = true; break; }
+          const data = new Uint8Array(size);
+          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, slot.buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, data); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+          let frame; try { frame = new VideoFrame(data, { format: 'NV12', codedWidth: width, codedHeight: height, timestamp: slot.ts, colorSpace: BT709, transfer: [data.buffer] }); } catch { frame = new VideoFrame(data, { format: 'NV12', codedWidth: width, codedHeight: height, timestamp: slot.ts, colorSpace: BT709 }); }
+          converted++; out.push(frame);
+        }
+        if (lost || gl.isContextLost()) throw Error('a placa de vídeo reiniciou durante a captura');
+        return out;
+      },
+      stats: () => ({ converted, skipped, pending: order.length }),
+      close() { for (const x of slots) { if (x.fence) gl.deleteSync(x.fence); gl.deleteBuffer(x.buf); } order.length = 0; gl.getExtension('WEBGL_lose_context')?.loseContext(); },
+    };
+  }
+
   function createDedicated(options) {
     const outputs = options.outputs;
     let worker, ready = false, closed = false, direct = false;
@@ -263,10 +351,21 @@
     //  'stream' (padrão): captureStream do canvas + MediaStreamTrackProcessor, lido no Worker.
     //  'frame': a mesa tira um VideoFrame do canvas a cada desenho e o transfere ao Worker (no máximo 2 em trânsito por saída).
     //  Em vídeo integrado (Intel) a captura por fluxo pode ficar abaixo do desenho em 1080p; o teste antes da live experimenta os dois.
-    const capture = options.capture === 'frame' ? 'frame' : 'stream', inflight = new Map();
+    //  'gpu' (0.52): Captura Andrômeda pela placa — ImageBitmap do canvas, convertido para NV12 na placa no processo de vídeo, com
+    //  leitura assíncrona (até 4 quadros a caminho). O teste antes da live experimenta os três e fica com o que entrega mais quadros novos.
+    const capture = ['frame', 'gpu'].includes(options.capture) ? options.capture : 'stream', inflight = new Map();
     const script = `
       importScripts(${JSON.stringify(location.origin + '/mkvmux.js')}, ${JSON.stringify(location.origin + '/engine.js')});
-      let session, outstanding = 0, readers = [], reading = [], data = null, ending = false;
+      let session, outstanding = 0, readers = [], reading = [], data = null, ending = false, gpu = null, gpuTimer = null;
+      // Captura pela placa: um conversor NV12 por saída; a cada 4 ms entrega à sessão os quadros cuja leitura terminou.
+      const stopGpu = () => { clearInterval(gpuTimer); gpuTimer = null; if (gpu) for (const r of gpu.values()) { try { r.close(); } catch {} } gpu = null; };
+      const pollGpu = () => {
+        if (!gpu) return;
+        for (const [id, r] of gpu) {
+          let frames; try { frames = r.poll(); } catch (e) { stopGpu(); postMessage({type:'error',message:'Captura pela placa ('+id+'): '+e.message}); return; }
+          for (const f of frames) { if (!session) { f.close(); continue; } try { session.setFrame(id, f); } catch { try { f.close(); } catch {} } }
+        }
+      };
       // Canal de dados direto (0.36.1): o vídeo codificado vai daqui ao serviço sem passar pela tela da mesa. Se a tela travar
       // (vídeo integrado no limite), a live continua: o codificador repete o último quadro e o som segue. Sem o canal, usa o caminho antigo.
       const openData = d => new Promise(done => {
@@ -305,6 +404,7 @@
               if (data) data.onclose = () => { if (!ending && data) { data = null; postMessage({type:'data-lost'}); } };
               postMessage({type:'data', direct: !!data});
             }
+            if (m.gpu) { try { gpu = new Map(m.gpu.map(g => [g.id, AndromedaEngine.nv12Reader(g)])); } catch (e) { throw Error('Captura pela placa: ' + e.message); } gpuTimer = setInterval(pollGpu, 4); }
             session = AndromedaEngine.create({
               audioReadable: m.audio, dedicated: true, outputs: m.outputs.map(o => ({...o, canvas: null,
                 onChunk(bytes) {
@@ -331,11 +431,17 @@
             if (!session) m.frame.close(); else { try { session.setFrame(m.id, m.frame); } catch (e) { try { m.frame.close(); } catch {} } }
             postMessage({type:'fack',id:m.id});
           }
+          else if (m.type === 'bitmap') {
+            // Captura pela placa: converte e começa a leitura; o quadro sai no próximo pollGpu. Responde na hora (a mesa limita a 3 a caminho).
+            const r = gpu?.get(m.id);
+            try { if (!r || !session) m.bitmap.close(); else r.push(m.bitmap, m.ts); } catch (e) { try { m.bitmap.close(); } catch {} postMessage({type:'gack',id:m.id}); throw Error('Captura pela placa ('+m.id+'): '+e.message); }
+            postMessage({type:'gack',id:m.id});
+          }
           else if (m.type === 'restart') session.restart(m.id);
           else if (m.type === 'key') session.requestKeyframe(m.id);
           else if (m.type === 'bitrate') session?.setBitrate(m.id, m.bps);
-          else if (m.type === 'stop') { ending = true; await session.stop(); await settle(); await closeData(true); postMessage({type:'stopped'}); }
-          else if (m.type === 'abort') { ending = true; session?.abort(); await closeData(false); await settle(); postMessage({type:'aborted'}); }
+          else if (m.type === 'stop') { ending = true; stopGpu(); await session.stop(); await settle(); await closeData(true); postMessage({type:'stopped'}); }
+          else if (m.type === 'abort') { ending = true; stopGpu(); session?.abort(); await closeData(false); await settle(); postMessage({type:'aborted'}); }
         } catch(e) { postMessage({type:'error',message:e.message}); }
       };
     `;
@@ -366,7 +472,7 @@
         worker.onmessage = ({data:m}) => {
           if (m.type === 'aborted') { clearTimeout(abortTimer); worker.terminate(); return; }
           if (closed) return;
-          if (m.type === 'fack') { inflight.set(m.id, Math.max(0, (inflight.get(m.id) || 0) - 1)); return; }
+          if (m.type === 'fack' || m.type === 'gack') { inflight.set(m.id, Math.max(0, (inflight.get(m.id) || 0) - 1)); return; }
           if (m.type === 'data' || m.type === 'data-lost') { direct = m.type === 'data' && m.direct; options.onData?.(direct, m.type === 'data-lost'); return; }
           if (m.type === 'ready') { ready = true; for (const o of outputs) worker.postMessage({type:'bitrate',id:o.id,bps:Math.round(o.bitrate)}); resolveStart(); }
           else if (m.type === 'chunk') {
@@ -384,6 +490,27 @@
         const audio = new MediaStreamTrackProcessor({track:options.audioTrack}).readable;
         // The browser captures finished canvas frames. The transferable streams let
         // the Worker read them without a full-size VideoFrame copy on the UI thread.
+        if (capture === 'gpu') {
+          worker.postMessage({type:'init',audio,videos:[],gpu:outputs.map(({id,width,height})=>({id,width,height,software:options.gpuSoftware === true})),data:options.data || null,outputs:outputs.map(({id,width,height,bitrate})=>({id,width,height,bitrate})),avSyncMs:options.avSyncMs || 0},[audio]);
+          for (const o of outputs) {
+            inflight.set(o.id, 0);
+            // A cada desenho da mesa: um ImageBitmap do canvas (fica na placa) vai ao processo de vídeo. No máximo 3 a caminho por
+            // saída; com mais, este desenho é pulado (o codificador repete o anterior), sem fila crescendo e sem a mesa esperar.
+            const sink = () => {
+              if (closed || (inflight.get(o.id) || 0) >= 3) return;
+              inflight.set(o.id, (inflight.get(o.id) || 0) + 1);
+              const ts = Math.round(performance.now() * 1000), done = () => inflight.set(o.id, Math.max(0, (inflight.get(o.id) || 0) - 1));
+              createImageBitmap(o.canvas).then(bitmap => {
+                if (closed || !ready) { bitmap.close(); done(); return; }
+                try { worker.postMessage({type:'bitmap',id:o.id,bitmap,ts}, [bitmap]); } catch { try { bitmap.close(); } catch {} done(); }
+              }, done);
+            };
+            frameSinks.add(sink); (window.andromedaFrameSinks ||= new Set()).add(sink);
+          }
+          const timeout = setTimeout(() => fail(Error('Inicialização da saída excedeu 8 segundos')),8000);
+          try { await started; } finally { clearTimeout(timeout); }
+          return;
+        }
         if (capture === 'frame') {
           worker.postMessage({type:'init',audio,videos:[],data:options.data || null,outputs:outputs.map(({id,width,height,bitrate})=>({id,width,height,bitrate})),avSyncMs:options.avSyncMs || 0},[audio]);
           for (const o of outputs) {
@@ -447,17 +574,17 @@
       await session.start();
       const end = performance.now() + ms;
       while (performance.now() < end && !failure && !cancelled()) await new Promise(r => setTimeout(r, 100));
-      if (cancelled()) return { ok: false, cancelled: true };
-      if (failure) return { ok: false, reason: failure.message, samples };
+      if (cancelled()) return { ok: false, cancelled: true, capture };
+      if (failure) return { ok: false, reason: failure.message, samples, capture };
       const steady = samples.slice(-3), average = key => steady.reduce((sum, s) => sum + (s[key] || 0), 0) / Math.max(1, steady.length);
       const fps = average('fps'), freshFps = average('freshFps'), composedFps = average('composedFps');
       const receivedFps = average('receivedFps'), submittedFps = average('submittedFps');
       return { ok: steady.length === 3 && fps >= 28.5 && freshFps >= 28.5, fps, freshFps, composedFps, receivedFps, submittedFps, samples,
-        reason: 'Teste ' + (outputs[0]?.width === 3840 ? '4K30' : outputs[0]?.width === 1920 ? '1080p30' : outputs[0]?.width === 1280 ? '720p30' : '540p30') + ': composição ' + composedFps.toFixed(1) + ' fps; captura ' + receivedFps.toFixed(1) + ' fps; enviados ao codificador ' + submittedFps.toFixed(1) + ' fps; codificados ' + fps.toFixed(1) + ' fps; PGM novo ' + freshFps.toFixed(1) + ' fps' + (capture === 'frame' ? ' (captura por quadro)' : '') + '.', capture };
-    } catch (e) { return { ok: false, reason: e.message, samples }; }
+        reason: 'Teste ' + (outputs[0]?.width === 3840 ? '4K30' : outputs[0]?.width === 1920 ? '1080p30' : outputs[0]?.width === 1280 ? '720p30' : '540p30') + ': composição ' + composedFps.toFixed(1) + ' fps; captura ' + receivedFps.toFixed(1) + ' fps; enviados ao codificador ' + submittedFps.toFixed(1) + ' fps; codificados ' + fps.toFixed(1) + ' fps; PGM novo ' + freshFps.toFixed(1) + ' fps' + (capture === 'frame' ? ' (captura por quadro)' : capture === 'gpu' ? ' (captura pela placa)' : ' (captura por fluxo)') + '.', capture };
+    } catch (e) { return { ok: false, reason: e.message, samples, capture }; }
     finally { session?.abort(); track?.stop(); }
   }
 
-  return { probe, create, createDedicated, benchmark, qualify, supported: hasApi };
+  return { probe, create, createDedicated, benchmark, qualify, nv12Reader, supported: hasApi };
 });
 

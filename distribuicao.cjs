@@ -4,8 +4,11 @@
  *
  * Mesma forma do distribuidor local (saidas.cjs), para a sessão de envio (publish.cjs) não precisar saber onde as plataformas estão:
  *  - "local": tudo como antes — uma conexão por plataforma saindo deste computador.
- *  - "nuvem": a gravação e o 9:16 continuam aqui; as plataformas ficam no distribuidor. Daqui sai UMA cópia de cada formato
+ *  - "nuvem": a gravação continua aqui; as plataformas ficam no distribuidor. Daqui sai UMA cópia de cada formato
  *    (uma "saída interna" do distribuidor local, com a fila, o recomeço do quadro-chave e a vigia que todas as saídas já têm).
+ *  - 9:16 na nuvem (0.52): com o distribuidor atualizado, o 9:16 do Instagram/TikTok é criado LÁ a partir da cópia 16:9. Este
+ *    computador não decodifica nem codifica um segundo vídeo e manda uma cópia só. Distribuidor antigo, recusa ou plano B: o 9:16
+ *    volta a ser feito aqui (como antes), sem a mesa precisar fazer nada.
  *
  * Plano B: se o distribuidor não responder nos primeiros FALLBACK_MS da live, as plataformas passam a sair deste computador
  * (como antes) e a mesa é avisada. Se ele cair no meio da live, a mesa reconecta sozinha; lá, as plataformas esperam até 20 s na
@@ -30,6 +33,9 @@ function createDistribution({ ffmpeg, spawnProcess, send = () => {}, audit = { i
   let mode = 'local', ws = null, open = false, everOpen = false, closed = false, retries = 0, retryTimer = null, fallbackTimer = null;
   // 0.51: o distribuidor diz quanto de cada formato já recebeu (rx). Distribuidor antigo, sem isso: vale o que saiu daqui.
   const rx = { h: [0, 0], v: [0, 0] }, seq = { h: 0, v: 0 }, current = {}; let rxOn = false;
+  // 9:16 criado a partir do 16:9 (0.52): { vertical, local, cloud, state: 'pending' | 'nuvem' | 'local' }. Pendente = esperando o
+  // distribuidor dizer se sabe fazer; enquanto isso os destinos 9:16 já usam a cópia 16:9.
+  let vReq = null, canDerive = false;
   const session = crypto.randomBytes(16).toString('hex');
   const tx = m => { if (open && ws?.readyState === 1) ws.send(JSON.stringify(m)); };
   const wire = d => ({ id: d.id, name: d.name, protocol: d.protocol, aspect: d.aspect, target: d.target });
@@ -52,6 +58,13 @@ function createDistribution({ ffmpeg, spawnProcess, send = () => {}, audit = { i
         // A mesa repete o que o distribuidor precisa saber (na volta de uma queda, ele pode ter perdido a sessão).
         for (const [id, size] of groups) tx({ type: 'group', id, size });
         for (const r of remote.values()) { tx({ type: 'add', group: r.groupId, destination: wire(r.dest) }); if (r.want) tx({ type: 'start', id: r.dest.id }); }
+        canDerive = m.derive === true;
+        if (vReq?.state === 'pending' || vReq?.state === 'nuvem') { if (canDerive) cloudDerive(); else deriveHere('o Distribuidor Andrômeda deste servidor ainda não cria o 9:16 (atualize o servidor)'); }
+        return;
+      }
+      if (m.type === 'derive') {
+        if (m.state === 'refused' && vReq && vReq.state !== 'local') deriveHere('o Distribuidor Andrômeda não criou o 9:16: ' + String(m.reason || 'recusado').slice(0, 160));
+        else if (m.state === 'on' && vReq?.state === 'nuvem' && !vReq.announced) { vReq.announced = true; audit.info('saidas', 'vertical-nuvem', '9:16 criado no Distribuidor Andrômeda a partir da cópia 16:9 (' + (m.resolution === '1080p' ? '1080×1920' : '720×1280') + '): este computador não codifica o 9:16', { resolucao: m.resolution }); }
         return;
       }
       if (m.type === 'destination') { const r = remote.get(String(m.id)); if (r) { if (!r.want && m.state !== 'off') return; r.state = m.state; r.reason = m.reason || ''; if (m.state === 'sending' && !r.since) r.since = now(); if (m.state === 'off') r.since = 0; } send({ type: 'destination', id: m.id, state: m.state, reason: m.reason || '', protocol: m.protocol }); return; }
@@ -116,7 +129,31 @@ function createDistribution({ ffmpeg, spawnProcess, send = () => {}, audit = { i
     }
     local.start(id);
   }
-  const groupWanted = g => [...remote.values()].some(r => r.groupId === g && r.want);
+  // Que cópia leva cada destino da nuvem: com o 9:16 feito lá (ou ainda por decidir), os destinos 9:16 usam a cópia 16:9.
+  const viaCloudDerive = () => !!vReq && vReq.state !== 'local';
+  const feedOf = g => g === 'v' && viaCloudDerive() ? 'h' : g;
+  const groupWanted = g => [...remote.values()].some(r => r.want && feedOf(r.groupId) === g);
+  // Liga as cópias que algum destino da nuvem usa e desliga as que ninguém mais usa.
+  function syncUplinks() {
+    if (mode !== 'nuvem') return;
+    for (const g of ['h', 'v']) { if (groupWanted(g)) uplink(g); else if (local.has(UP + g)) local.stop(UP + g); }
+  }
+  // O distribuidor sabe criar o 9:16: pede (ou repete, na volta de uma queda) e a mesa não faz nada além do 16:9.
+  function cloudDerive() {
+    const first = vReq.state !== 'nuvem';
+    vReq.state = 'nuvem'; tx({ type: 'derive', vertical: vReq.vertical });
+    if (first) { vReq.cloud?.(); syncUplinks(); }
+  }
+  // O 9:16 passa a ser feito aqui (como antes da 0.52): distribuidor antigo, recusa, ou plano B.
+  function deriveHere(why) {
+    if (!vReq || vReq.state === 'local') return;
+    const was = vReq.state; vReq.state = 'local';
+    if (was === 'nuvem') tx({ type: 'derive', off: true });
+    audit.warn('saidas', 'vertical-local', 'O 9:16 será criado neste computador: ' + why, { antes: was });
+    if (remote.size || was === 'nuvem') send({ type: 'notice', message: 'O 9:16 está sendo criado neste computador: ' + why + '.' });
+    vReq.local?.(why);
+    syncUplinks();
+  }
 
   // Plano B: o distribuidor não respondeu no começo da live — as plataformas saem deste computador.
   function fallBack() {
@@ -126,6 +163,8 @@ function createDistribution({ ffmpeg, spawnProcess, send = () => {}, audit = { i
     for (const g of groups.keys()) if (local.has(UP + g)) local.stop(UP + g);
     const m = 'O Distribuidor Andrômeda não respondeu' + why + '. As plataformas estão saindo deste computador (como antes). Confira o servidor e a internet; com 3 ou mais plataformas, a internet de envio pode não comportar.';
     audit.warn('saidas', 'distribuidor-indisponivel', m); send({ type: 'notice', message: m }); send({ type: 'distribution', mode: 'local', state: 'fallback' });
+    // O 9:16 que seria feito lá passa a ser feito aqui antes de os destinos 9:16 entrarem (eles leem a imagem 9:16 local).
+    if (vReq && vReq.state !== 'local') { vReq.state = 'local'; vReq.local?.('o Distribuidor Andrômeda não respondeu'); }
     for (const r of [...remote.values()]) { remote.delete(r.dest.id); local.add(r.dest, r.groupId); if (r.want) local.start(r.dest.id); }
   }
 
@@ -140,6 +179,17 @@ function createDistribution({ ffmpeg, spawnProcess, send = () => {}, audit = { i
     },
     get mode() { return mode; },
     session,
+    /* 9:16 criado a partir do 16:9. A primeira chamada diz como fazer aqui (local) e o que fazer quando a nuvem assumir (cloud);
+     * as seguintes só trocam o enquadramento. Devolve onde o 9:16 está sendo feito: 'nuvem', 'local' ou 'pending' (decidido na
+     * resposta do distribuidor, em menos de 1 s; ou no plano B). */
+    derive(vertical, { local, cloud } = {}) {
+      if (vReq) { vReq.vertical = vertical; if (vReq.state === 'nuvem') tx({ type: 'derive', vertical }); return vReq.state; }
+      vReq = { vertical, local, cloud, state: 'pending' };
+      if (mode !== 'nuvem') { vReq.state = 'local'; local?.(); return 'local'; }
+      if (open) { if (canDerive) cloudDerive(); else deriveHere('o Distribuidor Andrômeda deste servidor ainda não cria o 9:16 (atualize o servidor)'); }
+      return vReq.state;
+    },
+    get vertical() { return vReq?.state || null; },
     group(id, opts = {}) { const f = local.group(id, opts); if (opts.size || !groups.has(id)) groups.set(id, opts.size || groups.get(id) || '1920:1080'); tx({ type: 'group', id, size: groups.get(id) }); return f; },
     feed: (g, chunk) => local.feed(g, chunk),
     add(dest, gid) {
@@ -157,13 +207,13 @@ function createDistribution({ ffmpeg, spawnProcess, send = () => {}, audit = { i
       const r = remote.get(id); if (!r) return local.start(id);
       if (r.want) return true;
       r.want = true; r.since = 0; audit.info('saidas', 'destino-ligado', r.dest.name + ': entrando no ar pelo Distribuidor Andrômeda', { protocolo: r.dest.protocol, formato: r.dest.aspect });
-      uplink(r.groupId); tell(r, 'connecting'); tx({ type: 'start', id }); return true;
+      uplink(feedOf(r.groupId)); tell(r, 'connecting'); tx({ type: 'start', id }); return true;
     },
     stop(id) {
       const r = remote.get(id); if (!r) return local.stop(id);
       r.want = false; tx({ type: 'stop', id }); audit.info('saidas', 'destino-desligado', r.dest.name + ': saiu do ar');
       if (!open) tell(r, 'off');
-      if (!groupWanted(r.groupId) && local.has(UP + r.groupId)) local.stop(UP + r.groupId);
+      const g = feedOf(r.groupId); if (!groupWanted(g) && local.has(UP + g)) local.stop(UP + g);
       return true;
     },
     // Codificador recomeçou com tempos novos: o distribuidor reabre as plataformas; a emenda (mesma linha do tempo) passa direto.
@@ -175,6 +225,7 @@ function createDistribution({ ffmpeg, spawnProcess, send = () => {}, audit = { i
     },
     status: () => [...local.status().filter(s => !String(s.id).startsWith(UP)), ...[...remote.values()].map(r => ({ id: r.dest.id, name: r.dest.name, protocol: r.dest.protocol, aspect: r.dest.aspect, state: r.state, reason: r.reason, kbps: r.state === 'sending' ? r.kbps : 0, since: r.since, dropped: r.dropped, via: 'nuvem' }))],
     pressure: g => local.pressure(g),
+    upload: () => local.upload(),
     running: () => local.running(),
     isRunning: id => local.isRunning(id),
   };
