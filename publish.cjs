@@ -61,7 +61,8 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
   // Plataformas saindo deste computador ou pelo Distribuidor Andrômeda (nuvem): distribuicao.cjs decide; a gravação e o 9:16 ficam aqui.
   const outputs = createDistribution({ ffmpeg, spawnProcess, send, audit });
   // Resumo das saídas a cada 2 s (estado e taxa real de cada destino), para a mesa mostrar no cartão de cada um.
-  const outputsTimer = setInterval(() => { if (broadcast && !stopping) send({ type: 'outputs', list: outputs.status() }); }, 2000); outputsTimer.unref?.();
+  // upload (0.52): o que sai DESTE computador pela internet (kbit/s). Com o Distribuidor, é a cópia única, não a soma das plataformas.
+  const outputsTimer = setInterval(() => { if (broadcast && !stopping) send({ type: 'outputs', list: outputs.status(), upload: outputs.upload(), via: outputs.mode, vertical: outputs.vertical }); }, 2000); outputsTimer.unref?.();
   const alive = () => [...runners.values()].filter(r => !r.closed);
 
   const stop = () => {
@@ -231,7 +232,8 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
   function startDerived(vGroup) {
     if (derived) return true;
     const master = runners.get('h'); if (!master || master.failed || !master.group.feed) return false;
-    derived = { group: vGroup, starts: 0, encoder: pickDeriveEncoder(detectEncoders(ffmpeg)), hwFails: 0 };
+    // Com o motor Andrômeda, a placa de vídeo integrada já codifica o 16:9 e desenha a mesa: o 9:16 não disputa a placa com eles.
+    derived = { group: vGroup, starts: 0, encoder: pickDeriveEncoder(detectEncoders(ffmpeg), { gpuBusy: broadcast.engine === 'native' }), hwFails: 0 };
     // Computador de poucos núcleos sem placa que codifique: o 9:16 já começa no degrau leve (não espera o computador apertar para descer).
     derived.fast = derived.encoder === 'libx264' && os.cpus().length <= 4;
     outputs.group('v', { size: vGroup.size });
@@ -255,12 +257,41 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
       get args() { return build(); },
       onStdout: d => outputs.feed('v', d),
       // 1ª vez: começa do zero. Refeito (enquadramento novo ou queda): emenda na mesma linha do tempo, sem derrubar as plataformas 9:16.
-      onStart: () => { derived.launches = (derived.launches || 0) + 1; outputs.resetGroup('v', { splice: derived.launches > 1 }); },
+      // Depois de a imagem 16:9 recomeçar do zero (codificador reiniciado, tempos novos), o 9:16 também recomeça do zero: emendar
+      // esperaria a linha do tempo antiga e deixaria o Instagram/TikTok sem imagem.
+      onReset: () => { if (derived) derived.fresh = true; },
+      onStart: () => { const splice = !!derived.launches && !derived.fresh; derived.launches = (derived.launches || 0) + 1; derived.fresh = false; outputs.resetGroup('v', { splice }); },
       onEnd: () => outputs.endGroup('v'),
       onState: (state, reason) => { if (state === 'retrying' && !stopping) { if (derived && derived.encoder !== 'libx264' && ++derived.hwFails >= 2) { audit.warn('transmissao', 'vertical-sem-placa', 'A placa de vídeo (' + derived.encoder + ') não sustentou o 9:16: voltando para o processador, em modo leve.'); derived.encoder = 'libx264'; derived.fast = true; } audit.warn('transmissao', 'vertical-reiniciando', 'Saída 9:16 reiniciando: ' + reason); send({ type: 'notice', message: 'A saída 9:16 reiniciou sozinha (' + reason + '). Os destinos 9:16 voltam em instantes; o 16:9 seguiu normal.' }); } } }, 'h');
     outputs.start(DERIVED); if (vGroup.record) outputs.start(recorders.get('v').id);
     adapt(vGroup, 'derive');
     audit.info('transmissao', 'vertical-servico', 'Saída 9:16 criada no serviço a partir da imagem 16:9 (' + (broadcast.vertical.mode === 'crop' ? 'recorte' : broadcast.vertical.mode === 'blur' ? 'fundo desfocado' : 'barras') + ', ' + derived.encoder + ')', { codificador: derived.encoder, enquadramento: broadcast.vertical.mode });
+    return true;
+  }
+
+  /* 9:16 a partir do 16:9 (0.52): no Distribuidor Andrômeda quando ele sabe fazer (este computador só manda o 16:9); aqui quando
+   * não há distribuidor, quando ele é antigo ou recusa, e quando o 9:16 também é gravado neste computador. */
+  let vertical9 = null;
+  function beginVertical(vGroup) {
+    if (vertical9) return true;
+    const master = runners.get('h'); if (!master || master.failed || !master.group.feed) return false;
+    vertical9 = { group: vGroup, where: 'pending' };
+    if (vGroup.record) { vertical9.where = 'local'; if (startDerived(vGroup)) return true; vertical9 = null; return false; }
+    outputs.group('v', { size: vGroup.size });
+    const where = outputs.derive(broadcast.vertical, {
+      local: why => {
+        vertical9.where = 'local';
+        if (why) audit.info('transmissao', 'vertical-aqui', '9:16 criado neste computador: ' + why);
+        if (!startDerived(vGroup)) { audit.error('transmissao', 'vertical-sem-imagem', 'O 9:16 não pôde ser criado: a imagem 16:9 não está pronta.'); for (const d of vGroup.destinations) send({ type: 'destination', id: d.id, state: 'error', reason: 'a imagem 16:9 não está pronta para criar o 9:16' }); }
+      },
+      cloud: () => {
+        vertical9.where = 'nuvem';
+        // A cópia 16:9 agora leva também o 9:16: o Fluxo Adaptativo cuida dela mesmo sem destino 16:9 nesta live.
+        if (broadcast.engine === 'native') adapt(master.group, 'native');
+        audit.info('transmissao', 'vertical-nuvem', 'Saída 9:16 criada no Distribuidor Andrômeda a partir da cópia 16:9 (' + (broadcast.vertical.mode === 'crop' ? 'recorte' : broadcast.vertical.mode === 'blur' ? 'fundo desfocado' : 'barras') + '): este computador não codifica o 9:16', { enquadramento: broadcast.vertical.mode, resolucao: broadcast.vertical.resolution });
+      },
+    });
+    if (where !== 'local') vertical9.where = where;
     return true;
   }
 
@@ -311,7 +342,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
     r.starved = fresh > 12 ? r.starved + 1 : 0;
     if (r.starved < 5 || stopping || Date.now() - r.warnedAt < 60000) return;
     r.warnedAt = Date.now();
-    const message = 'Atenção: o computador está entregando poucos quadros para a saída ' + r.group.aspect + ' (a imagem fica travando na gravação e na transmissão). Feche programas pesados ou use 720p.';
+    const message = 'Atenção: o computador está entregando poucos quadros para a saída ' + r.group.aspect + ' (a imagem fica travando na gravação e na transmissão). Feche programas pesados e ligue o cabo de força; a mesa entra em modo leve sozinha.';
     audit.warn('transmissao', 'quadros-faltando', message, { formato: r.group.aspect, repetidosPorSegundo: fresh });
     send({ type: 'notice', overload: true, message });
   }
@@ -328,7 +359,11 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
         const low = r.speed < .92;
         if (low && now - r.warnedLoad > 60000) {
           r.warnedLoad = now;
-          const message = 'Atenção: o computador não está acompanhando a codificação ' + r.group.aspect + ' (' + r.speed.toFixed(2).replace('.', ',') + '× do tempo real). A imagem pode travar. Mesa em modo leve; feche programas pesados, ligue o cabo de força ou use 720p.';
+          // Motor Andrômeda: aqui o vídeo só é copiado. Abaixo de 1× quer dizer que a imagem está chegando da mesa mais devagar que o
+          // tempo real (mesa sobrecarregada), não que este processo esteja pesado.
+          const message = broadcast?.engine === 'native'
+            ? 'Atenção: a imagem ' + r.group.aspect + ' está chegando da mesa mais devagar que o tempo real (' + r.speed.toFixed(2).replace('.', ',') + '×). A mesa entra em modo leve sozinha; feche programas pesados e ligue o cabo de força.'
+            : 'Atenção: o computador não está acompanhando a codificação ' + r.group.aspect + ' (' + r.speed.toFixed(2).replace('.', ',') + '× do tempo real). A imagem pode travar. Mesa em modo leve; feche programas pesados e ligue o cabo de força.';
           audit.warn('transmissao', 'sobrecarga', message, { formato: r.group.aspect, velocidade: Math.round(r.speed * 100) / 100 }); send({ type: 'notice', overload: true, message });
         }
       }
@@ -516,6 +551,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
       const v = msg.vertical || {}, mode = ['crop', 'blur', 'bars'].includes(v.mode) ? v.mode : broadcast.vertical.mode, pos = Number.isFinite(Number(v.pos)) ? Math.min(1, Math.max(0, Number(v.pos))) : broadcast.vertical.pos;
       if (mode === broadcast.vertical.mode && Math.abs(pos - broadcast.vertical.pos) < 0.005) return;
       broadcast.vertical = { ...broadcast.vertical, mode, pos };
+      if (vertical9 && !derived) { outputs.derive(broadcast.vertical); audit.info('transmissao', 'vertical-enquadramento', 'Enquadramento 9:16 mudou ao vivo (' + mode + (mode === 'crop' ? ', posição ' + Math.round(pos * 100) + '%' : '') + ', no Distribuidor)'); }
       if (derived) { outputs.restart(DERIVED); audit.info('transmissao', 'vertical-enquadramento', 'Enquadramento 9:16 mudou ao vivo (' + mode + (mode === 'crop' ? ', posição ' + Math.round(pos * 100) + '%' : '') + ')'); }
       return;
     }
@@ -554,7 +590,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
       for (const d of cfg.destinations) if (d.warning) { send({ type: 'destination', id: d.id, state: 'warning', reason: d.warning }); audit.warn('transmissao', 'destino-suspeito', d.warning); }
       for (const g of groups) if (g.record) send({ type: 'recording', file: g.record.file, format: g.aspect, free: cfg.record.space.free });
       for (const g of groups) if (!g.derived) { launch(g, argsForGroup(cfg, g)); addRecorder(g); if (cfg.engine === 'native' && g.destinations.length) adapt(g, 'native'); }
-      const vg = groups.find(g => g.derived); if (vg) startDerived(vg);
+      const vg = groups.find(g => g.derived); if (vg) beginVertical(vg);
       // Uma conexão por vez, com 150 ms entre elas: abrir 12 processos juntos pesa no computador e na rede no pior momento (a abertura).
       cfg.destinations.filter(d => d.on).forEach((d, i) => { const t = setTimeout(() => { if (!stopping) outputs.start(d.id); }, i * 150); t.unref?.(); });
     } else {
@@ -588,8 +624,8 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
       const g = [...runners.values()].find(r => r.group.aspect === d.aspect && !r.failed && (r.group.destinations.length || r.group.feed));
       if (g) { gid = g.group.id; list = g.group.destinations; if (broadcast.engine === 'native') adapt(g.group, 'native'); }
       else if (d.aspect === '9:16' && broadcast.derive) {
-        if (!derived && !startDerived({ id: 'v', aspect: '9:16', size: ({ '1080p': '1080:1920', '540p': '540:960' })[broadcast.vertical.resolution] || '720:1280', bitrate: broadcast.vertical.bitrate, destinations: [], record: null, derived: true })) { reject('A imagem principal não está pronta para criar o 9:16. Tente de novo em instantes.'); return; }
-        gid = 'v'; list = derived.group.destinations;
+        if (!vertical9 && !beginVertical({ id: 'v', aspect: '9:16', size: ({ '1080p': '1080:1920', '540p': '540:960' })[broadcast.vertical.resolution] || '720:1280', bitrate: broadcast.vertical.bitrate, destinations: [], record: null, derived: true })) { reject('A imagem principal não está pronta para criar o 9:16. Tente de novo em instantes.'); return; }
+        gid = 'v'; list = vertical9.group.destinations;
         audit.info('transmissao', 'vertical-no-meio', '9:16 ligado no meio da live para ' + d.name);
       }
       if (!gid) { reject('A saída ' + d.aspect + ' não foi preparada nesta live. Para entrar no meio da live, deixe o destino em espera antes de começar.'); return; }

@@ -49,9 +49,9 @@ function modem(listen, target) {
     go();
   });
   // Modo nuvem: Distribuidor Andrômeda de teste; a internet limitada fica entre a mesa e ele.
-  let dist = null; const distEnv = {};
+  let dist = null; const distEnv = {}, distLog = [];
   if (NUVEM) {
-    const token = 'teste-' + 'y'.repeat(40); dist = require('../distribuidor.cjs').createDistribuidor({ token, ffmpeg, log: () => {} });
+    const token = 'teste-' + 'y'.repeat(40); dist = require('../distribuidor.cjs').createDistribuidor({ token, ffmpeg, log: (...a) => { if (/9:16/.test(a.join(' '))) distLog.push(a.join(' ').replace(/^\[\w+\] ?/, '')); } });
     const dport = await dist.listen(19790, '127.0.0.1'); if (UPLINK) modem(19791, dport);
     Object.assign(distEnv, { ANDROMEDA_DISTRIBUIDOR_URL: 'ws://127.0.0.1:' + (UPLINK ? 19791 : dport) + '/distribuir', ANDROMEDA_DISTRIBUIDOR_TOKEN: token });
   }
@@ -84,6 +84,15 @@ function modem(listen, target) {
     await wait(LIVE_S * 1000);
     const notices = await p.evaluate(() => [...document.querySelectorAll('#log li, .log-line, .events li, .notice')].map(l => l.textContent).slice(-6));
     const cards = await p.evaluate(() => [...document.querySelectorAll('.dest')].map(c => c.querySelector('.dest-name').value + ': ' + c.querySelector('.dest-state')?.textContent));
+    // 0.52: SAÍDA na barra = o que sai deste computador (não a soma das plataformas que saem do servidor).
+    const saida = await p.evaluate(() => { const st = document.querySelectorAll('.tb-stat')[3]; return { text: st?.querySelector('.tb-val')?.textContent || '', title: st?.title || '' }; });
+    console.log('SAÍDA na barra:', saida.text, '|', saida.title);
+    if (NUVEM) {
+      const mb = t => Number((/([\d,.]+) Mbps/.exec(t) || [])[1]?.replace(',', '.'));
+      assert.match(saida.text, new RegExp('nuvem ×' + PLAT.length), 'SAÍDA diz que as plataformas saem da nuvem');
+      const up = mb(saida.text), server = mb(saida.title.split('plataformas:')[1] || '');
+      assert(up > 0 && server > 0 && up < server, 'o envio deste computador (' + up + ') é menor que o que o servidor manda às plataformas (' + server + ')');
+    }
     await p.click('#transmitYouTube'); await until(() => p.evaluate(() => liveTx.phase === 'idle'), 60000, 'encerrada'); await wait(2500);
     for (const x of Object.values(P)) { x.ended = true; x.child.kill('SIGINT'); } await wait(1500);
     console.log('cartões no fim:', cards.join(' · '));
@@ -98,6 +107,8 @@ function modem(listen, target) {
       assert(q.seconds >= LIVE_S - 2, name + ': cobre a live inteira (' + q.seconds + ' s)');
       assert.equal(q.h > q.w, aspect === '9:16', name + ': formato ' + aspect);
     }
+    // 0.52: pela nuvem, o 9:16 do Instagram/TikTok é criado no Distribuidor (a mesa manda só o 16:9).
+    if (NUVEM && PLAT.some(([, a]) => a === '9:16')) { console.log('distribuidor: ' + distLog.join(' | ')); assert(distLog.some(l => /9:16 criado na nuvem/.test(l)), '9:16 criado no Distribuidor'); }
     console.log('PASS: ' + PLAT.length + ' plataformas juntas, fluidas' + (NUVEM ? ' pelo Distribuidor Andrômeda' : '') + (UPLINK ? ' com ' + UPLINK + ' Mbit/s de envio' : '') + (process.env.CPU_LIMIT ? ', computador limitado a ' + process.env.CPU_LIMIT.split(',').length + ' núcleos' : ''));
   } finally { await browser.close(); server.kill(); dist?.close(); for (const x of Object.values(P)) { x.ended = true; x.child?.kill('SIGKILL'); } }
   process.exit(0);
