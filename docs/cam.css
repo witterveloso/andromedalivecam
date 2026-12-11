@@ -87,8 +87,11 @@ body[data-run="live"] #view, body[data-run="test"] #view, body[data-run="live"] 
   background: linear-gradient(#fff, #fff) center / 100% 1.5px no-repeat, linear-gradient(#fff, #fff) center / 1.5px 100% no-repeat; }
 body[data-grid="on"][data-run="live"] .grid, body[data-grid="on"][data-run="test"] .grid { display: block; }
 
-/* Tally como luz de câmera: moldura sólida na tela toda (vermelho = NO AR, verde = PREVIEW). Não recebe toque. */
-.frame { position: fixed; inset: 0; z-index: 20; pointer-events: none; transition: box-shadow .2s; }
+/* Tally como luz de câmera: moldura sólida na tela toda (vermelho = NO AR, verde = PREVIEW). Não recebe toque.
+ * 0.52.1: a moldura fica dentro da área segura (ilha da câmera, indicador de início) e tem cantos arredondados: colada na borda,
+ * os cantos curvos da tela do celular cortavam a moldura (no iPhone deitado, os dois cantos de baixo). */
+.frame { position: fixed; inset: max(var(--safe-t), 3px) max(var(--safe-r), 3px) max(var(--safe-b), 3px) max(var(--safe-l), 3px);
+  border-radius: 26px; z-index: 20; pointer-events: none; transition: box-shadow .2s; }
 body[data-tally="program"] .frame { box-shadow: inset 0 0 0 4px var(--pgm); }
 body[data-tally="preview"] .frame { box-shadow: inset 0 0 0 3px var(--pvw); }
 

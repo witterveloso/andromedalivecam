@@ -46,6 +46,14 @@ const overlap = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.x, b.x)) *
         for (const [sel, b] of Object.entries(m.bars)) assert(overlap(free, b) < 1, name + ': ' + sel + ' invade a faixa central da imagem');
         assert(m.pic.w >= m.W - 2, name + ': em pé a imagem usa a largura toda');
       }
+      // 0.52.1: tally NO AR inteiro à vista — moldura dentro da tela e da área segura (ilha da câmera, indicador de início),
+      // com cantos arredondados para os cantos curvos da tela não cortarem a borda. Área segura do iPhone simulada pelas variáveis.
+      const frame = () => p.evaluate(() => { const el = document.querySelector('.frame'), r = el.getBoundingClientRect(), cs = getComputedStyle(el); return { x: r.left, y: r.top, r: r.right, b: r.bottom, radius: parseFloat(cs.borderTopLeftRadius), shadow: cs.boxShadow }; });
+      await p.evaluate(() => { document.body.dataset.tally = 'program'; });
+      { const f = await frame(); assert(f.x >= 3 && f.y >= 3 && f.r <= m.W - 3 && f.b <= m.H - 3, name + ': tally dentro da tela ' + JSON.stringify(f)); assert(f.radius >= 20, name + ': tally com cantos arredondados'); assert.match(f.shadow, /inset/, name + ': tally como borda'); }
+      const safe = m.landscape ? { t: 0, r: 59, b: 21, l: 59 } : { t: 59, r: 0, b: 34, l: 0 };
+      await p.evaluate(s => { for (const [k, v] of Object.entries(s)) document.documentElement.style.setProperty('--safe-' + k, v + 'px'); }, safe);
+      { const f = await frame(); assert(f.x >= Math.max(3, safe.l) && f.y >= Math.max(3, safe.t) && f.r <= m.W - Math.max(3, safe.r) && f.b <= m.H - Math.max(3, safe.b), name + ': tally fora da ilha da câmera e do indicador de início ' + JSON.stringify(f)); }
       assert.deepEqual(errors, [], name + ': sem erros');
       console.log(name + ': imagem ' + Math.round(m.pic.w) + '×' + Math.round(m.pic.h) + ' livre · comandos na tela · ok');
       await ctx.close();

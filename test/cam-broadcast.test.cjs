@@ -44,6 +44,8 @@ test('visor broadcast (0.50): imagem livre entre as barras, tally como moldura e
   assert.match(css, /grid-template-areas: "lrail top rrail" "lrail view rrail" "lrail strip rrail";/, 'deitado: barra de status em cima, comandos nas laterais, medidores embaixo, imagem no meio');
   assert.match(css, /#view, #viewProc \{[^}]*grid-area: view;[^}]*object-fit: contain;/, 'imagem inteira na área própria, sem corte');
   assert.match(css, /body\[data-tally="program"\] \.frame \{ box-shadow: inset 0 0 0 4px var\(--pgm\); \}/, 'tally só como borda sólida, sem véu vermelho por cima da imagem');
+  // 0.52.1: a moldura do tally fica dentro da área segura e com cantos arredondados (os cantos curvos da tela cortavam a borda).
+  assert.match(css, /\.frame \{ position: fixed; inset: max\(var\(--safe-t\), 3px\) max\(var\(--safe-r\), 3px\) max\(var\(--safe-b\), 3px\) max\(var\(--safe-l\), 3px\);\s*border-radius: 26px;/, 'tally inteiro à vista: dentro da área segura e com cantos arredondados');
   assert.match(css, /body\[data-clean="on"\] \.chip-btn \{ display: none; \}/, 'botão escondido não ocupa lugar');
   assert.match(css, /body:not\(\[data-info="on"\]\) #qualityActual/, 'números técnicos só quando o operador pede');
   const html = read('../docs/index.html');
@@ -60,6 +62,15 @@ test('imagem acompanha o celular: em pé sai 9:16 (1080×1920), deitado sai 16:9
   assert.deepEqual([up.width.ideal, up.height.ideal], [1080, 1920]); assert.equal(up.aspectRatio.ideal, 1080 / 1920);
   assert.deepEqual([flat.width.ideal, flat.height.ideal], [1920, 1080]); assert.equal(flat.aspectRatio.ideal, 1920 / 1080);
   fields['#resolution'].value = '3840x2160'; assert.deepEqual([make(true)().width.ideal, make(true)().height.ideal], [2160, 3840]);
+  // 0.52.1: no iPhone/iPad o pedido vai no sentido do sensor (deitado) e o Safari gira a imagem; em pé pedir 1080×1920 fazia o
+  // Safari abrir a câmera deitada até o celular ser girado e voltar.
+  const makeUA = (upright, userAgent, extra = {}) => new Function('q', 'matchMedia', 'navigator', text + ';return [videoConstraints, isPortrait];')(k => fields[k], () => ({ matches: upright }), { userAgent, ...extra });
+  fields['#resolution'].value = '1920x1080';
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1';
+  { const [vc, portrait] = makeUA(true, iphone), c = vc(); assert.equal(portrait(), true, 'iPhone em pé continua reconhecido em pé'); assert.deepEqual([c.width.ideal, c.height.ideal], [1920, 1080], 'iPhone em pé: pede no sentido do sensor e o Safari gira'); assert.equal(c.aspectRatio.ideal, 1920 / 1080); }
+  { const c = makeUA(true, 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15', { platform: 'MacIntel', maxTouchPoints: 5 })[0](); assert.deepEqual([c.width.ideal, c.height.ideal], [1920, 1080], 'iPad (se apresenta como Mac): também no sentido do sensor'); }
+  { const c = makeUA(true, 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36')[0](); assert.deepEqual([c.width.ideal, c.height.ideal], [1080, 1920], 'Android em pé continua pedindo em pé'); }
+  assert.match(cam, /async function settledUpright\(track, upright\)[\s\S]*?safariRotates\(\) \? 1500 : 0/, 'no iPhone espera o Safari girar o quadro antes de mexer na câmera');
   assert.match(cam, /uprightQuery\?\.addEventListener\?\.\('change'/, 'girar o celular refaz a imagem na hora');
   assert.match(cam, /async function followOrientation\(opening = false\)[\s\S]*?applyConstraints[\s\S]*?reopenVideo/, 'primeiro sem fechar a câmera; se o aparelho não girar, reabre');
   // 0.45.3: confere também na ABERTURA (celular em pé com a 1ª captura deitada) e pelo tamanho real do quadro.
