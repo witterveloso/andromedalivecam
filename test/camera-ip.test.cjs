@@ -120,7 +120,7 @@ test('câmera que só aceita UDP, câmera H.265 e câmera em pé (9:16) chegam i
 });
 
 test('câmera que não responde: vigia desiste da tentativa e tenta de novo, sem travar',{timeout:20000},async t=>{
- if(!ffmpeg)return t.skip('FFmpeg ausente');const mute=net.createServer(()=>{/* aceita e fica calado */});await new Promise(r=>mute.listen(0,'127.0.0.1',r));
+ if(!ffmpeg)return t.skip('FFmpeg ausente');const mute=net.createServer(sock=>{/* aceita e fica calado; no Windows a conexão cortada pela mesa chega como ECONNRESET */sock.on('error',()=>{})});await new Promise(r=>mute.listen(0,'127.0.0.1',r));
  const r=createReceiver({ffmpeg,rtspConnectMs:2000,rtspRetryMaxMs:1000});
  try{r.start({mode:'rtsp',url:'rtsp://127.0.0.1:'+mute.address().port+'/live'});await until(()=>/não respondeu em 2 segundos/.test(r.status().message),8000,'aviso de câmera calada');assert.equal(r.status().enabled,true);assert.equal(r.status().phase,'recovering')}
  finally{r.close();mute.close()}
