@@ -96,6 +96,8 @@ jobs:
           node test/cam-fluido-e2e.cjs
           node test/fluxo-mesa-e2e.cjs
           node test/captura-placa-e2e.cjs
+          # 0.53: câmera IP (RTSP) pelo painel da mesa, com senha, até o canal da mesa em 1920×1080 com som.
+          node test/camera-ip-mesa-e2e.cjs
           # 0.52: seis plataformas pela nuvem com a mesa de verdade; o 9:16 (Instagram, TikTok) é criado no Distribuidor.
           MODO=nuvem N=6 LIVE_S=20 node test/seis-plataformas-e2e.cjs
           for args in "MODO=wifi" "MODO=5g" "MODO=wifi DIGITAL=1" "MODO=5g DIGITAL=1" "MODO=5g PROD=9:16"; do env $args CAM_Y4M="$RUNNER_TEMP/retrato.y4m" node test/cam-retrato-e2e.cjs; done

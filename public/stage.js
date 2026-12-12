@@ -38,7 +38,7 @@
 
   const dims = el => el ? [el.videoWidth || el.naturalWidth || 0, el.videoHeight || el.naturalHeight || 0] : [0, 0];
   const live = i => i >= 0 && i < 10 && cams[i].conn && dims(media[i].element)[0] > 0;
-  const kind = i => { const m = media[i]; return m.andromeda ? 'ANDROMEDA CAM' : m.remote ? 'BLACKMAGIC' : m.webcam ? 'WEBCAM' : m.demo ? 'IMAGEM DE TESTE' : 'ARQUIVO LOCAL'; };
+  const kind = i => { const m = media[i]; return m.andromeda ? 'ANDROMEDA CAM' : m.remote ? (m.ip ? 'CÂMERA IP' : 'BLACKMAGIC') : m.webcam ? 'WEBCAM' : m.demo ? 'IMAGEM DE TESTE' : 'ARQUIVO LOCAL'; };
   stage.live = live;
 
   function slate(ctx, x, y, w, h, title, text, clean) {
