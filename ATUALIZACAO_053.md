@@ -48,7 +48,16 @@ RTSP no menu da câmera.
 - A tela antiga de portas, em Configurações, dizia que a mesa recebia câmeras IP na porta 8554 do computador, o que não
   existia. Agora ela diz como funciona: a mesa busca o vídeo na porta RTSP da própria câmera (normalmente 554).
 
+## Inclui a 0.52.1 (Andrômeda Cam)
+
+- **iPhone em pé abre com a imagem em pé**, e deitado sai deitada, também ao trocar de lente (antes abria deitada e só
+  ficava em pé depois de girar o celular e voltar). No Android nada muda.
+- **Tally inteiro à vista**: a moldura NO AR / PREVIEW fica dentro da área segura da tela, com cantos arredondados (antes os
+  cantos curvos do iPhone cortavam a moldura).
+- Detalhes em `ATUALIZACAO_052.md`.
+
 ## Para atualizar
 
-Instale o Andrômeda Live 0.53.0 no computador da mesa. As câmeras IP funcionam no programa da mesa; o servidor não muda
-para elas.
+Instale o Andrômeda Live 0.53.0 no computador da mesa: as câmeras IP funcionam no programa da mesa.
+Para a Andrômeda Cam (0.52.1), atualize também o servidor, porque a página da câmera sai dele:
+`cd /root/andromedalivecam && git pull && bash cloud/atualizar.sh`
