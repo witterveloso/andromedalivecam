@@ -20,3 +20,14 @@ test('troca de layout é suave: o meio do caminho fica entre os dois',()=>{const
 test('zoom no ponto clicado não sai da imagem e o clique volta para a imagem da tela',()=>{const c=A.zoomCrop(.98,.02,2);assert.deepEqual(c,{x:.5,y:0,w:.5,h:.5});assert.deepEqual(A.zoomCrop(.5,.5,1),{x:0,y:0,w:1,h:1});
  const rect={x:100,y:100,w:800,h:450,alpha:1};assert.deepEqual(A.screenPoint(500,325,rect),{u:.5,v:.5});assert.equal(A.screenPoint(50,50,rect),null);assert.deepEqual(A.screenPoint(500,325,rect,c),{u:.75,v:.25})});
 test('atalhos Alt+1…7 seguem a ordem dos botões',()=>{assert.deepEqual(['1','2','3','4','5','6','7'].map(A.layoutForKey),A.LAYOUTS.map(l=>l.id));assert.equal(A.layoutForKey('8'),null)});
+
+test('servidor entrega os arquivos do Gravar aula e tudo que o index.html pede', () => {
+  const fs = require('node:fs'); const path = require('node:path');
+  const root = path.join(__dirname, '..');
+  const server = fs.readFileSync(path.join(root, 'server.cjs'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+  const listed = new Set([...server.matchAll(/'(\/[^']+)':'[^']+'/g)].map(m => m[1]));
+  const wanted = [...html.matchAll(/(?:src|href)="(\/[^"?#]+)/g)].map(m => m[1]).filter(u => !/^\/(fonts|brand|vendor)\//.test(u));
+  for (const f of ['/aula-compose.js', '/aula.js', '/aula.css']) assert.ok(listed.has(f), f + ' fora da lista do servidor');
+  assert.deepEqual(wanted.filter(u => !listed.has(u)), [], 'arquivos do index.html que o servidor não entrega');
+});
