@@ -97,11 +97,11 @@ console.log('PASS: GC credits playlist (on cue → on air → next on cue) and t
  assert(sel&&[...sel.options].some(o=>o.value==='mic')&&sel.options.length>=3,'mix-minus channel list');sel.value='1';sel.dispatchEvent(new w.Event('change'));
  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext('andromedaPonto.state.minus',ctx)))['0'],['1'],'the presenter return leaves out CAM 2');panel.remove();
  console.log('PASS: GC model pack (12 models, apply, double click to program, tag, my models) and PONTO return without the own voice (mix-minus)')}
-// Botão GC dos Comandos: dois cliques abrem as configurações do GC (página GC e efeitos), com a sequência de créditos ali.
-{const btn=q('[data-tool=bus] .cmd-grid [data-cmd=gc0]');assert(btn,'GC command');btn.dispatchEvent(new w.MouseEvent('dblclick',{bubbles:true}));
- assert.equal(vm.runInContext('ajustePage.hidden',ctx),false,'double click opens the GC settings page');assert(q('#gcCredits .gcl-panel'),'credits sequence on the GC page');assert(q('#gcCredits').closest('.fx-card'),'inside the GC card');
+// Botão GC dos Comandos: o botão direito abre as configurações do GC (página GC e efeitos), com a sequência de créditos ali.
+{const btn=q('[data-tool=bus] .cmd-grid [data-cmd=gc0]');assert(btn,'GC command');const ev=new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true});btn.dispatchEvent(ev);assert(ev.defaultPrevented,'no browser menu on the command button');
+ assert.equal(vm.runInContext('ajustePage.hidden',ctx),false,'right click opens the GC settings page');assert(q('#gcCredits .gcl-panel'),'credits sequence on the GC page');assert(q('#gcCredits').closest('.fx-card'),'inside the GC card');
  assert.equal(q('#fxLayer').value,'0','GC · Créditos layer selected');vm.runInContext("openWorkspace('operation')",ctx);
- console.log('PASS: GC command double click opens the GC settings with the credits sequence')}
+ console.log('PASS: GC command right click opens the GC settings with the credits sequence')}
 {const css=fs.readFileSync(root+'/workspace-custom.css','utf8');assert.match(css,/\.workspace-page>\.dock-panel\[data-tool=fx-preview\]\{position:sticky;top:calc\(var\(--topbar-h,56px\) \+ 12px\)/,'effects preview follows the page scroll');assert.match(css,/@media\(max-width:500px\)\{\.workspace-page>\.dock-panel\[data-tool=fx-preview\]\{position:static/,'stacked on phones');assert(w.document.documentElement.style.getPropertyValue('--topbar-h'),'top bar height measured for the sticky preview');console.log('PASS: effects preview stays in view while the settings scroll')}
 {const rd=vm.runInContext('window.andromedaRundown',ctx),cmd=vm.runInContext('window.andromedaCommands',ctx);
 assert.equal(rd.parseClock('5'),300);assert.equal(rd.parseClock('4:30'),270);assert.equal(rd.parseClock('1:00:00'),3600);assert.equal(rd.parseClock('7:75'),null);assert.equal(rd.parseClock('abc'),null);assert.equal(rd.parseClock('0:00'),null);
@@ -126,8 +126,16 @@ cmd.resetLook();assert.deepEqual([...grid.children].map(b=>b.dataset.cmd),cmds,'
 assert(q('.cmd-btn[data-cmd=pip]'),'the PiP command is on the desk');assert(!q('[data-tool=bus] .key-panel'),'the KEY 1 (PiP) monitor window is not on the desk any more');assert(q('.key-panel').hidden,'and the panel stays hidden wherever else it was attached');
 // Regressiva direto no AR; tempo no ajuste (duplo clique).
 rd.cdRow.querySelector('#cdTime').value='2:30';rd.cdRow.querySelector('#cdTime').dispatchEvent(new w.Event('change'));assert.equal(rd.countdown.seconds,150);rd.cdRow.querySelector('#cdPlus').click();assert.equal(rd.countdown.seconds,180);
+// 0.53: comando só dispara com dois cliques; um clique só avisa no botão. Teclado (detail 0) dispara na hora.
+{const cdb=q('.cmd-btn[data-cmd=countdown]'),hit=d=>cdb.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,detail:d}));
+ hit(1);assert(!rd.countdown.on,'one click does not put the countdown on air');assert.equal(cdb.dataset.hint,'2 cliques','one click shows the two-clicks hint');
+ hit(2);assert(rd.countdown.on,'the second click of a double click puts it on air');assert(!cdb.dataset.hint,'the hint goes away');
+ hit(3);assert(rd.countdown.on,'a third click does not toggle again');
+ hit(1);hit(1);assert(!rd.countdown.on,'two quick taps that the screen does not number also count as a double click');
+ const was=q('.ajuste-page').hidden,ev=new w.MouseEvent('dblclick',{bubbles:true,cancelable:true});cdb.dispatchEvent(ev);assert(!rd.countdown.on&&q('.ajuste-page').hidden===was,'dblclick alone neither runs nor opens the settings');
+ assert(/^Dois cliques: /.test(cdb.title)&&/Botão direito: ajustes/.test(cdb.title),'the tooltip explains it');}
 q('.cmd-btn[data-cmd=countdown]').click();assert(rd.countdown.on,'REGRESSIVA goes straight to air');assert(rd.cdRow.querySelector('#cdTime').disabled,'time locked while on air');q('.cmd-btn[data-cmd=countdown]').click();assert(!rd.countdown.on);
-q('.cmd-btn[data-cmd=countdown]').dispatchEvent(new w.MouseEvent('dblclick',{bubbles:true}));assert(q('.cmd-pop').hidden,'no popup: the countdown settings live in AJUSTE');assert(!q('.ajuste-page').hidden&&q('.cd-card').contains(rd.cdRow)&&!rd.cdRow.hidden,'double click opens the Regressiva settings in AJUSTE, with the time');
+q('.cmd-btn[data-cmd=countdown]').dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));assert(q('.cmd-pop').hidden,'no popup: the countdown settings live in AJUSTE');assert(!q('.ajuste-page').hidden&&q('.cd-card').contains(rd.cdRow)&&!rd.cdRow.hidden,'right click opens the Regressiva settings in AJUSTE, with the time');
 // Áudio no MASTER (Habilitar áudio e Fones) e estilos modernos dos botões; a barra antiga do mixer sai de vista.
 assert(q('.master-panel #masterAudioOn')&&q('.master-panel #masterPhones'),'enable audio and headphones live in the MASTER panel');
 cmd.setStyle('neon');assert.equal(q('[data-tool=bus] .cmd-grid').dataset.btnStyle,'neon');assert.equal(q('.master-panel').dataset.btnStyle,'neon');cmd.setStyle('nada');assert.equal(cmd.layout().style,'vidro','unknown style falls back to Vidro');
@@ -144,7 +152,7 @@ assert.equal(rd.vinhetaPlayer.audio,true);rd.setVinhetaAudio(false);assert.equal
 g.querySelector('[data-mode=afv]').click();assert.equal(vm.runInContext('audioMixer.settings[0].mode',ctx),'afv','AR = audio follows the video (on air only)');g.querySelector('[data-mode=on]').click();assert.equal(vm.runInContext('audioMixer.settings[0].mode',ctx),'on');g.querySelector('[data-mode=off]').click();assert.equal(vm.runInContext('audioMixer.settings[0].mode',ctx),'off');}
 // VINHETA em LOOP: guarda a escolha e o ajuste mostra a opção.
 rd.setVinhetaLoop(true);assert(rd.vinhetaPlayer.loop);assert.equal(w.localStorage.getItem('andromeda.vinheta.loop.v1'),'true');assert(q('.cmd-btn[data-cmd=vinheta] .cmd-sub').textContent.startsWith('↻'),'the VINHETA button shows the loop');
-q('.cmd-btn[data-cmd=vinheta]').dispatchEvent(new w.MouseEvent('dblclick',{bubbles:true}));assert(q('#vinhetaLoop').checked,'loop option in the vinheta settings');q('.cmd-pop-close').click();rd.setVinhetaLoop(false);assert(!rd.vinhetaPlayer.loop);
+q('.cmd-btn[data-cmd=vinheta]').dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));assert(q('#vinhetaLoop').checked,'loop option in the vinheta settings');q('.cmd-pop-close').click();rd.setVinhetaLoop(false);assert(!rd.vinhetaPlayer.loop);
 // VT e VINHETA vão ao PREVIEW; ao AR com CUT. Câmeras AFV saem do áudio porque não estão no AR.
 assert.equal(rd.vtToPreview(),false,'empty playlist: nothing goes to preview');assert.equal(rd.vtSeek(5),false,'timeline without a VT does nothing');
 rd.vt.items.push({name:'Abertura',el:{currentTime:0,ended:false,pause(){},play:()=>Promise.resolve()},duration:12});rd.cue(0);assert(rd.vtSeek(6));assert.equal(rd.vt.items[0].startAt,6,'double click on the timeline of an armed VT sets where it starts');rd.vt.items[0].startAt=0;q('.cmd-btn[data-cmd=vt]').click();

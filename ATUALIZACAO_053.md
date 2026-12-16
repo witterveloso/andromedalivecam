@@ -45,6 +45,15 @@ RTSP no menu da câmera.
 
 ## Também nesta versão
 
+- **Comandos só com dois cliques.** Pedido do dono do produto: "todos os comandos precisam ser ativados com duplo clique".
+  Os botões do painel Comandos (GC, LOGO, ARTE, REGRESSIVA, JANELA, VINHETA, TRILHA, VT, BARRAS, BLACK, MOSAICO,
+  PONTO, INTERCOM, TRACKING e MARCAÇÕES) agora só fazem efeito com dois cliques, ou dois toques na tela de toque.
+  Assim, um clique sem querer não muda nada no AR. Com um clique só, o botão mostra "2 CLIQUES" por um instante e não
+  dispara nada.
+  - **Os ajustes de cada comando**, que antes abriam com dois cliques, agora abrem com o **botão direito do mouse**, ou
+    com o toque longo na tela de toque.
+  - **Os atalhos do teclado** (F1, F2, F3, A, T…) continuam disparando com uma tecla só.
+  - **CUT, AUTO, os botões do Áudio master e a escolha de câmera no multiview** não mudam: continuam com um clique.
 - A tela antiga de portas, em Configurações, dizia que a mesa recebia câmeras IP na porta 8554 do computador, o que não
   existia. Agora ela diz como funciona: a mesa busca o vídeo na porta RTSP da própria câmera (normalmente 554).
 

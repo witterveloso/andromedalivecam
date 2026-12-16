@@ -62,7 +62,7 @@
   /* ---------- no AR ---------- */
   function toggle() {
     if (!st.on) {
-      const a = byId(st.current); if (!a) { say('ARTE: carregue uma arte primeiro (dois cliques no botão ARTE).'); return false; }
+      const a = byId(st.current); if (!a) { say('ARTE: carregue uma arte primeiro (botão direito no botão ARTE).'); return false; }
       st.on = true; st.shown = a.id; say('ARTE no AR: ' + a.name + ' (fade 2 s)'); audit('arte-no-ar', 'ARTE no AR: ' + a.name, { largura: a.w, altura: a.h });
     } else { st.on = false; st.pending = null; say('ARTE saindo do AR (fade 2 s)'); audit('arte-fora', 'ARTE retirada do AR'); }
     paint(); return true;
@@ -97,7 +97,7 @@
     else if (want) drawArt(ctx, a, canvas.width, canvas.height);
   };
 
-  /* ---------- painel (dois cliques no botão ARTE) ---------- */
+  /* ---------- painel (botão direito no botão ARTE) ---------- */
   const panel = make('div', 'arte-panel');
   panel.innerHTML = '<div class="arte-grid" role="listbox" aria-label="Artes carregadas"></div>' +
     '<div class="arte-actions"><label class="arte-add">+ Carregar artes<input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label>' +

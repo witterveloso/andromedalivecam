@@ -2,7 +2,7 @@
 /*
  * ARTE — modelos prontos de telas de aviso (genéricas e editáveis): "Iniciaremos em breve", "Voltamos em breve", "Já voltamos" (instabilidade) e "Obrigado por assistir".
  *
- * Na janela do botão ARTE (dois cliques), a seção "Modelos prontos" desenha a arte na hora, no tamanho do programa
+ * Na janela do botão ARTE (botão direito), a seção "Modelos prontos" desenha a arte na hora, no tamanho do programa
  * (1920×1080, ou 1080×1920 na produção vertical 9:16), com quatro estilos modernos (Aurora, Vidro, Minimal e Neon) e textos editáveis (título, linha de apoio e etiqueta
  * opcional). Um clique num estilo cria a arte e a deixa escolhida; ela entra na biblioteca como qualquer arte carregada
  * (fica guardada neste computador e vai ao AR com o mesmo fade de 2 s).

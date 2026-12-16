@@ -47,7 +47,7 @@
       { el: tool('preview'), title: 'PREVIEW: o que vai entrar', text: 'O <b>Preview</b> (verde) é a sua área de preparo. O que está aqui <b>não</b> está no ar: escolha a próxima câmera, confira o enquadramento e só então corte.' },
       { el: tool('program'), title: 'PGM / AR: o que o público vê', text: 'O <b>Programa</b> (vermelho) é exatamente o que sai para as plataformas e para a gravação. Uma borda vermelha sempre indica algo no ar.' },
       { el: tool('cameras'), title: 'Câmeras', text: 'Todas as fontes ao vivo. Um clique coloca a câmera no <b>Preview</b>. A borda verde marca a do Preview e a vermelha, a que está no ar. O seletor ON/OFF/AFV de cada câmera liga o som dela.' },
-      { el: tool('bus'), title: 'Comandos', text: 'Botões de produção: GC, logotipo, arte, regressiva, janela, vinheta, VT, trilha, barras, black e mosaico. A letra no canto de cada botão é o atalho do teclado.' },
+      { el: tool('bus'), title: 'Comandos', text: 'Botões de produção: GC, logotipo, arte, regressiva, janela, vinheta, VT, trilha, barras, black e mosaico. Dois cliques ativam o comando (um clique só não faz nada, para evitar acidente no ar); o botão direito do mouse abre os ajustes dele. A letra no canto de cada botão é o atalho do teclado.' },
       { el: near('.master-panel', '.dock-panel'), title: 'Áudio master', text: 'O som que vai para o ar: medidor L/R, volume geral, <b>Retorno</b> (ouvir nos fones) e <b>Fade out</b>. O aviso amarelo avisa quando o programa está sem som.' },
       { el: () => $('.op-drawer-tab') && $('.op-drawer-tab').parentElement, page: 'operation', title: 'Gavetas', text: 'VT (vídeos), Trilha (música de fundo) e o <b>Mixer de áudio</b> abrem aqui embaixo sem tirar você da Operação.' },
       { el: tab('ajuda'), title: 'Sempre por perto', text: 'Volte à <b>AJUDA</b> quando quiser: as lições ficam marcadas como concluídas e podem ser refeitas.' },
@@ -85,7 +85,7 @@
     { id: 'graficos', area: 'Ajuste', color: 'accent', min: 3, title: 'GC, logotipo e arte', text: 'Prepare os elementos gráficos no AJUSTE e coloque no ar com um toque na Operação.', steps: [
       { el: '.dock-panel[data-tool="fx-editor"]', title: 'Prepare no AJUSTE', text: 'Escolha um modelo de GC (nome e cargo), carregue o logotipo, a arte ou a janela (imagem dentro da imagem). Nada disso vai ao ar enquanto você edita.' },
       { el: '.dock-panel[data-tool="fx-preview"]', title: 'Confira na prévia', text: 'A prévia mostra o elemento sobre a imagem atual do ar, para conferir posição e leitura.' },
-      { el: '#fxApply', title: 'Aplicar', text: 'Aplicar grava os ajustes no programa. Só depois disso o botão da Operação usa a versão nova. Pronto? <kbd>Esc</kbd> volta para a Operação. Dica: dois cliques no botão do comando (GC, LOGO, ARTE, JANELA, REGRESSIVA) abrem o ajuste dele aqui.' },
+      { el: '#fxApply', title: 'Aplicar', text: 'Aplicar grava os ajustes no programa. Só depois disso o botão da Operação usa a versão nova. Pronto? <kbd>Esc</kbd> volta para a Operação. Dica: o botão direito do mouse no botão do comando (GC, LOGO, ARTE, JANELA, REGRESSIVA) abre o ajuste dele aqui.' },
       { el: tool('bus'), title: 'No ar com um toque', text: () => 'Na Operação, os botões de comando colocam e tiram cada elemento: GC ' + kbd('gc0') + ', logotipo ' + kbd('logo') + ', arte ' + kbd('arte') + '. Botão aceso = no ar.' },
     ] },
     { id: 'equipe', area: 'Funções', color: 'pvw', min: 2, title: 'Falar com a equipe', text: 'Intercom com os operadores de câmera e recados escritos no celular.', steps: [
