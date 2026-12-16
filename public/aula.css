@@ -1,0 +1,58 @@
+/* GRAVAR AULA · painel (cores da marca: Cosmic Navy #0A0F1D, Luminous Indigo #6C4CFF, Electric Blue #00B8FF). */
+.aula-panel { --aula-indigo: #6C4CFF; --aula-blue: #00B8FF; display: grid; gap: 10px; padding: 12px; min-width: 0; color: var(--d-text, #e6e8f2); font-family: var(--d-sans, Inter, sans-serif); }
+.aula-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.aula-head strong { font-family: var(--d-display, 'Exo 2', sans-serif); letter-spacing: .08em; background: linear-gradient(90deg, var(--aula-indigo), var(--aula-blue)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.aula-state { font-size: 12px; color: var(--d-muted, #a9b0d2); }
+.aula-panel[data-state="on"] .aula-state { color: var(--d-pvw-text, #5fe39c); }
+.aula-rec { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--d-pgm-text, #ff6b88); animation: aula-blink 1.2s steps(2, start) infinite; }
+.aula-rec b { font-variant-numeric: tabular-nums; }
+@keyframes aula-blink { to { opacity: .45; } }
+.aula-monitor { position: relative; aspect-ratio: 16 / 9; width: 100%; background: #05070f; border: 1px solid var(--d-line, #1b2250); border-radius: var(--d-r-sm, 8px); overflow: hidden; }
+.aula-panel[data-rec="on"] .aula-monitor { border-color: var(--d-pgm, #ff0033); box-shadow: 0 0 0 1px var(--d-pgm, #ff0033); }
+.aula-out { display: block; width: 100%; height: 100%; cursor: zoom-in; }
+.aula-count { position: absolute; inset: 0; display: grid; place-items: center; font: 800 min(22vw, 160px)/1 var(--d-display, 'Exo 2', sans-serif); color: #fff; background: rgba(10, 15, 29, .55); text-shadow: 0 0 40px var(--aula-indigo); pointer-events: none; }
+.aula-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.aula-row label { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--d-muted, #a9b0d2); }
+.aula-panel button { min-height: 32px; padding: 0 12px; border-radius: var(--d-r-sm, 8px); border: 1px solid var(--d-line, #1b2250); background: var(--d-raise, #131942); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.aula-panel button:hover { background: var(--d-hover, #1b2358); }
+.aula-panel button:disabled { opacity: .45; cursor: default; }
+.aula-panel .aula-primary { background: linear-gradient(90deg, var(--aula-indigo), var(--aula-blue)); border-color: transparent; color: #fff; font-weight: 700; }
+.aula-panel .aula-record { background: var(--d-pgm, #ff0033); border-color: transparent; color: #fff; font-weight: 800; letter-spacing: .04em; padding: 0 18px; }
+.aula-panel .aula-record.stop { background: #2a0a14; border-color: var(--d-pgm, #ff0033); color: var(--d-pgm-text, #ff6b88); }
+.aula-panel select, .aula-panel input[type="text"] { min-height: 30px; background: var(--d-inset, #070a1e); color: inherit; border: 1px solid var(--d-line, #1b2250); border-radius: 6px; padding: 0 8px; font: inherit; font-size: 12px; }
+.aula-info { margin: 0; font-size: 12px; color: var(--d-muted, #a9b0d2); }
+.aula-note { margin: 0; font-size: 11px; color: var(--d-faint, #7078a6); line-height: 1.45; }
+.aula-layouts { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.aula-layouts button { display: grid; justify-items: center; gap: 4px; min-height: 76px; padding: 8px 6px; text-align: center; }
+.aula-layouts button.on, .aula-seg button.on { border-color: var(--aula-indigo); background: rgba(108, 76, 255, .22); box-shadow: inset 0 0 0 1px var(--aula-indigo); }
+.aula-layouts kbd { font: 10px var(--d-mono, monospace); color: var(--d-faint, #7078a6); }
+.aula-ico { position: relative; width: 48px; height: 27px; border-radius: 3px; background: #0A0F1D; border: 1px solid #2a3170; overflow: hidden; }
+.aula-ico::before, .aula-ico::after { content: ''; position: absolute; }
+.aula-ico::before { inset: 0; background: linear-gradient(135deg, #3b3f7a, #22264d); }
+.aula-ico::after { width: 12px; height: 12px; right: 3px; bottom: 3px; border-radius: 50%; background: linear-gradient(135deg, var(--aula-indigo), var(--aula-blue)); }
+.aula-ico-tela::after { display: none; }
+.aula-ico-professor::before { display: none; }
+.aula-ico-professor::after { inset: 3px 14px; width: auto; height: auto; border-radius: 4px; }
+.aula-ico-lado::before { inset: 4px 18px 4px 3px; }
+.aula-ico-lado::after { right: 3px; top: 7px; bottom: auto; }
+.aula-ico-diagonal::before { inset: 4px 18px 4px 4px; transform: perspective(40px) rotateY(24deg); }
+.aula-ico-diagonal::after { top: 8px; bottom: auto; }
+.aula-ico-notebook::before { inset: 4px 12px 7px; border: 2px solid #111; border-radius: 2px; box-shadow: 0 4px 0 -1px #9aa0b4; }
+.aula-ico-destaque::before { inset: 3px 26px 14px 3px; }
+.aula-ico-destaque::after { width: 18px; height: 18px; right: 4px; bottom: 4px; }
+.aula-group { border: 1px solid var(--d-line, #1b2250); border-radius: var(--d-r-sm, 8px); padding: 6px 10px 10px; background: var(--d-panel, #0b0f2a); display: grid; gap: 8px; }
+.aula-group > summary { cursor: pointer; font-size: 12px; font-weight: 700; letter-spacing: .04em; color: var(--d-text, #e6e8f2); padding: 4px 0; }
+.aula-group:not([open]) { padding-bottom: 6px; }
+.aula-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
+.aula-label { font-size: 12px; color: var(--d-muted, #a9b0d2); }
+.aula-seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.aula-seg button { min-height: 28px; padding: 0 10px; }
+.aula-range { display: grid; grid-template-columns: minmax(120px, 1fr) 2fr 52px; gap: 8px; align-items: center; font-size: 12px; color: var(--d-muted, #a9b0d2); }
+.aula-range input { accent-color: var(--aula-indigo); width: 100%; }
+.aula-range output { font-variant-numeric: tabular-nums; text-align: right; color: var(--d-text, #e6e8f2); }
+.aula-check, .aula-color, .aula-text { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--d-muted, #a9b0d2); }
+.aula-check input { accent-color: var(--aula-indigo); }
+.aula-color input { width: 40px; height: 26px; padding: 0; border: 1px solid var(--d-line, #1b2250); border-radius: 6px; background: none; }
+.aula-text input { flex: 1; min-width: 0; }
+.aula-panel .off { opacity: .45; }
+.aula-panel .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
