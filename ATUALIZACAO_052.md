@@ -1,5 +1,27 @@
 # Andrômeda Live 0.52: 9:16 criado na nuvem, captura do PGM pela placa e correções da auditoria
 
+## 0.52.1: Andrômeda Cam abre em pé e tally inteiro
+
+Pedido do dono do produto: "corrija a margem do tally que está cortando. Se o celular abrir o aplicativo Andrômeda Cam na
+vertical, a imagem deve ficar na vertical. Quando vira o celular para horizontal, a imagem vai para horizontal".
+
+- **iPhone em pé abre com a imagem em pé.** O Safari do iPhone, quando a câmera pedia a imagem em pé (1080×1920), pegava o
+  formato largo do sensor sem girar: com o celular em pé a câmera abria deitada e só ficava vertical depois de girar o
+  celular e voltar (WebKit 323550). Agora, no iPhone e no iPad, a câmera pede sempre no sentido do sensor (deitado) e o
+  próprio Safari gira a imagem com o celular: em pé sai 9:16, deitado sai 16:9, também ao trocar de lente (0,5×, 1×, Tele).
+  No Android nada muda.
+- Ao abrir e ao girar, a câmera espera até 1,5 s o Safari girar o quadro antes de mexer na câmera (antes ela reabria a câmera
+  à toa nesse intervalo).
+- **Tally inteiro à vista.** A moldura vermelha (NO AR) e verde (PREVIEW) ficava colada na borda da tela; no iPhone deitado
+  os cantos curvos da tela cortavam a moldura embaixo. Agora ela fica dentro da área segura (fora da ilha da câmera e do
+  indicador de início) e com cantos arredondados.
+- Na mesa, uma câmera em pé (9:16) entra inteira no PGM 16:9, com as laterais preenchidas pela própria imagem desfocada e
+  escurecida (nada é cortado).
+
+Para atualizar a câmera, atualize o servidor (a página da câmera sai dele):
+`cd /root/andromedalivecam && git pull && bash cloud/atualizar.sh`
+
+
 Pedidos do dono do produto: "sistema de transmissão ainda tá fraco para multiplataforma. Você não ia criar uma tecnologia
 para replicar sem ter que forçar vídeo? Trabalhe nisso" e "corrija todas as falhas. Esse sistema não pode conter erros".
 

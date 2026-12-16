@@ -66,7 +66,7 @@ function drawCountdown(ctx, W, H, left, preview = false) {
   ctx.restore();
 }
 
-// Controles da regressiva: ficam na janela de ajustes do comando REGRESSIVA (duplo clique).
+// Controles da regressiva: ficam na janela de ajustes do comando REGRESSIVA (botão direito).
 const cdRow = rundownEl('div', 'cd-row'); cdRow.setAttribute('role', 'group'); cdRow.setAttribute('aria-label', 'Regressiva');
 cdRow.innerHTML = '<button type="button" id="cdMinus" aria-label="Diminuir 30 segundos">−30 s</button><input id="cdTime" inputmode="numeric" autocomplete="off" spellcheck="false" aria-label="Tempo da regressiva em minutos e segundos (ex.: 5:00)"><button type="button" id="cdPlus" aria-label="Aumentar 30 segundos">+30 s</button><button type="button" id="cdAir" class="cd-air" aria-pressed="false">REGRESSIVA</button><button type="button" id="cdPause" class="cd-icon" aria-label="Pausar a regressiva" title="Pausar" disabled>❚❚</button><button type="button" id="cdRestart" class="cd-icon" aria-label="Reiniciar a regressiva" title="Reiniciar" disabled>↺</button><label class="cd-size" title="Tamanho do texto da regressiva (vale na hora, inclusive no ar)">Tamanho <input id="cdSizeQuick" type="range" min="40" max="200" step="5" aria-label="Tamanho do texto da regressiva"><output id="cdSizeQuickOut"></output></label>';
 const cdQ = s => cdRow.querySelector(s);
@@ -136,7 +136,7 @@ function cdPositionPicker() {
 
 /* ---------- página GC e efeitos: estilo da regressiva ---------- */
 const cdCard = rundownEl('section', 'fx-card cd-card');
-cdCard.innerHTML = '<h3>Regressiva</h3><p class="cd-help">O botão <b>REGRESSIVA</b> fica em <b>Comandos</b> e entra direto no AR; dois cliques nele abrem este ajuste. Acerte o tempo antes de colocar no AR. Os outros ajustes valem na hora, inclusive com a regressiva no AR.</p>' +
+cdCard.innerHTML = '<h3>Regressiva</h3><p class="cd-help">O botão <b>REGRESSIVA</b> fica em <b>Comandos</b> e entra direto no AR com dois cliques; o botão direito nele abre este ajuste. Acerte o tempo antes de colocar no AR. Os outros ajustes valem na hora, inclusive com a regressiva no AR.</p>' +
   '<label>Texto acima dos números<input id="cdTitle" maxlength="60" placeholder="Ex.: Começamos em"></label>' +
   '<label>Estilo<select id="cdStyle"><option value="full">Tela cheia · abertura (imagem do PGM escurecida ao fundo)</option><option value="corner">No canto · relógio compacto</option></select></label>' +
   '<div class="cd-pos-field"><span>Onde fica o relógio</span><div id="cdPosHost"></div></div>' +
@@ -306,7 +306,7 @@ vtPanel.innerHTML = '<div class="vt-top"><div class="vt-now"><span class="vt-sta
   '<div class="vt-actions"><button type="button" id="vtFire" class="vt-fire">VT → PREVIEW</button><button type="button" id="vtPause" class="vt-pause" disabled><span class="cmd-ico">'+ICONS.pause+'</span>PAUSAR VT</button><button type="button" id="vtStop" class="vt-stop" disabled title="Para o VT, tira do ar e deixa o mesmo VT pronto para começar de novo"><span class="cmd-ico">'+ICONS.stop+'</span>PARAR VT</button><label class="vt-add">+ Adicionar VTs<input id="vtFiles" type="file" accept="video/*" multiple></label></div>' +
   '<ol class="vt-list" id="vtList" aria-label="Playlist de VTs"></ol>' +
   '<div class="vt-options"><label>Ao terminar<select id="vtEnd"><option value="return">Voltar para a câmera</option><option value="next">Disparar o próximo VT</option><option value="hold">Congelar no último quadro</option></select></label><label>Volta com<select id="vtTransition"><option value="mix">AUTO (transição escolhida)</option><option value="cut">CUT seco</option></select></label><label class="vt-vol">Volume do VT<input id="vtVolume" type="range" min="0" max="100" value="90"><meter id="vtMeter" min="0" max="1" value="0" aria-label="Nível do áudio do VT"></meter></label></div>' +
-  '<p class="vt-note">Arraste vídeos para cá ou use Adicionar VTs (MP4 H.264 ou WebM). Clique num VT para deixá-lo como próximo e em <b>VT → PREVIEW</b> (ou no comando VT). Ele começa a tocar quando você leva ao AR com CUT ou AUTO e, no fim, a mesa volta sozinha para a câmera que estava no AR e já arma o próximo da lista. Se o VT for interrompido (PARAR, CUT ou AUTO antes do fim), nada avança sozinho: arme o próximo na lista ou com PRÓXIMO VT. Os arquivos ficam carregados enquanto a mesa estiver aberta.</p>';
+  '<p class="vt-note">Arraste vídeos para cá ou use Adicionar VTs (MP4 H.264 ou WebM). Clique num VT para deixá-lo como próximo e em <b>VT → PREVIEW</b> (ou dois cliques no comando VT). Ele começa a tocar quando você leva ao AR com CUT ou AUTO e, no fim, a mesa volta sozinha para a câmera que estava no AR e já arma o próximo da lista. Se o VT for interrompido (PARAR, CUT ou AUTO antes do fim), nada avança sozinho: arme o próximo na lista ou com PRÓXIMO VT. Os arquivos ficam carregados enquanto a mesa estiver aberta.</p>';
 operation.append(vtPanel);
 
 function addFiles(files) {
@@ -466,7 +466,7 @@ function setVinhetaAudio(on) {
 }
 try { vinhetaPlayer.audio = JSON.parse(localStorage.getItem('andromeda.vinheta.audio.v1')) !== false; } catch { /* sem armazenamento */ }
 function vinhetaToPreview() {
-  if (!vinhetaPlayer.item) { log('Vinheta: carregue o vídeo com duplo clique em VINHETA.'); return false; }
+  if (!vinhetaPlayer.item) { log('Vinheta: carregue o vídeo com o botão direito em VINHETA.'); return false; }
   audioMixer.enable().catch(() => {}); vinhetaPlayer.item.el.currentTime = 0;
   select('prv', VINHETA_SOURCE); return true;
 }

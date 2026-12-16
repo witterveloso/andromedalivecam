@@ -4,7 +4,7 @@
  *
  * Os créditos do programa ficam prontos antes de entrar no ar (nome e função de cada pessoa). Um deles fica "NO PONTO":
  * é o que entra quando o operador toca o botão GC. Tocar de novo tira do ar e, com "Avançar sozinho" ligado, o próximo
- * da lista já fica no ponto. Dois cliques no botão GC abrem a lista para editar e escolher qual fica no ponto.
+ * da lista já fica no ponto. O botão direito no botão GC abre a lista para editar e escolher qual fica no ponto.
  * O visual (cor, posição, tamanho) continua sendo o do GC · Créditos (camada 1) da página GC e efeitos.
  */
 (() => {
@@ -34,7 +34,7 @@
       if (L.auto && i >= 0 && i < L.items.length - 1) L.cue = i + 1;
       save(); paint(); return;
     }
-    const item = cued(); if (!item || !(item.title.trim() || item.subtitle.trim())) { log('GC: o crédito no ponto está vazio. Dois cliques no GC para editar.'); return; }
+    const item = cued(); if (!item || !(item.title.trim() || item.subtitle.trim())) { log('GC: o crédito no ponto está vazio. Botão direito no GC para editar.'); return; }
     load(item); l.on = true; L.onAirId = item.id; quickSync();
     log('GC no AR: ' + item.title + (item.subtitle ? ' · ' + item.subtitle : '') + ' (' + (L.cue + 1) + '/' + L.items.length + ')');
     window.andromedaAudit?.('info', 'gc-credito', 'Crédito no AR: ' + item.title, { posicao: L.cue + 1, total: L.items.length });
@@ -47,7 +47,7 @@
   }
   function next(step = 1) { if (!L.items.length) return; L.cue = (L.cue + step + L.items.length) % L.items.length; save(); paint(); log('GC no ponto: ' + (cued()?.title || '')); }
 
-  /* ---------- lista (dois cliques no botão GC) ---------- */
+  /* ---------- lista (botão direito no botão GC) ---------- */
   function panel(openVisual) {
     const el = document.createElement('div'); el.className = 'gcl-panel'; panels.add(el);
     el.innerHTML = '<p class="gcl-help">Programe os créditos do programa. O marcado como <b>NO PONTO</b> entra quando você toca o GC.</p>' +
@@ -102,7 +102,7 @@
   // Atalho: o crédito no ponto pode avançar e voltar sem abrir a lista.
   window.andromedaGcList = { run, label, panel, next, has: () => L.items.length > 0, state: L };
 
-  // A lista de créditos também fica na página GC e efeitos (dois cliques no botão GC abrem essa página): modelos, cores e a
+  // A lista de créditos também fica na página GC e efeitos (o botão direito no botão GC abre essa página): modelos, cores e a
   // sequência dos créditos no mesmo lugar.
   const card = document.querySelector('#gcTitle')?.closest('.fx-card');
   if (card) {

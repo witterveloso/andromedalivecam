@@ -4,7 +4,7 @@
  *
  * - "Comandos" no lugar da seleção de fontes: o PREVIEW passa a ser escolhido no multiview (clique) e o painel
  *   ganha os comandos de produção: GC 1–3, LOGO, REGRESSIVA (direto no AR), PiP, VT, VT PRÓXIMO e VINHETA (vão ao PREVIEW),
- *   BLACK (F1) e BARRAS (F2). Clique executa; duplo clique abre os ajustes do comando.
+ *   BLACK (F1) e BARRAS (F2). Dois cliques executam (0.53); o botão direito abre os ajustes do comando.
  * - "Áudio master" no lugar de "Camadas no ar": modulação L/R, fader master e FADE OUT com tempo ajustável.
  *   O monitor do AR fica só com a imagem; o áudio liga sozinho na primeira interação.
  * - Atalhos de teclado configuráveis (Personalizar), ESC volta para a Operação, duplo clique numa câmera do
@@ -57,10 +57,10 @@
   keyPanel.hidden = true; // a janela do monitor do KEY 1 (PiP) não aparece mais na mesa; o comando PiP continua
 
   const COMMANDS = [
-    // GC com créditos programados: toque põe no AR o crédito NO PONTO; dois cliques abrem a lista (editar e escolher o do ponto).
+    // GC com créditos programados: dois cliques põem no AR o crédito NO PONTO; o botão direito abre a lista (editar e escolher o do ponto).
     { id: 'gc0', name: () => 'GC', sub: () => window.andromedaGcList?.label() || '', run: () => window.andromedaGcList ? window.andromedaGcList.run() : $('#fxGC0').click(), on: () => fx.live.layers[0]?.on, settings: () => { openGC(0); setTimeout(() => document.querySelector('#gcCredits')?.scrollIntoView({ block: 'start' }), 80); } }, // dois cliques: configurações do GC (modelos, cores e a sequência dos créditos)
     { id: 'logo', name: () => 'LOGO', run: () => $('#fxLogo').click(), on: () => fx.live.logo.on, settings: () => openFx('#logoFile') },
-    // ARTE: arte (cartaz, aviso, patrocinador) por cima da imagem do AR, com fade de 2 s. Dois cliques: carregar e escolher as artes.
+    // ARTE: arte (cartaz, aviso, patrocinador) por cima da imagem do AR, com fade de 2 s. Botão direito: carregar e escolher as artes.
     { id: 'arte', name: () => 'ARTE', sub: () => window.andromedaArte?.label() || '', run: () => window.andromedaArte?.toggle(), on: () => !!window.andromedaArte?.isOn(), settings: () => openAjuste('Arte') },
     { id: 'countdown', name: () => 'REGRESSIVA', sub: () => R.formatClock(countdown.on ? (countdown.paused ?? Math.max(0, (countdown.endAt - performance.now()) / 1000)) : countdown.seconds), run: () => R.toggleCountdown(), on: () => countdown.on, settings: () => openAjuste('Regressiva') },
     { id: 'pip', name: () => 'JANELA', run: () => $('#fxPip').click(), on: () => fx.live.pip.on, settings: () => openFx('#pipSource') },
@@ -75,19 +75,19 @@
     { id: 'tracking', name: () => 'TRACKING', icon: () => 'target', sub: () => { const T = window.andromedaTracking; if (!T) return ''; const cam = String(sources[camCtl.slot] || 'CAM ' + (camCtl.slot + 1)).split('—')[0].trim(); return T.info().on ? cam + ' · seguindo' : camCtl.enabled && camCtl.caps.has(camCtl.slot) ? cam + ' · desligado' : 'ative o controle de câmera'; }, run: () => window.andromedaTracking?.toggle(), on: () => false, prv: () => !!window.andromedaTracking?.info().on, settings: () => openCamCtl() },
     // MARCAÇÕES: abre sobre o PREVIEW as 4 posições salvas da câmera que está nele (com miniatura); escolher leva a câmera à posição antes do AR.
     { id: 'marks', name: () => 'MARCAÇÕES', icon: () => 'marks', sub: () => window.andromedaMarks?.label() || '', run: () => window.andromedaMarks?.toggle(), on: () => false, prv: () => !!window.andromedaMarks?.isOpen(), settings: () => openCamCtl() },
-    // INTERCOM: 1º toque ativa (pede o microfone); depois, cada toque abre ou fecha o microfone para as câmeras.
+    // INTERCOM: o 1º duplo clique ativa (pede o microfone); depois, cada duplo clique abre ou fecha o microfone para as câmeras.
     { id: 'intercom', name: () => 'INTERCOM', icon: () => 'mic', sub: () => intercomState(), run: () => intercomToggle(), on: () => !!camDesk.talking, prv: () => !!camDesk.mic && !camDesk.talking, settings: () => openIntercom() },
-    // PONTO: a direção fala com apresentador e repórter por um caminho próprio (separado do intercom das câmeras). Toque liga/desliga a fala.
+    // PONTO: a direção fala com apresentador e repórter por um caminho próprio (separado do intercom das câmeras). Dois cliques ligam/desligam a fala.
     { id: 'ponto', name: () => 'PONTO', icon: () => 'mic', sub: () => window.andromedaPonto?.label() || '', run: () => window.andromedaPonto?.toggle(), on: () => !!window.andromedaPonto?.isTalking(), prv: () => !!window.andromedaPonto?.calling() || (!!window.andromedaPonto?.isReady() && !window.andromedaPonto?.isTalking()), settings: b => openPop(b, 'PONTO · direção → apresentador', window.andromedaPonto.panel()) },
     { id: 'bars', name: () => 'BARRAS', sub: () => bars.tone ? 'com tom 1 kHz' : '', run: () => R.barsToPreview(), on: () => state.pgm === BARS_SOURCE || bars.on, prv: () => state.prv === BARS_SOURCE, settings: b => popBars(b) },
   ];
   const byId = id => COMMANDS.find(c => c.id === id);
-  const intercomState = () => !camDesk.mic ? 'toque para ativar' : camDesk.talking ? '● falando' : 'ativo · toque p/ falar';
+  const intercomState = () => !camDesk.mic ? '2 cliques para ativar' : camDesk.talking ? '● falando' : 'ativo · 2 cliques p/ falar';
   function intercomToggle() {
     if (!camDesk.mic) { $('#dtvEnable')?.click(); return true; } // pede o microfone; a página do intercom mostra o resultado
     if ($('#dtvTalk')?.disabled) return false; setDtvTalk(!camDesk.talking); return true;
   }
-  // Duplo clique no MOSAICO: leva às câmeras do multiview, onde cada uma tem o botão M para entrar ou sair do mosaico.
+  // Botão direito no MOSAICO: leva às câmeras do multiview, onde cada uma tem o botão M para entrar ou sair do mosaico.
   function openMosaic() { openWorkspace('operation'); const panel = $('[data-tool=cameras]'); panel?.scrollIntoView({ block: 'center', behavior: 'smooth' }); panel?.classList.add('flash'); setTimeout(() => panel?.classList.remove('flash'), 1600); }
   function openCamCtl() { openWorkspace('operation'); const panel = $('[data-tool=camctl]'); panel?.scrollIntoView({ block: 'center', behavior: 'smooth' }); panel?.classList.add('flash'); setTimeout(() => panel?.classList.remove('flash'), 1600); }
   function openIntercom() { openWorkspace('operation'); const panel = $('[data-tool=intercom]'); panel?.scrollIntoView({ block: 'center', behavior: 'smooth' }); panel?.classList.add('flash'); setTimeout(() => panel?.classList.remove('flash'), 1600); }
@@ -139,6 +139,14 @@
     if (!(col > 20)) return; grid.style.setProperty('--cmd-font', (Math.max(9, Math.min(12.5, col * 0.14)) * cmdLayout.size / 100).toFixed(2) + 'px');
   }
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => fitFont()).observe(grid);
+  // Aviso de um clique só: "2 cliques" aparece no botão por um instante.
+  const DOUBLE_MS = 450, hintTimers = new WeakMap();
+  function hint(b, on) {
+    clearTimeout(hintTimers.get(b));
+    if (!on) { delete b.dataset.hint; return; }
+    b.dataset.hint = '2 cliques';
+    hintTimers.set(b, setTimeout(() => { delete b.dataset.hint; }, 1400));
+  }
   let dragId = null;
   function buildGrid() {
     grid.replaceChildren(); buttons.clear();
@@ -158,11 +166,21 @@
       left.title = 'Move este botão uma posição para trás'; right.title = 'Move este botão uma posição para frente';
       left.addEventListener('click', e => { e.stopPropagation(); nudge(id, -1); }); right.addEventListener('click', e => { e.stopPropagation(); nudge(id, 1); });
       b.append(make('span', 'cmd-name'), make('small', 'cmd-sub'), make('kbd', 'cmd-key'), left, right, wide);
-      // Clique executa (com uma folga curta para reconhecer o duplo clique); teclado (Enter/Espaço no botão) executa na hora.
-      // No modo Personalizar o botão não dispara nada: ele só é arrastado.
-      let timer = null;
-      b.addEventListener('click', e => { if (editingIn(b)) return; if (e.detail === 0) { c.run(); paint(); return; } if (e.detail > 1) return; clearTimeout(timer); timer = setTimeout(() => { timer = null; c.run(); paint(); }, 230); });
-      b.addEventListener('dblclick', e => { e.preventDefault(); clearTimeout(timer); timer = null; if (editingIn(b)) return; c.settings(b); });
+      // 0.53: o comando só dispara com DOIS cliques (ou dois toques), para um toque sem querer não mexer no AR.
+      // Um clique só avisa no botão ("2 cliques"). O botão direito (ou o toque longo na tela de toque) abre os ajustes.
+      // Teclado (Enter/Espaço no botão e os atalhos) dispara na hora. No modo Personalizar o botão não dispara nada.
+      let last = 0;
+      b.addEventListener('click', e => {
+        if (editingIn(b)) return;
+        if (e.detail === 0) { c.run(); paint(); return; }
+        const now = performance.now();
+        // detail 2 é o segundo clique do duplo clique; a conta do tempo cobre a tela de toque que não numera os toques.
+        if (e.detail === 2 || (e.detail === 1 && last && now - last < DOUBLE_MS)) { last = 0; hint(b, false); c.run(); paint(); return; }
+        if (e.detail > 2) return;
+        last = now; hint(b, true);
+      });
+      b.addEventListener('dblclick', e => e.preventDefault());
+      b.addEventListener('contextmenu', e => { e.preventDefault(); if (editingIn(b)) return; last = 0; hint(b, false); c.settings(b); });
       b.addEventListener('dragstart', e => { if (!editingIn(b)) { e.preventDefault(); return; } dragId = id; b.classList.add('cmd-dragging'); try { e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'move'; } catch { /* sem dados */ } });
       b.addEventListener('dragend', () => { dragId = null; b.classList.remove('cmd-dragging'); for (const x of grid.children) x.classList.remove('cmd-drop-before', 'cmd-drop-after'); });
       b.addEventListener('dragover', e => { if (!dragId || dragId === id) return; e.preventDefault(); const r = b.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2; b.classList.toggle('cmd-drop-after', after); b.classList.toggle('cmd-drop-before', !after); });
@@ -187,7 +205,7 @@
       if (c.icon) R.iconLabel(b.querySelector('.cmd-name'), c.icon(), c.name()); else b.querySelector('.cmd-name').textContent = c.name(); b.querySelector('.cmd-sub').textContent = sub;
       const key = keyOf(id); b.querySelector('.cmd-key').textContent = key ? prettyKey(key) : '';
       b.setAttribute('aria-pressed', String(on)); b.dataset.prv = String(prv);
-      b.title = (on ? 'No AR. ' : prv ? 'No PREVIEW. ' : '') + 'Clique: ' + ({ vt: 'leva ao PREVIEW', vtpause: 'pausa o VT no AR / continua', vtstop: 'para o VT e o tira do ar', vtnext: 'com VT no AR troca já para o seguinte; sem VT no AR arma o próximo da playlist', vinheta: 'leva ao PREVIEW', mosaic: 'leva o mosaico das câmeras marcadas com M ao PREVIEW', intercom: 'ativa o intercom; depois abre e fecha o microfone para as câmeras', countdown: 'entra/sai do AR', black: 'leva o PRETO ao PREVIEW (CUT ou AUTO levam ao AR)', bars: 'leva as BARRAS ao PREVIEW (CUT ou AUTO levam ao AR)' }[id] || 'coloca/retira do AR') + '. Duplo clique: ajustes.' + (key ? ' Atalho: ' + prettyKey(key) + '.' : '');
+      b.title = (on ? 'No AR. ' : prv ? 'No PREVIEW. ' : '') + 'Dois cliques: ' + ({ vt: 'leva ao PREVIEW', vtpause: 'pausa o VT no AR / continua', vtstop: 'para o VT e o tira do ar', vtnext: 'com VT no AR troca já para o seguinte; sem VT no AR arma o próximo da playlist', vinheta: 'leva ao PREVIEW', mosaic: 'leva o mosaico das câmeras marcadas com M ao PREVIEW', intercom: 'ativa o intercom; depois abre e fecha o microfone para as câmeras', countdown: 'entra/sai do AR', black: 'leva o PRETO ao PREVIEW (CUT ou AUTO levam ao AR)', bars: 'leva as BARRAS ao PREVIEW (CUT ou AUTO levam ao AR)' }[id] || 'coloca/retira do AR') + '. Botão direito: ajustes.' + (key ? ' Atalho: ' + prettyKey(key) + '.' : '');
     }
   }
   setInterval(paint, 200);
@@ -201,7 +219,7 @@
     populatePipSources(); openWorkspace('ajuste');
     const el = $(selector); if (el) { el.closest('.fx-card')?.scrollIntoView({ block: 'center' }); setTimeout(() => el.focus(), 50); }
   }
-  // 0.50: o que também existe na barra de cima (AJUSTE) abre lá com dois cliques, no ajuste certo, como os atalhos do topo da página.
+  // 0.50: o que também existe na barra de cima (AJUSTE) abre lá com o botão direito (dois cliques até a 0.52), no ajuste certo, como os atalhos do topo da página.
   function openAjuste(label) {
     openWorkspace('ajuste');
     const jump = [...document.querySelectorAll('.ajuste-page .fx-jump button')].find(b => b.textContent.trim() === label);
@@ -228,7 +246,7 @@
   function closePop() { if (pop.hidden) return; pop.hidden = true; popFor?.focus(); popFor = null; }
   document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && e.target !== popFor) closePop(); }, true);
   pop.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); } });
-  // 0.50: tempo, NO AR, pausar e reiniciar da regressiva ficam no ajuste Regressiva (página AJUSTE), aberto com dois cliques no botão.
+  // 0.50: tempo, NO AR, pausar e reiniciar da regressiva ficam no ajuste Regressiva (página AJUSTE), aberto com o botão direito no botão.
   { const card = document.querySelector('.cd-card'), help = card?.querySelector('.cd-help'); R.cdRow.hidden = false; if (help) help.after(R.cdRow); else (card || document.body).append(R.cdRow); }
 
   function note(text) { return make('p', 'cmd-pop-note', text); }
@@ -251,7 +269,7 @@
     tr.value = vinhetaPlayer.transition; tr.onchange = () => { vinhetaPlayer.transition = tr.value; }; how.append(tr);
     syncLoop();
     openPop(b, 'Vinheta', note(vinhetaPlayer.item ? 'Carregada: ' + vinhetaPlayer.item.name + (vinhetaPlayer.item.duration ? ' (' + R.formatClock(Math.round(vinhetaPlayer.item.duration)) + ')' : '') : 'Nenhum vídeo carregado.'), label, aud, loop, end, how,
-      note('Clique em VINHETA para levá-la ao PREVIEW; ela toca quando vai ao AR (CUT/AUTO). Sem loop, a mesa volta sozinha para a câmera; com LOOP ela repete até você cortar para outra fonte.'));
+      note('Dois cliques em VINHETA a levam ao PREVIEW; ela toca quando vai ao AR (CUT/AUTO). Sem loop, a mesa volta sozinha para a câmera; com LOOP ela repete até você cortar para outra fonte.'));
   }
   function popBlack(b) {
     const label = make('label', 'cmd-pop-field', 'Tempo do fade (segundos)'), input = make('input'); input.type = 'number'; input.min = '0'; input.max = '10'; input.step = '0.1'; input.value = String(black.seconds);

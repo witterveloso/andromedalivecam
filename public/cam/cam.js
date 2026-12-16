@@ -291,9 +291,12 @@ function audioConstraints() {
     echoCancellation: noHeadphones, noiseSuppression: false, autoGainControl: false };
 }
 // A imagem acompanha o celular: em pé, sai em pé (9:16, ex. 1080×1920); deitado, sai deitada (16:9, ex. 1920×1080).
+// iPhone e iPad (0.52.1): o pedido vai sempre no sentido do sensor (deitado, ex. 1920×1080) e o próprio Safari gira a imagem
+// junto com o celular. Pedir em pé (1080×1920) fazia o Safari pegar o formato largo do sensor sem girar: com o celular em pé a
+// câmera abria deitada e só ficava vertical depois de girar o celular e voltar (WebKit 323550).
 function videoConstraints(deviceId = q('#lens').value) {
   const [long, short] = q('#resolution').value.split('x').map(Number);
-  const upright = isPortrait();
+  const upright = isPortrait() && !safariRotates();
   const width = upright ? short : long, height = upright ? long : short;
   return {
     width: { ideal: width }, height: { ideal: height }, aspectRatio: { ideal: width / height }, frameRate: { ideal: 30, max: 30 },
@@ -307,6 +310,11 @@ function isPortrait() {
   if (type) return type.startsWith('portrait');
   if (typeof matchMedia === 'function' && matchMedia('(orientation: portrait)').matches) return true;
   return (globalThis.innerHeight || 0) > (globalThis.innerWidth || 0);
+}
+// Safari do iPhone/iPad (no iOS todo navegador usa o motor do Safari): gira sozinho a imagem da câmera conforme o celular.
+function safariRotates() {
+  const nav = (typeof navigator !== 'undefined' && navigator) || {}, ua = String(nav.userAgent || '');
+  return /iPhone|iPad|iPod/.test(ua) || (nav.platform === 'MacIntel' && (nav.maxTouchPoints || 0) > 1);
 }
 
 function showCapabilities() {
@@ -461,18 +469,26 @@ const frameUpright = track => {
   const w = v?.videoWidth || st.width || 0, h = v?.videoHeight || st.height || 0;
   return w && h ? h > w : null;
 };
+// No iPhone o Safari gira o quadro sozinho, alguns instantes depois do giro (ou da abertura): espera até 1,5 s antes de mexer na câmera.
+async function settledUpright(track, upright) {
+  const end = Date.now() + (safariRotates() ? 1500 : 0);
+  let now = frameUpright(track);
+  while (now !== null && now !== upright && Date.now() < end && track.readyState === 'live') { await new Promise(r => setTimeout(r, 150)); now = frameUpright(track); }
+  return now;
+}
 async function followOrientation(opening = false) {
   const track = cam.stream?.getVideoTracks()[0]; if (!track || track.readyState !== 'live') return;
-  const upright = isPortrait(), now = frameUpright(track);
+  const upright = isPortrait(), now = await settledUpright(track, upright);
+  if (cam.stream?.getVideoTracks()[0] !== track) return; // a câmera foi trocada enquanto esperava
   cam.orientation = upright ? 'portrait' : 'landscape';
   if (now === null || now === upright) { if (opening && upright) say('Celular em pé: imagem vertical (9:16) reconhecida automaticamente.', 'info'); return; }
   const c = videoConstraints();
   const ok = await track.applyConstraints({ width: c.width, height: c.height, aspectRatio: c.aspectRatio, frameRate: c.frameRate }).then(() => true, () => false);
   await new Promise(r => setTimeout(r, 250));
-  if (!ok || frameUpright(track) !== upright) { if (!(await reopenVideo(q('#lens').value))) return; }
+  if (!ok || (await settledUpright(track, upright)) !== upright) { if (!(await reopenVideo(q('#lens').value))) return; }
   else { showCapabilities(); await bitrate().catch(() => {}); }
   await new Promise(r => setTimeout(r, 300));
-  const got = frameUpright(cam.stream.getVideoTracks()[0]);
+  const got = cam.stream ? await settledUpright(cam.stream.getVideoTracks()[0], upright) : null;
   if (got !== null && got !== upright) { say('Esta câmera só entrega a imagem ' + (got ? 'em pé' : 'deitada') + ' neste aparelho.', 'warn'); return; }
   say(upright ? 'Celular em pé: imagem vertical (9:16).' : 'Celular deitado: imagem horizontal (16:9).', 'info');
 }
