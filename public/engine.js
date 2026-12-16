@@ -68,6 +68,27 @@
     const pushVideo = (o, data, ms, key) => emit(o, o.mux.video(data, ms, key));
     const pushAudio = (o, data, ms) => emit(o, o.mux.audio(data, ms));
 
+    // CBR de verdade (0.53.1). O codificador do navegador, mesmo em 'constant', entrega quase nada quando a imagem não muda
+    // (arte, regressiva, slide parado): medido 0,3 Mbit/s numa live de 10 Mbit/s. A plataforma vê o fluxo minguar e avisa
+    // "o YouTube não está recebendo vídeo suficiente" (saúde Ruim), e quando a cena volta a mexer o bitrate pula de uma vez
+    // para o máximo, numa internet que não vinha sendo usada. O x264 resolve isso com enchimento (nal-hrd=cbr); aqui é igual:
+    // cada quadro que vem abaixo do orçamento leva uma unidade de enchimento do H.264 (tipo 12, "filler data", que todo
+    // decodificador descarta) até o fluxo médio ficar em PAD_RATIO do bitrate da vez (o Fluxo Adaptativo baixa e o enchimento
+    // acompanha). Um quadro grande (quadro-chave) dá folga aos seguintes, para não somar enchimento em cima de pico.
+    const PAD_RATIO = 0.9;
+    function pad(o, data) {
+      const rate = o.config?.bitrate || o.bitrate || 0; if (!(rate > 0)) return data;
+      const per = rate * PAD_RATIO / 8 / FPS;
+      o.padCredit = Math.max(-per * FPS, Math.min(per * 3, (o.padCredit || 0) + per - data.length));
+      const lenSize = o.desc && o.desc.length > 4 ? (o.desc[4] & 3) + 1 : 4;
+      const extra = Math.floor(o.padCredit); if (extra < lenSize + 2 + 16) return data;
+      const out = new Uint8Array(data.length + extra); out.set(data);
+      const n = extra - lenSize; let at = data.length;
+      for (let k = lenSize - 1; k >= 0; k--) out[at + k] = (n >>> (8 * (lenSize - 1 - k))) & 255; at += lenSize;
+      out[at++] = 0x0c; out.fill(0xff, at, at + n - 2); out[at + n - 2] = 0x80;
+      o.padCredit -= extra; o.padded = (o.padded || 0) + extra; return out;
+    }
+
     function startVideo(o) {
       o.encoder = new VideoEncoder({
         output: (chunk, meta) => {
@@ -81,8 +102,9 @@
           }
           const t = o.sent.get(chunk.timestamp); if (t !== undefined) { o.sent.delete(chunk.timestamp); o.lat.push(now() - t); if (o.lat.length > 60) o.lat.shift(); }
           o.emitted++; o.lastOut = now(); if (key) { o.keys++; o.lastKeyOutTs = chunk.timestamp; }
-          if (!ensureMux(o)) { o.held.push({ data, ms, key }); if (o.held.length > 120) fail('vídeo', 'o áudio não chegou a tempo'); return; }
-          pushVideo(o, data, ms, key);
+          const sent = pad(o, data);
+          if (!ensureMux(o)) { o.held.push({ data: sent, ms, key }); if (o.held.length > 120) fail('vídeo', 'o áudio não chegou a tempo'); return; }
+          pushVideo(o, sent, ms, key);
         },
         error: e => fail('codificador de vídeo (' + o.id + ')', e),
       });
@@ -138,7 +160,9 @@
         if (o.lastSlot >= 0) o.missed += Math.max(0, slot-o.lastSlot-1);
         o.lastSlot = slot;
         // Fila do codificador cheia = computador sem fôlego: descarta este quadro em vez de acumular atraso.
-        if (o.encoder.encodeQueueSize > 3) { o.dropped++; o.forceKey = true; continue; }
+        // 0.53.1: sem quadro-chave forçado aqui. O quadro descartado nunca entrou no codificador, então nenhum quadro seguinte
+        // depende dele; forçar um quadro-chave (o mais pesado de todos) num computador já sem fôlego só gerava mais descarte.
+        if (o.encoder.encodeQueueSize > 3) { o.dropped++; continue; }
         const ts = Math.round(slot * frameMs * 1000);
         let frame; try { frame = new VideoFrame(o.canvas, { timestamp: ts, duration: Math.round(1000000 / FPS) }); } catch (e) { fail('captura de vídeo (' + o.id + ')', e); return; }
         // Quadro-chave a cada 2 s (diretriz das plataformas: nunca acima de 4 s). Além de pedir, confere o que SAIU do codificador:
@@ -164,7 +188,7 @@
         repeated: repeated - last.repeated, repeatedTotal: repeated,
         dropped: dropped - last.dropped, droppedTotal: dropped, audioPackets: audio.samples,
         latencyMs: Math.round(Math.max(0, ...outs.map(o => o.lat.length ? o.lat.reduce((a, b) => a + b, 0) / o.lat.length : 0))),
-        outputs: outs.map(o => ({ id: o.id, bitrate: o.config?.bitrate || o.bitrate, received: o.nextGeneration, frames: o.frames, emitted: o.emitted, missed: o.missed, keys: o.keys, bytes: o.bytes, dropped: o.dropped, repeated: o.repeated, queueDropped: o.queueDropped, encoderQueue: o.encoder?.encodeQueueSize || 0 }))
+        outputs: outs.map(o => ({ id: o.id, bitrate: o.config?.bitrate || o.bitrate, padded: o.padded || 0, received: o.nextGeneration, frames: o.frames, emitted: o.emitted, missed: o.missed, keys: o.keys, bytes: o.bytes, dropped: o.dropped, repeated: o.repeated, queueDropped: o.queueDropped, encoderQueue: o.encoder?.encodeQueueSize || 0 }))
       };
       last = { received, frames, emitted, repeated, dropped, at: t }; return s;
     }
