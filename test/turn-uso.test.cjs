@@ -40,7 +40,8 @@ test('contador de uso: a sessão da câmera fica registrada com o nome da mesa, 
     assert.equal((await cam.ask(port, T.build(0x003, 0x000, tid(), [transport, ...auth], key))).cls, 0x100, 'segunda alocação, sem dados');
     assert.equal((await cam.ask(port, T.build(0x004, 0x000, tid(), [[0x000D, Buffer.alloc(4)], ...auth], key))).cls, 0x100, 'encerrada sem uso');
     assert.equal(srv.usage()['loja-centro'].sessoes, 1, 'alocação de 0 bytes não conta');
-    await new Promise(r => setTimeout(r, 100));
+    // A linha do uso é gravada logo depois do fim da sessão; no Windows do CI isso passou de 100 ms. Espera a linha (até 5 s).
+    for (const end = Date.now() + 5000; Date.now() < end && !(fs.existsSync(usageFile) && fs.readFileSync(usageFile, 'utf8').trim()); ) await new Promise(r => setTimeout(r, 50));
     const line = JSON.parse(fs.readFileSync(usageFile, 'utf8').trim());
     assert.equal(line.mesa, 'loja-centro'); assert.equal(line.via, 'udp'); assert.equal(line.bytesEntrada, 1000); assert.equal(line.bytesSaida, 300);
     // Relatório do servidor (cloud/uso.py) lê o mesmo arquivo.
