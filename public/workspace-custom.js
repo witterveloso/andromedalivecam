@@ -57,9 +57,10 @@
   // Duas telas: comandos, monitores, áudio, corte e VT no monitor principal; câmeras, mixer e intercom na segunda tela.
   duas:{name:'Duas telas · câmeras e mixer na segunda tela',rects:{bus:[0,0,13,18],preview:[13,0,12,18],program:[25,0,12,18],layers:[37,0,11,18],cut:[0,18,48,9],vt:[0,27,30,16],camctl:[30,27,18,16]},second:{cameras:[0,0,48,30],audio:[0,30,28,18],intercom:[28,30,20,18]}},
   grandes:{name:'Monitores grandes',rects:{preview:[0,0,24,26],program:[24,0,24,26],cameras:[0,26,48,13],cut:[0,39,48,9],bus:[0,48,24,11],layers:[24,48,24,11],audio:[0,59,28,18],intercom:[28,59,20,18],vt:[0,77,30,16],camctl:[30,77,18,16]}},
-  // Gravar aula (0.54): perfil para o professor gravar a aula com a tela do computador. O painel Gravar aula fica grande à esquerda
-  // (monitor da aula, captura da tela, layouts e câmera); PREVIEW, PGM, áudio master e Comandos à direita. O resto vai para a gaveta.
-  aula:{name:'Gravar aula · tela do computador e professor',rects:{aula:[0,0,32,48],preview:[32,0,16,12],program:[32,12,16,12],layers:[32,24,16,12],bus:[32,36,16,12]},drawer:['cameras','vt','trilha','audio'],funcoes:['cut','camctl','intercom'],newTo:'drawer'},
+  // Gravar aula (0.55): perfil prático para o professor. O painel Gravar aula fica grande à esquerda (monitor da aula, que já é o
+  // que vai ser gravado, captura e controle da tela, layouts e câmera); à direita só os Comandos, inteiros, e o áudio master.
+  // PREVIEW e PGM ficam na gaveta (o monitor da aula já mostra a imagem final).
+  aula:{name:'Gravar aula · tela do computador e professor',rects:{aula:[0,0,32,48],bus:[32,0,16,36],layers:[32,36,16,12]},drawer:['preview','program','cameras','vt','trilha','audio'],funcoes:['cut','camctl','intercom'],newTo:'drawer'},
  };
  // Painéis que só entram na Operação quando o modelo pede: nos outros modelos ficam em Funções (voltam para a Operação com um toque).
  const OPTIONAL=['aula'];
@@ -265,6 +266,9 @@
   // Quem estava com o Padrão antigo (comandos e áudio empilhados à direita) passa ao Padrão novo; layout mexido pelo operador fica como está.
   const OLD={preview:[0,0,16,22],program:[16,0,16,22],bus:[32,0,16,11],layers:[32,11,16,11]},same=(id,r)=>{const x=byId(id)?.rect;return !!x&&x.x===r[0]&&x.y===r[1]&&x.w===r[2]&&x.h===r[3]};
   if(Object.entries(OLD).every(([id,r])=>same(id,r))){const novo=PRESETS.padrao.rects;for(const id of ['bus','preview','program','layers',...(same('cameras',[0,22,48,17])?['cameras']:[])]){const r=novo[id];byId(id).rect={x:r[0],y:r[1],w:r[2],h:r[3]}}}
+  // 0.55: quem estava com o Gravar aula da 0.54 sem mexer (PREVIEW e PGM apertando os Comandos) passa ao novo, uma vez.
+  const AULA54={aula:[0,0,32,48],preview:[32,0,16,12],program:[32,12,16,12],layers:[32,24,16,12],bus:[32,36,16,12]};
+  if(currentModel==='aula'&&Object.entries(AULA54).every(([id,r])=>same(id,r)))applyPreset('aula');
   // Controle de câmera maior (preview ao lado): quem ainda tem o tamanho antigo do VT e do controle passa ao novo.
   const OLD2={vt:[0,66,30,16],camctl:[30,66,18,16]};if(Object.entries(OLD2).every(([id,r])=>same(id,r))){const novo=PRESETS.padrao.rects;for(const id of ['vt','camctl']){const r=novo[id];byId(id).rect={x:r[0],y:r[1],w:r[2],h:r[3]}}}
   // 0.37: quem usava um modelo pronto sem mexer (Broadcast ou Padrão) passa ao Estúdio uma vez; layout personalizado fica como está.

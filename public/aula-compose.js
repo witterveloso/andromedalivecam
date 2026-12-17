@@ -27,12 +27,13 @@
   const SHAPES = [['redonda', 'Redonda'], ['quadrada', 'Quadrada'], ['retangular', 'Retangular']];
   const CORNERS = [['nw', 'Em cima à esquerda'], ['ne', 'Em cima à direita'], ['sw', 'Embaixo à esquerda'], ['se', 'Embaixo à direita']];
   const BACKGROUNDS = [['marca', 'Gradiente Andromeda'], ['desfoque', 'Tela desfocada'], ['escuro', 'Azul escuro'], ['cor', 'Cor sólida']];
-  const CLICKS = [['zoom', 'Zoom suave'], ['holofote', 'Holofote'], ['nada', 'Nada']];
+  // 0.55: "Controlar a tela" — o clique no monitor vira clique de verdade no slide/programa capturado (programa instalado no Windows).
+  const CLICKS = [['controlar', 'Controlar a tela'], ['zoom', 'Zoom suave'], ['holofote', 'Holofote'], ['nada', 'Nada']];
 
   const DEFAULTS = {
     layout: 'canto', shape: 'redonda', corner: 'se', size: 22, radius: 18, border: 6, borderColor: '#6C4CFF', ring: true,
     shadow: true, mirror: false, camZoom: 100, background: 'marca', bgColor: '#0A0F1D', angle: 24, direction: 'esquerda',
-    float: true, margin: 4, screenRadius: 2, nameOn: false, name: '', subtitle: '', clickAction: 'zoom', zoom: 2,
+    float: true, margin: 4, screenRadius: 2, nameOn: false, name: '', subtitle: '', clickAction: 'controlar', zoom: 2,
     countdown: 3, screenAudio: false, screenVolume: 70,
   };
   const has = (list, v) => list.some(x => (Array.isArray(x) ? x[0] : x.id) === v);
@@ -172,8 +173,10 @@
     const c = crop || { x: 0, y: 0, w: 1, h: 1 };
     return { u: c.x + u * c.w, v: c.y + v * c.h };
   }
-  // Atalho Alt+1…7 (ou Ctrl+Alt+Shift+1…7 com outro programa na frente) → layout.
+  // Atalho 1…7, só o número (ou Ctrl+Alt+Shift+1…7 com outro programa na frente) → layout.
   const layoutForKey = key => LAYOUTS[Number(key) - 1]?.id || null;
+  // 0.55: só o número, sem Alt. 1…7 = layouts, 8 = slide anterior, 9 = próximo slide, 0 = tirar zoom e holofote.
+  const keyAction = key => { const k = String(key); return k === '0' ? 'limpar' : k === '8' ? 'anterior' : k === '9' ? 'proximo' : layoutForKey(k); };
 
-  return { LAYOUTS, SHAPES, CORNERS, BACKGROUNDS, CLICKS, DEFAULTS, normalize, contain, camShape, layout, mix, ease, lerp, tiltStrips, zoomCrop, screenPoint, layoutForKey };
+  return { LAYOUTS, SHAPES, CORNERS, BACKGROUNDS, CLICKS, DEFAULTS, normalize, contain, camShape, layout, mix, ease, lerp, tiltStrips, zoomCrop, screenPoint, layoutForKey, keyAction };
 });

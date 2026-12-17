@@ -19,7 +19,10 @@ test('troca de layout é suave: o meio do caminho fica entre os dois',()=>{const
  assert(m.cam.w>a.cam.w&&m.cam.w<b.cam.w);assert.equal(A.ease(0),0);assert.equal(A.ease(1),1);assert.deepEqual(A.mix(a,b,1),b)});
 test('zoom no ponto clicado não sai da imagem e o clique volta para a imagem da tela',()=>{const c=A.zoomCrop(.98,.02,2);assert.deepEqual(c,{x:.5,y:0,w:.5,h:.5});assert.deepEqual(A.zoomCrop(.5,.5,1),{x:0,y:0,w:1,h:1});
  const rect={x:100,y:100,w:800,h:450,alpha:1};assert.deepEqual(A.screenPoint(500,325,rect),{u:.5,v:.5});assert.equal(A.screenPoint(50,50,rect),null);assert.deepEqual(A.screenPoint(500,325,rect,c),{u:.75,v:.25})});
-test('atalhos Alt+1…7 seguem a ordem dos botões',()=>{assert.deepEqual(['1','2','3','4','5','6','7'].map(A.layoutForKey),A.LAYOUTS.map(l=>l.id));assert.equal(A.layoutForKey('8'),null)});
+test('atalhos 1…7 (só o número) seguem a ordem dos botões; 8 e 9 passam o slide; 0 limpa',()=>{assert.deepEqual(['1','2','3','4','5','6','7'].map(A.layoutForKey),A.LAYOUTS.map(l=>l.id));assert.equal(A.layoutForKey('8'),null);
+ assert.deepEqual(['1','7','8','9','0'].map(A.keyAction),[A.LAYOUTS[0].id,A.LAYOUTS[6].id,'anterior','proximo','limpar']);assert.equal(A.keyAction('x'),null)});
+test('clique no monitor controla a tela por padrão, e as opções antigas continuam valendo',()=>{assert.equal(A.CLICKS[0][0],'controlar');assert.equal(A.normalize({}).clickAction,'controlar');
+ for(const v of ['zoom','holofote','nada','controlar'])assert.equal(A.normalize({clickAction:v}).clickAction,v);assert.equal(A.normalize({clickAction:'outro'}).clickAction,'controlar')});
 
 test('servidor entrega os arquivos do Gravar aula e tudo que o index.html pede', () => {
   const fs = require('node:fs'); const path = require('node:path');

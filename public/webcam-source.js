@@ -45,12 +45,16 @@
   const describe = (s, audio) => 'Webcam local · ' + (s.width && s.height ? s.width + '×' + s.height + ' (' + label(s) + ')' : 'imagem real') + (s.frameRate ? ' · ' + Math.round(s.frameRate) + ' fps' : '') +
     ' · ' + (audio ? (audio.own ? 'áudio da webcam' : 'áudio: ' + (audio.name || 'microfone padrão')) + ' no Mixer' : 'sem áudio (nenhum microfone liberado)');
 
-  async function open(slot) {
+  // 0.55: qualquer câmera do computador (webcam, câmera USB, placa de captura HDMI/SDI): o operador escolhe pelo nome.
+  async function list() {
+    try { return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput').map((d, i) => ({ id: d.deviceId, name: d.label || 'Câmera ' + (i + 1) })); } catch { return []; }
+  }
+  async function open(slot, opts = {}) {
     const row = document.getElementById('mediaRow' + slot), select = row?.querySelector('.webcam-res');
     let video, audio;
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw Error('Abra em localhost/HTTPS ou em um navegador que permita câmera neste arquivo.');
-      const vs = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 30 } }, audio: false });
+      const vs = await navigator.mediaDevices.getUserMedia({ video: { ...(opts.deviceId ? { deviceId: { exact: opts.deviceId } } : {}), width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 30 } }, audio: false });
       video = vs.getVideoTracks()[0];
       const cap = capacity(video), choice = load()[slot] || '1080';
       if (select) { select.hidden = !cap.can4k; select.value = cap.can4k ? choice : '1080'; }
@@ -58,13 +62,15 @@
       audio = await webcamAudio(video);
       const stream = new MediaStream([video, ...(audio ? [audio.track] : [])]);
       const el = document.createElement('video'); el.muted = true; el.playsInline = true; el.srcObject = stream; await el.play();
-      disposeMedia(slot); media[slot] = { element: el, url: null, webcam: true, webcamCap: cap, webcamAudio: audio && { own: audio.own, name: audio.name } }; cams[slot].conn = true; sync();
+      disposeMedia(slot); media[slot] = { element: el, url: null, webcam: true, webcamDevice: video.getSettings?.().deviceId || opts.deviceId || '', webcamName: video.label || '', webcamCap: cap, webcamAudio: audio && { own: audio.own, name: audio.name } }; cams[slot].conn = true; sync();
       mediaStatus(slot, describe(settings, audio));
-      log(sources[slot] + ' usando webcam local ' + label(settings) + (audio ? ' com áudio' : ''));
+      log(sources[slot] + ' usando ' + (video.label || 'webcam local') + ' '  + label(settings) + (audio ? ' com áudio' : ''));
       window.audioMixer?.scan?.();
+      return true;
     } catch (e) {
       video?.stop(); audio?.track.stop();
       mediaStatus(slot, 'Webcam indisponível: ' + e.message);
+      return false;
     }
   }
   // Trocar 1080p ↔ 4K com a webcam no ar: muda na hora, sem reabrir (nem cortar o som).
@@ -86,5 +92,5 @@
     const box = document.createElement('span'); box.className = 'webcam-box'; btn.before(box); box.append(btn, select);
     btn.onclick = () => open(slot);
   }
-  window.andromedaWebcam = { open, setResolution, capacity, target };
+  window.andromedaWebcam = { open, list, setResolution, capacity, target };
 })();

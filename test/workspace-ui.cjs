@@ -230,7 +230,8 @@ console.log('PASS: remote control applies PRV/CUT through the desk buttons and r
 {const presets=[...q('#layoutPreset').options].map(o=>o.value);assert(presets.includes('aula'),'preset Gravar aula');
 const sel=q('#layoutPreset');sel.value='aula';sel.dispatchEvent(new w.Event('change'));
 const it=id=>JSON.parse(w.localStorage.getItem('andromeda.workspace.black-piano.v1')).items.find(i=>i.id===id);
-assert.equal(it('aula').page,'operation','Gravar aula takes the big area');assert.deepEqual(it('aula').rect,{x:0,y:0,w:32,h:48});assert.equal(it('cameras').page,'drawer','cameras wait in the drawer');assert.equal(it('program').page,'operation');
+assert.equal(it('aula').page,'operation','Gravar aula takes the big area');assert.deepEqual(it('aula').rect,{x:0,y:0,w:32,h:48});assert.equal(it('cameras').page,'drawer','cameras wait in the drawer');assert.equal(it('program').page,'drawer','PGM waits in the drawer (the lesson monitor is the final image)');assert.equal(it('preview').page,'drawer','PREVIEW waits in the drawer');
+assert.equal(it('bus').page,'operation','Comandos stay on screen');assert.deepEqual(it('bus').rect,{x:32,y:0,w:16,h:36},'Comandos get the whole right column');assert.equal(it('layers').page,'operation','audio master stays');
 const panel=q('[data-tool=aula] .aula-panel');assert(panel,'aula panel inside its dock');assert(panel.querySelector('#aulaMonitor canvas'),'live lesson monitor');
 assert.deepEqual([...panel.querySelectorAll('.aula-layouts button')].map(b=>b.dataset.v),['canto','tela','professor','lado','diagonal','notebook','destaque']);
 assert.deepEqual([...panel.querySelectorAll('[data-k=shape] button')].map(b=>b.textContent),['Redonda','Quadrada','Retangular']);
@@ -238,11 +239,18 @@ const aula=w.andromedaAula;assert.equal(aula.active(),false,'off until the teach
 const slot=aula.attach();const el=vm.runInContext('media['+slot+'].element',ctx);assert.equal(el,aula.canvas,'lesson becomes a desk input');assert.equal(el.videoWidth,1920);assert.equal(el.videoHeight,1080);assert(aula.active());
 const teacher=Number(q('#aulaTeacher').value);assert.notEqual(teacher,slot,'teacher camera and lesson input differ');assert.equal(w.document.querySelectorAll('.source-strip:not(.aux-strip)')[teacher].querySelector('select').value,'on','teacher voice stays ON in the mixer');
 panel.querySelector('[data-k=shape] [data-v=retangular]').click();assert.equal(aula.settings().shape,'retangular');assert(panel.querySelector('[data-k=shape] [data-v=retangular]').classList.contains('on'));
-w.dispatchEvent(new w.KeyboardEvent('keydown',{key:'5',code:'Digit5',altKey:true,bubbles:true,cancelable:true}));assert.equal(aula.settings().layout,'diagonal','Alt+5: diagonal 3D');
+const pgmBefore=vm.runInContext('state.pgm',ctx);const k5=new w.KeyboardEvent('keydown',{key:'5',code:'Digit5',bubbles:true,cancelable:true});w.dispatchEvent(k5);assert.equal(aula.settings().layout,'diagonal','5 (no Alt): diagonal 3D');assert(k5.defaultPrevented,'number key taken by the lesson');assert.equal(vm.runInContext('state.pgm',ctx),pgmBefore,'5 did not send a camera to AIR');
+w.dispatchEvent(new w.KeyboardEvent('keydown',{key:'7',code:'Numpad7',bubbles:true,cancelable:true}));assert.equal(aula.settings().layout,'destaque','numpad 7');
+{const inp=panel.querySelector('[data-k=name]');const kt=new w.KeyboardEvent('keydown',{key:'3',code:'Digit3',bubbles:true,cancelable:true});inp.dispatchEvent(kt);assert.equal(aula.settings().layout,'destaque','typing a digit in a field does not change the layout');}
+assert.equal(panel.querySelector('.aula-layouts button kbd').textContent,'1','buttons show the plain number');
+assert(panel.querySelector('#aulaNext')&&panel.querySelector('#aulaPrev'),'next/previous slide buttons');assert.equal(aula.settings().clickAction,'controlar','click on the monitor controls the screen by default');
+assert.deepEqual([...panel.querySelectorAll('[data-k=clickAction] button')].map(b=>b.dataset.v),['controlar','zoom','holofote','nada']);
+{const cam=panel.querySelector('#aulaCam');const vals=[...cam.querySelectorAll('option')].map(o=>o.value);assert(vals.includes('convidar'),'teacher camera: connect an Andrômeda Cam');assert(vals.includes('procurar')||vals.some(v=>v.startsWith('dev:')),'teacher camera: computer cameras (USB, capture card)');
+ assert([...cam.querySelectorAll('optgroup')].map(g=>g.label).some(l=>/USB/.test(l)),'group names USB and capture cards');}
 assert.equal(aula.hotkey('2'),true);assert.equal(aula.settings().layout,'tela');aula.draw();
 const size=panel.querySelector('[data-k=size]');size.value='35';size.dispatchEvent(new w.Event('input',{bubbles:true}));assert.equal(aula.settings().size,35);
 assert.equal(JSON.parse(w.localStorage.getItem('andromeda.aula.v1')).settings.layout,'tela','settings saved');
 aula.detach();assert.equal(aula.active(),false);assert.notEqual(vm.runInContext('media['+slot+'].element',ctx),aula.canvas,'input released');
 sel.value='estudio';sel.dispatchEvent(new w.Event('change'));assert.equal(it('aula').page,'effects','other models keep Gravar aula in Funções');}
-console.log('PASS: Gravar aula profile: preset, lesson input, teacher audio ON, camera shapes, Alt+1…7 layouts, saved settings');
+console.log('PASS: Gravar aula profile: preset (Comandos in the right column, no PREVIEW/PGM), lesson input, teacher audio ON, camera shapes, plain 1…7 layouts, teacher camera picker, saved settings');
 console.log('PASS: all application scripts load; second screen (two monitors) ready; Preview left / PGM right; audio attached; 15 tool panels; partial transition; both T-bar directions; AUTO lock; free layout: size, position, page, no overlap, edit mode');dom.window.close();
