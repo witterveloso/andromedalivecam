@@ -48,7 +48,7 @@
     '<span class="cmd-hint">Arraste um botão para trocar de lugar, ou use ‹ › · ⇔ deixa o botão largo</span>';
   for (let n = 2; n <= 8; n++) tools.querySelector('.cmd-cols select').add(new Option(String(n), String(n)));
   // Estilos modernos dos botões (Comandos e Master). "Clássico" é o visual de antes.
-  const BUTTON_STYLES = [['vidro', 'Vidro'], ['neon', 'Neon'], ['console', 'Console (tecla com LED)'], ['solido', 'Sólido'], ['classico', 'Clássico']];
+  const BUTTON_STYLES = [['vidro', 'Vidro'], ['neon', 'Neon'], ['console', 'Console (tecla com LED)'], ['solido', 'Sólido'], ['classico', 'Clássico'], ['corte', 'Mesa de corte (teclas iluminadas)']];
   for (const [v, t] of BUTTON_STYLES) tools.querySelector('.cmd-style select').add(new Option(t, v));
   bus.append(tools, grid);
   // O modo de mover os botões dos Comandos é o do Personalizar (arrastar, ‹ › e a barra de tamanho). Sem botão no painel.
