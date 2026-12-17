@@ -1,3 +1,41 @@
+# Andrômeda Live 0.53.1: transmissão em CBR de verdade (o YouTube recebe o fluxo inteiro)
+
+Pedido do dono do produto, com a tela do YouTube Studio mostrando saúde **Ruim** e o aviso "O YouTube não está recebendo
+vídeo suficiente para manter um stream contínuo": "encontre, corrija e torne essa plataforma uma ferramenta profissional
+de transmissão".
+
+## O que estava errado
+
+A mesa codifica a imagem uma vez só, no próprio computador (motor próprio, com a placa de vídeo), e o Distribuidor
+repassa essa mesma cópia para todas as plataformas. Isso estava certo. O erro estava no tamanho do fluxo: com a imagem
+parada (arte, regressiva, slide), o codificador do navegador entregava quase nada, mesmo no modo "bitrate constante".
+Medido na bancada: **0,3 Mbit/s numa live configurada para 6 Mbit/s**. O YouTube vê o fluxo minguar, marca a saúde como
+Ruim e avisa que não recebe vídeo suficiente. Quando a cena volta a mexer, o bitrate pula de uma vez para o máximo, numa
+internet que não vinha sendo usada.
+
+O 9:16 (Instagram/TikTok) não tinha o problema porque é feito pelo x264, que já completa o fluxo até o bitrate (CBR com
+enchimento, como o OBS e os codificadores de broadcast).
+
+## A correção
+
+- **CBR de verdade no motor da mesa:** quando um quadro sai abaixo do orçamento, ele leva junto uma unidade de enchimento do
+  próprio H.264 ("filler data"), que todo decodificador ignora. O fluxo fica constante em cerca de 90% do bitrate escolhido,
+  com a cena parada ou em movimento. Medido na bancada, com as 6 plataformas pelo Distribuidor: de 0,3 para 5,4 Mbit/s
+  em 6 Mbit/s, 30 q/s, sem nenhuma parada na chegada e decodificando sem erro.
+- **O Fluxo Adaptativo continua mandando:** se a internet de envio cai, o bitrate desce e o enchimento desce junto.
+  Os testes de internet fraca (4,5 Mbit/s) e oscilando (10 → 3,8 → 10 Mbit/s) passam.
+- **Menos quadros-chave à toa:** quando o computador ficava sem fôlego e descartava um quadro, a mesa forçava um
+  quadro-chave, o quadro mais pesado de todos, o que gerava mais descarte. Esse quadro-chave não era necessário e saiu.
+- **Bancada nova:** o teste das 6 plataformas agora mede a chegada como a plataforma vê (ritmo da imagem contra o relógio,
+  paradas e atraso) e confere que o fluxo fica perto do bitrate escolhido. Também roda com o Distribuidor preso a um
+  núcleo só, como o servidor KVM 1: as 6 plataformas, com o 9:16 criado lá, chegaram em tempo real.
+
+## Para atualizar
+
+Instale o Andrômeda Live 0.53.1 no computador da mesa. O servidor não precisa de atualização para esta correção.
+
+---
+
 # Andrômeda Live 0.53: câmeras IP (RTSP) na mesa
 
 Pedido do dono do produto: "tem uma câmera conectada na rede via IP, ou na internet, temos condições de receber? Por exemplo,
