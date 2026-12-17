@@ -5,7 +5,7 @@
  * - A janela não reduz quadros quando fica atrás de outra ou minimizada.
  * - Logs e licença ficam na pasta de dados do usuário (a instalação é só leitura).
  */
-const { app, BrowserWindow, Menu, dialog, powerSaveBlocker, session, shell, screen } = require('electron');
+const { app, BrowserWindow, Menu, dialog, powerSaveBlocker, session, shell, screen, desktopCapturer, globalShortcut } = require('electron');
 const fs = require('node:fs'), path = require('node:path');
 
 // Porta da mesa: 3180. Se outro programa deste computador já usa a 3180, a mesa abre na seguinte livre (3190, 3200…),
@@ -144,6 +144,50 @@ function allowMedia() {
   const allowed = new Set(['media', 'fullscreen', 'clipboard-sanitized-write', 'wakeLock', 'speaker-selection']);
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => callback(allowed.has(permission) && trusted(details.requestingUrl || contents.getURL())));
   session.defaultSession.setPermissionCheckHandler((contents, permission, origin) => allowed.has(permission) && trusted(origin));
+  allowScreenCapture(trusted);
+}
+
+// GRAVAR AULA (0.54): a mesa pede a tela com getDisplayMedia. No macOS recente aparece o seletor do sistema; nos outros, um menu
+// com os monitores e as janelas abertas (sem a própria mesa, para não virar um espelho infinito). Som do computador: no Windows
+// vem do sistema todo (loopback). Só a página da mesa pode pedir, e só depois de um clique do operador.
+function allowScreenCapture(trusted) {
+  if (typeof session.defaultSession.setDisplayMediaRequestHandler !== 'function') return;
+  session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
+    let answered = false; const answer = streams => { if (answered) return; answered = true; try { callback(streams); } catch { /* pedido já encerrado */ } };
+    try {
+      if (!trusted(request.securityOrigin || request.frame?.url) || !request.videoRequested) return answer({});
+      const own = win && !win.isDestroyed() ? win.getMediaSourceId() : '';
+      const list = (await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } })).filter(src => src.id !== own && src.name);
+      const screens = list.filter(src => src.id.startsWith('screen:')), windows = list.filter(src => src.id.startsWith('window:'));
+      const pick = src => answer({ video: src, ...(request.audioRequested && process.platform === 'win32' ? { audio: 'loopback' } : {}) });
+      if (!screens.length && !windows.length) return answer({});
+      if (screens.length === 1 && !windows.length) return pick(screens[0]);
+      const items = [{ label: 'O que a aula vai mostrar?', enabled: false }, { type: 'separator' },
+        ...screens.map((src, i) => ({ label: screens.length > 1 ? 'Monitor ' + (i + 1) + (src.name && !/^(Screen|Entire screen|Tela)/i.test(src.name) ? ' · ' + src.name : '') : 'Tela inteira', click: () => pick(src) })),
+        ...(windows.length ? [{ type: 'separator' }, { label: 'Uma janela', submenu: windows.slice(0, 40).map(src => ({ label: src.name.slice(0, 80), click: () => pick(src) })) }] : [])];
+      Menu.buildFromTemplate(items).popup({ window: win, callback: () => setTimeout(() => answer({}), 300) });
+    } catch { answer({}); }
+  }, { useSystemPicker: true });
+}
+
+// Atalhos da aula com outro programa na frente (PowerPoint, navegador em tela cheia): Ctrl+Alt+Shift+1…7 trocam o layout e
+// Ctrl+Alt+Shift+0 tira o zoom. Ficam registrados só enquanto a aula está ligada na mesa, para não roubar teclas de ninguém.
+function watchLessonKeys() {
+  const keys = ['0', '1', '2', '3', '4', '5', '6', '7'];
+  let on = false;
+  const set = want => {
+    if (want === on) return; on = want;
+    for (const k of keys) {
+      const accel = 'CommandOrControl+Alt+Shift+' + k;
+      try { if (want) globalShortcut.register(accel, () => win?.webContents.executeJavaScript('window.andromedaAula?.hotkey(' + JSON.stringify(k) + ')').catch(() => {})); else globalShortcut.unregister(accel); } catch { /* atalho em uso */ }
+    }
+  };
+  const timer = setInterval(async () => {
+    if (!win || win.isDestroyed()) { set(false); return; }
+    try { set(!!(await win.webContents.executeJavaScript('!!(window.andromedaAula && window.andromedaAula.active())'))); } catch { /* página recarregando */ }
+  }, 2000);
+  timer.unref?.();
+  app.on('will-quit', () => { clearInterval(timer); set(false); });
 }
 
 function createWindow() {
@@ -229,4 +273,5 @@ app.whenReady().then(async () => {
   if (!bridge) return;
   if (!smoke) powerSaveBlocker.start('prevent-display-sleep');
   createWindow();
+  if (!smoke) watchLessonKeys();
 }).catch(e => fatal('Não foi possível abrir o Andrômeda Live', e.message));
