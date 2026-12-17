@@ -56,3 +56,20 @@
 .aula-text input { flex: 1; min-width: 0; }
 .aula-panel .off { opacity: .45; }
 .aula-panel .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* 0.55: controle da tela (passar slide, clique no slide), câmera do professor e convite da Andrômeda Cam. */
+.aula-monitor:focus-visible { outline: 2px solid var(--aula-indigo); outline-offset: 2px; }
+.aula-panel[data-state="on"] .aula-monitor canvas { cursor: pointer; }
+.aula-control button { display: inline-flex; gap: 8px; align-items: center; }
+.aula-control #aulaNext, .aula-control #aulaPrev { min-height: 38px; font-size: 13px; }
+.aula-control kbd { font: 10px var(--d-mono, monospace); opacity: .75; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; }
+.aula-ctl { flex: 1 1 200px; min-width: 0; font-size: 11px; color: var(--d-faint, #7078a6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aula-ctl[data-on="true"] { color: var(--d-pvw-text, #5fe39c); }
+.aula-cam { flex: 1 1 260px; min-width: 0; }
+.aula-cam select { flex: 1; min-width: 0; max-width: 100%; }
+.aula-invite { display: grid; grid-template-columns: 132px 1fr; gap: 12px; align-items: start; padding: 10px; border: 1px solid var(--aula-indigo); border-radius: var(--d-r-sm, 8px); background: rgba(108, 76, 255, .10); }
+.aula-invite[hidden] { display: none; }
+.aula-invite canvas { width: 132px; height: 132px; border-radius: 6px; background: #fff; image-rendering: pixelated; }
+.aula-invite-text { display: grid; gap: 6px; min-width: 0; font-size: 12px; color: var(--d-muted, #a9b0d2); }
+.aula-invite-text b { color: var(--d-text, #e6e8f2); }
+.aula-invite-text input { width: 100%; min-height: 30px; background: var(--d-inset, #070a1e); color: inherit; border: 1px solid var(--d-line, #1b2250); border-radius: 6px; padding: 0 8px; font: inherit; font-size: 11px; }
+.aula-invite a { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: var(--d-r-sm, 8px); background: #128C7E; color: #fff; font-size: 12px; font-weight: 700; text-decoration: none; }

@@ -569,7 +569,10 @@
   function paintFooter() {
     const span = $$('.sim-footer span').find(el => /Atalhos/.test(el.textContent)); if (!span) return;
     const k = id => keymap[id] ? prettyKey(keymap[id]) : null;
-    span.textContent = 'Atalhos: ' + [[k('cam0') && k('cam8') ? k('cam0') + '–' + k('cam8') : null, 'câmera no AR'], [k('cut'), 'CUT'], [k('auto'), 'AUTO'], [k('black'), 'BLACK'], [k('bars'), 'BARRAS'], ['Esc', 'Operação']].filter(([key]) => key).map(([key, what]) => key + ' ' + what).join(' · ') + ' · troque em Personalizar';
+    // Gravar aula ligada (0.55): os números são da aula (layouts, passar slide), não mandam câmeras ao AR.
+    const lesson = window.andromedaAula?.active?.();
+    const text = 'Atalhos: ' + [lesson ? ['1–7', 'layout da aula · 8/9 slide · 0 tira o zoom'] : [k('cam0') && k('cam8') ? k('cam0') + '–' + k('cam8') : null, 'câmera no AR'], [k('cut'), 'CUT'], [k('auto'), 'AUTO'], [k('black'), 'BLACK'], [k('bars'), 'BARRAS'], ['Esc', 'Operação']].filter(([key]) => key).map(([key, what]) => key + ' ' + what).join(' · ') + ' · troque em Personalizar';
+    if (span.textContent !== text) span.textContent = text;
   }
   const basePaint = paint; paint = function () { basePaint(); paintFooter(); };
   buildGrid(); sync();

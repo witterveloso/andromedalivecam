@@ -7,6 +7,8 @@
  */
 const { app, BrowserWindow, Menu, dialog, powerSaveBlocker, session, shell, screen, desktopCapturer, globalShortcut } = require('electron');
 const fs = require('node:fs'), path = require('node:path');
+// Gravar aula (0.55): clique, rodinha e teclas de slide da mesa chegam à janela capturada (só no Windows).
+const screenControl = require('../controle-tela.cjs').createScreenControl();
 
 // Porta da mesa: 3180. Se outro programa deste computador já usa a 3180, a mesa abre na seguinte livre (3190, 3200…),
 // em vez de não abrir. (O próprio Andrômeda Live aberto duas vezes é barrado antes, pela instância única.)
@@ -159,7 +161,7 @@ function allowScreenCapture(trusted) {
       const own = win && !win.isDestroyed() ? win.getMediaSourceId() : '';
       const list = (await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } })).filter(src => src.id !== own && src.name);
       const screens = list.filter(src => src.id.startsWith('screen:')), windows = list.filter(src => src.id.startsWith('window:'));
-      const pick = src => answer({ video: src, ...(request.audioRequested && process.platform === 'win32' ? { audio: 'loopback' } : {}) });
+      const pick = src => { aimControl(src); answer({ video: src, ...(request.audioRequested && process.platform === 'win32' ? { audio: 'loopback' } : {}) }); };
       if (!screens.length && !windows.length) return answer({});
       if (screens.length === 1 && !windows.length) return pick(screens[0]);
       const items = [{ label: 'O que a aula vai mostrar?', enabled: false }, { type: 'separator' },
@@ -170,10 +172,23 @@ function allowScreenCapture(trusted) {
   }, { useSystemPicker: true });
 }
 
-// Atalhos da aula com outro programa na frente (PowerPoint, navegador em tela cheia): Ctrl+Alt+Shift+1…7 trocam o layout e
-// Ctrl+Alt+Shift+0 tira o zoom. Ficam registrados só enquanto a aula está ligada na mesa, para não roubar teclas de ninguém.
+// O que foi capturado vira o alvo do controle da tela: a janela (pelo identificador dela) ou o monitor (pelos limites em pixels reais).
+function aimControl(src) {
+  let bounds = null;
+  if (src.id.startsWith('screen:')) {
+    const d = screen.getAllDisplays().find(x => String(x.id) === String(src.display_id)) || (screen.getAllDisplays().length === 1 ? screen.getPrimaryDisplay() : null);
+    if (d) { const r = process.platform === 'win32' && screen.dipToScreenRect ? screen.dipToScreenRect(null, d.bounds) : d.bounds; bounds = [r.x, r.y, r.x + r.width, r.y + r.height]; }
+  }
+  screenControl.setTarget(src, bounds);
+}
+function ownHandle(w) {
+  try { const h = w.getNativeWindowHandle(); return h.length >= 8 ? h.readBigUInt64LE(0).toString() : String(h.readUInt32LE(0)); } catch { return null; }
+}
+
+// Atalhos da aula com outro programa na frente (PowerPoint, navegador em tela cheia): Ctrl+Alt+Shift+1…7 trocam o layout,
+// Ctrl+Alt+Shift+8 e 9 voltam e passam o slide e Ctrl+Alt+Shift+0 tira o zoom. Ficam registrados só enquanto a aula está ligada na mesa, para não roubar teclas de ninguém.
 function watchLessonKeys() {
-  const keys = ['0', '1', '2', '3', '4', '5', '6', '7'];
+  const keys = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
   let on = false;
   const set = want => {
     if (want === on) return; on = want;
@@ -197,6 +212,7 @@ function createWindow() {
     webPreferences: { backgroundThrottling: false, contextIsolation: true, sandbox: true, spellcheck: false, devTools: !app.isPackaged }, // instalado: sem console de desenvolvedor
   });
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
+  screenControl.setOwnWindow(ownHandle(win));
 
   const contents = win.webContents;
   // "Visualizar saída PGM" abre uma janela em branco que a mesa preenche; links externos vão para o navegador.
@@ -263,7 +279,7 @@ async function checkPage() {
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.on('before-quit', event => { closeGuard.handleBeforeQuit(event); if (!event.defaultPrevented) closing = true; });
-app.on('window-all-closed', () => { bridge?.shutdown(); app.quit(); });
+app.on('window-all-closed', () => { screenControl.close(); bridge?.shutdown(); app.quit(); });
 if (smoke) setTimeout(() => report({ ok: false, error: 'tempo esgotado' }), 90000).unref();
 
 app.whenReady().then(async () => {
@@ -271,6 +287,7 @@ app.whenReady().then(async () => {
   allowMedia();
   await startService();
   if (!bridge) return;
+  bridge.setScreenControl?.(screenControl);
   if (!smoke) powerSaveBlocker.start('prevent-display-sleep');
   createWindow();
   if (!smoke) watchLessonKeys();
