@@ -14,45 +14,48 @@ ipPanel.innerHTML='<div style="flex-basis:100%"><strong>Câmeras IP (RTSP) · c�
  +'<p>Intelbras e Dahua: <code>rtsp://IP:554/cam/realmonitor?channel=1&amp;subtype=0</code> · Hikvision: <code>rtsp://IP:554/Streaming/Channels/101</code> · outras: veja “RTSP” no menu de rede da câmera.</p>'
  +'<p>A câmera precisa estar na mesma rede deste computador ou, pela internet, com a porta RTSP aberta no roteador do local (ou endereço DDNS). A imagem chega em até 1920×1080 e 30 q/s, com o som da câmera; se a câmera cair, a mesa reconecta sozinha.</p>'
  +'<p style="color:#acaec3">A senha fica só na memória do programa: não é gravada neste computador nem nos registros. Câmeras IP e entradas Blackmagic somam até 8 entradas de rede.</p></div>';
-bmPanel.after(ipPanel);for(let i=0;i<10;i++)$('#ipSlot').add(new Option('CAM '+(i+1),i));
-const ipSlot=()=>Number($('#ipSlot').value);
+// Os campos são buscados dentro do próprio painel: o relógio de 1 s continua certo mesmo no instante em que o Personalizar
+// tira o painel da página para mudar de lugar (antes: "Cannot read properties of null (reading 'value')").
+const ipEl=s=>ipPanel.querySelector(s)||document.querySelector(s);
+bmPanel.after(ipPanel);for(let i=0;i<10;i++)ipEl('#ipSlot').add(new Option('CAM '+(i+1),i));
+const ipSlot=()=>Number(ipEl('#ipSlot').value);
 const ip={pending:false,typedFor:null};
 const IP_STORE='andromeda.cameraIp.v1';
 function ipSaved(){try{return JSON.parse(localStorage.getItem(IP_STORE)||'{}')||{}}catch{return {}}}
 function ipRemember(slot,url,user){try{const all=ipSaved();all[slot]={url,user};localStorage.setItem(IP_STORE,JSON.stringify(all))}catch{/* sem armazenamento: só não lembra */}}
-function ipMessage(t){$('#ipStatus').textContent=t}
+function ipMessage(t){ipEl('#ipStatus').textContent=t}
 // Endereço colado com usuário e senha (rtsp://admin:senha@IP/...): separa nos campos, para a senha não ficar à vista no endereço.
-function ipSplitCredentials(){const field=$('#ipUrl');let u;try{u=new URL(field.value.trim())}catch{return}if(!/^rtsps?:$/.test(u.protocol)||(!u.username&&!u.password))return;
- const dec=v=>{try{return decodeURIComponent(v)}catch{return v}};if(u.username)$('#ipUser').value=dec(u.username);if(u.password)$('#ipPass').value=dec(u.password);u.username='';u.password='';field.value=u.toString();}
-$('#ipUrl').addEventListener('change',ipSplitCredentials);$('#ipUrl').addEventListener('paste',()=>setTimeout(ipSplitCredentials,0));
+function ipSplitCredentials(){const field=ipEl('#ipUrl');let u;try{u=new URL(field.value.trim())}catch{return}if(!/^rtsps?:$/.test(u.protocol)||(!u.username&&!u.password))return;
+ const dec=v=>{try{return decodeURIComponent(v)}catch{return v}};if(u.username)ipEl('#ipUser').value=dec(u.username);if(u.password)ipEl('#ipPass').value=dec(u.password);u.username='';u.password='';field.value=u.toString();}
+ipEl('#ipUrl').addEventListener('change',ipSplitCredentials);ipEl('#ipUrl').addEventListener('paste',()=>setTimeout(ipSplitCredentials,0));
 function ipFill(slot){const st=bm.inputs[slot]?.status,saved=ipSaved()[slot];
- if(st?.mode==='rtsp'&&st.rtsp){$('#ipUrl').value=st.rtsp.address;$('#ipUser').value=st.rtsp.user||'';$('#ipPass').value='';$('#ipPass').placeholder=st.rtsp.hasPassword?'guardada no programa':''}
- else{$('#ipUrl').value=saved?.url||'';$('#ipUser').value=saved?.user||'';$('#ipPass').value='';$('#ipPass').placeholder=''}
+ if(st?.mode==='rtsp'&&st.rtsp){ipEl('#ipUrl').value=st.rtsp.address;ipEl('#ipUser').value=st.rtsp.user||'';ipEl('#ipPass').value='';ipEl('#ipPass').placeholder=st.rtsp.hasPassword?'guardada no programa':''}
+ else{ipEl('#ipUrl').value=saved?.url||'';ipEl('#ipUser').value=saved?.user||'';ipEl('#ipPass').value='';ipEl('#ipPass').placeholder=''}
  ip.typedFor=slot;}
-$('#ipSlot').onchange=()=>{ipFill(ipSlot());ipPaint()};
+ipEl('#ipSlot').onchange=()=>{ipFill(ipSlot());ipPaint()};
 function ipDescribe(st){
  if(st.receiving){const c=st.camera,parts=['Recebendo'];if(c?.width)parts.push(c.width+'×'+c.height);if(c?.codec)parts.push(c.codec);if(c?.fps)parts.push(String(c.fps).replace('.',',')+' q/s');parts.push(st.audio?'com som':'sem som');return parts.join(' · ')+(st.reconnects?' · reconexões: '+st.reconnects:'')}
  return st.message||'Conectando…';}
 function ipPaint(){const slot=ipSlot(),st=bm.inputs[slot]?.status;
- for(let i=0;i<10;i++){const s=bm.inputs[i]?.status,opt=$('#ipSlot').options[i];const label='CAM '+(i+1)+(s?.enabled?(s.mode==='rtsp'?' · câmera IP'+(s.receiving?' ●':' …'):' · Blackmagic'):'');if(opt.textContent!==label)opt.textContent=label}
+ for(let i=0;i<10;i++){const s=bm.inputs[i]?.status,opt=ipEl('#ipSlot').options[i];const label='CAM '+(i+1)+(s?.enabled?(s.mode==='rtsp'?' · câmera IP'+(s.receiving?' ●':' …'):' · Blackmagic'):'');if(opt.textContent!==label)opt.textContent=label}
  if(!st){ipMessage('Consultando o serviço local…');return}
  const mine=st.mode==='rtsp',live=mine&&st.enabled,busyRtmp=st.enabled&&!mine;
- for(const id of ['ipUrl','ipUser','ipPass'])$('#'+id).disabled=live||ip.pending;
- $('#ipStart').disabled=live||busyRtmp||ip.pending;$('#ipStop').disabled=!live||ip.pending;
+ for(const id of ['ipUrl','ipUser','ipPass'])ipEl('#'+id).disabled=live||ip.pending;
+ ipEl('#ipStart').disabled=live||busyRtmp||ip.pending;ipEl('#ipStop').disabled=!live||ip.pending;
  if(ip.pending)return;
- if(live&&!$('#ipUrl').value&&document.activeElement?.closest?.('.ip-panel')!==ipPanel)ipFill(slot);
+ if(live&&!ipEl('#ipUrl').value&&document.activeElement?.closest?.('.ip-panel')!==ipPanel)ipFill(slot);
  if(busyRtmp)ipMessage('CAM '+(slot+1)+' está recebendo uma entrada Blackmagic. Escolha outro canal ou pare a entrada Blackmagic.');
  else if(live)ipMessage('CAM '+(slot+1)+' · '+st.rtsp.address+' · '+ipDescribe(st));
  else if(mine&&st.phase==='error')ipMessage('CAM '+(slot+1)+' · '+st.message);
  else ipMessage('CAM '+(slot+1)+' livre. Cole o endereço RTSP da câmera e clique em Conectar câmera.');}
-$('#ipStart').onclick=async()=>{const slot=ipSlot();if(slot>=(config?.limit||10)){ipMessage('Aumente o número de canais visíveis em Câmera → Configurações gerais → Câmeras.');return}
- ipSplitCredentials();const url=$('#ipUrl').value.trim(),user=$('#ipUser').value.trim(),password=$('#ipPass').value;
- if(!/^rtsps?:\/\/\S+/i.test(url)){ipMessage('Cole o endereço da câmera, começando com rtsp:// (exemplo: rtsp://192.168.0.20:554/stream1).');$('#ipUrl').focus();return}
+ipEl('#ipStart').onclick=async()=>{const slot=ipSlot();if(slot>=(config?.limit||10)){ipMessage('Aumente o número de canais visíveis em Câmera → Configurações gerais → Câmeras.');return}
+ ipSplitCredentials();const url=ipEl('#ipUrl').value.trim(),user=ipEl('#ipUser').value.trim(),password=ipEl('#ipPass').value;
+ if(!/^rtsps?:\/\/\S+/i.test(url)){ipMessage('Cole o endereço da câmera, começando com rtsp:// (exemplo: rtsp://192.168.0.20:554/stream1).');ipEl('#ipUrl').focus();return}
  ip.pending=true;ipPaint();ipMessage('CAM '+(slot+1)+' · conectando à câmera…');
- try{await bmRequest('start',{slot,mode:'rtsp',url,user,password});$('#ipPass').value='';$('#ipPass').placeholder=password?'guardada no programa':'';ipRemember(slot,url,user);
+ try{await bmRequest('start',{slot,mode:'rtsp',url,user,password});ipEl('#ipPass').value='';ipEl('#ipPass').placeholder=password?'guardada no programa':'';ipRemember(slot,url,user);
   if(typeof dropCamera==='function'&&camDesk.cameras.has(slot))dropCamera(slot);bmBind(slot);await bmRefresh();log('Câmera IP conectada no CAM '+(slot+1)+'.');}
  catch(e){ipMessage(e.message)}finally{ip.pending=false;ipPaint()}};
-$('#ipStop').onclick=async()=>{const slot=ipSlot();ip.pending=true;ipPaint();try{await bmRequest('stop',{slot});bmUnbind(slot);await bmRefresh()}catch(e){ipMessage(e.message)}finally{ip.pending=false;ipPaint()}};
+ipEl('#ipStop').onclick=async()=>{const slot=ipSlot();ip.pending=true;ipPaint();try{await bmRequest('stop',{slot});bmUnbind(slot);await bmRefresh()}catch(e){ipMessage(e.message)}finally{ip.pending=false;ipPaint()}};
 // Atalho em Fontes de câmera, ao lado do das entradas Blackmagic.
-const ipConfigure=document.createElement('button');ipConfigure.textContent='Configurar câmeras IP (RTSP)';ipConfigure.onclick=()=>{mediaDialog.close();ipPanel.scrollIntoView({behavior:'smooth',block:'center'});$('#ipUrl').focus()};bmConfigure.after(ipConfigure);
+const ipConfigure=document.createElement('button');ipConfigure.textContent='Configurar câmeras IP (RTSP)';ipConfigure.onclick=()=>{mediaDialog.close();ipPanel.scrollIntoView({behavior:'smooth',block:'center'});ipEl('#ipUrl').focus()};bmConfigure.after(ipConfigure);
 ipFill(ipSlot());setInterval(()=>{if(ip.typedFor!==ipSlot())ipFill(ipSlot());ipPaint()},1000);setTimeout(()=>{ipFill(ipSlot());ipPaint()},300);

@@ -28,7 +28,7 @@ const SENHA = 'Culto@2026#';
     await until(() => cam.publishing, 15000, 'câmera de teste no ar');
     await until(async () => { try { return (await fetch('http://localhost:3180/api/session')).ok; } catch { return false; } }, 20000, 'serviço');
     const p = await (await browser.newContext({ viewport: { width: 1500, height: 1100 }, deviceScaleFactor: Number(process.env.SHOT_SCALE || 1) })).newPage();
-    p.on('pageerror', e => errors.push(e.message));
+    p.on('pageerror', e => errors.push(e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ').trim()));
     await p.goto('http://localhost:3180/'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(1500);
     await p.evaluate(() => openWorkspace('configuration')); await p.waitForTimeout(300);
     assert(await p.isVisible('#ipUrl'), 'painel Câmeras IP visível na página Câmera');
