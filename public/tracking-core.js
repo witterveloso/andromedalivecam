@@ -317,7 +317,7 @@
       if (fresh || jump || det.kind !== this.kind) { this.kx.init(w.x, tf, r); this.ky.init(w.y, tf, r); this.mv = { x: false, y: false, z: 0 }; this.size = det.h; }
       else { this.kx.predict(tf); this.ky.predict(tf); this.kx.update(w.x, r); this.ky.update(w.y, r); this.size = this.size === null ? det.h : this.size * 0.7 + det.h * 0.3; }
       // grupo: a câmera mira o meio do grupo (desvio em graus em relação à pessoa seguida) e enquadra todos
-      this.group = group ? { w: group.w, h: group.h, off: (group.cx - det.cx) * hf, offY: -(group.cy - det.cy) * hf * 9 / 16, at: t } : null;
+      this.group = group ? { w: group.w, h: group.h, x0: group.cx - group.w / 2, x1: group.cx + group.w / 2, off: (group.cx - det.cx) * hf, offY: -(group.cy - det.cy) * hf * 9 / 16, at: t } : null;
       this.kt = tf; this.kind = det.kind; this.lastSeen = t; this.recalled = false;
     }
     tick(t) {
@@ -349,7 +349,7 @@
         const g0 = this.group && t - this.group.at < 1 ? this.group : null;
         const sx = this.kx.x + vx * (dtk + ahead) + (g0 ? g0.off : 0), sy = this.ky.x + vy * (dtk + ahead) + (g0 ? g0.offY : 0);
         ex = (sx - (aim.x - 0.5) * hf - cam.th) / hf; ey = (sy + (aim.y - 0.5) * vf - cam.ph) / vf;
-        const out1 = cz.out * dz, in1 = cz.inn * dz;
+        const out1 = cz.out * dz * (g0 ? 0.5 : 1), in1 = cz.inn * dz * (g0 ? 0.5 : 1); // com grupo, centra com mais cuidado
         if (!this.mv.x && Math.abs(ex) > out1) this.mv.x = true; else if (this.mv.x && Math.abs(ex) < in1) this.mv.x = false;
         if (!this.mv.y && Math.abs(ey) > out1 * 0.8) this.mv.y = true; else if (this.mv.y && Math.abs(ey) < in1 * 0.8) this.mv.y = false;
         if (this.mv.x) rx = clamp(kp * ex + ff * vx / hf, -vmax, vmax);
@@ -374,8 +374,9 @@
         this.still = walking ? 0 : this.still + dt;
         const g = this.group && t - this.group.at < 1 ? this.group : null;
         if (g) { // duas pessoas: o grupo ocupa ~60% da largura; abre se passar de 70%, fecha (parados) se ficar abaixo de 45%
-          if (g.w > 0.7) this.mv.z = -1; else if (this.mv.z === -1 && g.w < 0.62) this.mv.z = 0;
-          if (!walking && this.still >= o.stillZoomIn && this.mv.z === 0 && g.w < 0.45) this.mv.z = 1; else if (this.mv.z === 1 && (walking || g.w > 0.58)) this.mv.z = 0;
+          if (g.w > 0.7 || g.x0 < 0.05 || g.x1 > 0.95) this.mv.z = -1; else if (this.mv.z === -1 && g.w < 0.62) this.mv.z = 0;
+          const roomy = !H || !this.size || this.size < H * 0.82; // nunca mais fechado que o enquadramento de uma pessoa só
+          if (!walking && this.still >= o.stillZoomIn && this.mv.z === 0 && g.w < 0.45 && roomy) this.mv.z = 1; else if (this.mv.z === 1 && (walking || g.w > 0.58 || (H && this.size >= H * 0.97))) this.mv.z = 0;
         } else if (H && this.size) {
           const size = this.size, moveWant = H * 0.72;
           if (size > H * 1.25 || (walking && size > moveWant * 1.12)) this.mv.z = -1; // apertado demais, ou andando: abre
@@ -394,7 +395,7 @@
   // Duas (ou mais) pessoas de tamanho parecido no quadro viram um grupo: a câmera abre para caber todas.
   function groupOf(dets, subject) {
     if (!subject || !dets || dets.length < 2) return null;
-    const peers = dets.filter(d => d !== subject && d.kind === subject.kind && d.h > subject.h * 0.55 && Math.abs(d.cx - subject.cx) < 0.7);
+    const peers = dets.filter(d => d !== subject && d.kind === subject.kind && d.h > subject.h * 0.55);
     if (!peers.length) return null;
     const all = [subject, ...peers], x0 = Math.min(...all.map(d => d.cx - d.w / 2)), x1 = Math.max(...all.map(d => d.cx + d.w / 2)), y0 = Math.min(...all.map(d => d.cy - d.h / 2)), y1 = Math.max(...all.map(d => d.cy + d.h / 2));
     return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0, kind: subject.kind, n: all.length };

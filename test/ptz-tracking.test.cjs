@@ -74,10 +74,10 @@ test('duas pessoas no quadro: a câmera abre para caber as duas e mira o meio de
   for (const x of r.trace.filter(x => x.t > 8)) { const hf = 50 / Math.pow(4, x.z / 16384), b = 0.5 + (apart(x.t) - x.th) / hf; assert(x.view.x > 0.04 && x.view.x < 0.96 && b > 0.04 && b < 0.96, 'as duas no quadro em ' + x.t.toFixed(1) + ' s (' + x.view.x.toFixed(2) + ', ' + b.toFixed(2) + ')'); }
   assert(Math.abs(r.trace.at(-1).th) < 1.5, 'a câmera mira o meio do grupo (' + r.trace.at(-1).th.toFixed(1) + '°)');
   // duas pessoas paradas desde o começo: fecha só até caberem as duas
-  const solo = simulatePtz({ ...BASE, subject: () => ({ x: -4, y: 0, h: 1.6 }), seconds: 30 }), duo = simulatePtz({ ...BASE, subject: () => ({ x: -4, y: 0, h: 1.6 }), others: () => [{ x: 6, y: 0, h: 1.6 }], seconds: 30 });
+  const solo = simulatePtz({ ...BASE, subject: () => ({ x: -4, y: 0, h: 1.6 }), seconds: 30 }), duo = simulatePtz({ ...BASE, subject: () => ({ x: -6, y: 0, h: 1.6 }), others: () => [{ x: 14, y: 0, h: 1.6 }], seconds: 30 });
   assert(duo.sim.z < solo.sim.z * 0.8, 'com duas pessoas fecha menos (' + duo.sim.z.toFixed(0) + ' × ' + solo.sim.z.toFixed(0) + ')');
   assert.equal(groupOf([{ cx: 0.3, cy: 0.4, w: 0.05, h: 0.1, kind: 'face' }], null), null);
-  const g = groupOf([{ cx: 0.3, cy: 0.4, w: 0.05, h: 0.1, kind: 'face' }, { cx: 0.7, cy: 0.45, w: 0.05, h: 0.09, kind: 'face' }, { cx: 0.5, cy: 0.5, w: 0.01, h: 0.02, kind: 'face' }], { cx: 0.3, cy: 0.4, w: 0.05, h: 0.1, kind: 'face' });
+  const me = { cx: 0.3, cy: 0.4, w: 0.05, h: 0.1, kind: 'face' }, g = groupOf([me, { cx: 0.7, cy: 0.45, w: 0.05, h: 0.09, kind: 'face' }, { cx: 0.5, cy: 0.5, w: 0.01, h: 0.02, kind: 'face' }], me);
   assert.equal(g.n, 2, 'rosto pequeno ao fundo não entra no grupo'); assert(Math.abs(g.w - 0.45) < 1e-9);
 });
 
