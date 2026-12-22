@@ -36,7 +36,7 @@ for (const protocol of ['sony', 'udp']) {
       const st = await ptz.connect({ slot: 1, protocol, host: '127.0.0.1', port });
       assert.equal(st.connected, true); assert.equal(st.port, port);
       if (protocol === 'sony') { await until(() => sim.cam.resets === 1, 1000, 'zerar sequência'); assert.deepEqual(sim.log[0].header, [2, 0, 0, 1, 0, 0, 0, 0], 'controle "reset" da Sony antes de tudo'); }
-      await until(() => sim.commands().length >= 1, 1000, 'parar inicial'); assert.equal(sim.hex()[0], '8101060101010303ff', 'ao conectar, a câmera recebe um PARAR');
+      await wait(80); assert.equal(sim.commands().length, 0, 'conectar não manda nenhum movimento à câmera');
       sim.clear(); ptz.move({ slot: 1, pan: 0.5, tilt: -0.25 }); await until(() => sim.commands().length >= 2, 1000, 'mover');
       assert.equal(sim.hex()[0], hex(visca.drive(0.5, -0.25))); assert.equal(sim.hex()[1], '8101040700ff', 'zoom parado vai junto (estado completo)');
       if (protocol === 'sony') { const seqs = sim.log.map(e => e.seq); assert(seqs.every((s, i) => i === 0 || s === seqs[i - 1] + 1), 'sequência cresce de 1 em 1'); assert.equal(sim.log[0].header[0], 1, 'tipo comando 0x0100'); }

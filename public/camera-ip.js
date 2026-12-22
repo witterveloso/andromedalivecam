@@ -10,6 +10,10 @@ ipPanel.innerHTML='<div style="flex-basis:100%"><strong>Câmeras IP (RTSP) · c�
  +'<label>Usuário<input id="ipUser" autocomplete="off" spellcheck="false" style="width:120px"></label>'
  +'<label>Senha<input id="ipPass" type="password" autocomplete="new-password" style="width:120px"></label>'
  +'<button id="ipStart">Conectar câmera</button><button id="ipStop" disabled>Desconectar</button>'
+ // PTZ (0.57): o mesmo canal recebe a imagem pelo RTSP e manda os comandos de movimento pelo VISCA sobre IP (ptz.js).
+ +'<div class="ip-ptz" style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:end"><label>Controle PTZ<select id="ipPtz"><option value="nenhum">Nenhum</option><option value="sony">VISCA sobre IP (Sony, porta 52381)</option><option value="udp">VISCA UDP (porta 1259)</option></select></label>'
+ +'<label>IP da câmera<input id="ipPtzHost" autocomplete="off" spellcheck="false" placeholder="192.168.0.20" style="width:140px"></label><label>Porta<input id="ipPtzPort" type="number" min="1" max="65535" style="width:84px"></label>'
+ +'<button id="ipPtzTest" type="button">Testar movimento</button><small id="ipPtzStatus" role="status" style="flex:1 1 240px"></small></div>'
  +'<div style="flex-basis:100%;font-size:11px;line-height:1.7"><p>O endereço RTSP fica no manual da câmera ou no aplicativo do fabricante (procure por “RTSP”). Endereços comuns, confira no manual da sua:</p>'
  +'<p>Intelbras e Dahua: <code>rtsp://IP:554/cam/realmonitor?channel=1&amp;subtype=0</code> · Hikvision: <code>rtsp://IP:554/Streaming/Channels/101</code> · outras: veja “RTSP” no menu de rede da câmera.</p>'
  +'<p>A câmera precisa estar na mesma rede deste computador ou, pela internet, com a porta RTSP aberta no roteador do local (ou endereço DDNS). A imagem chega em até 1920×1080 e 30 q/s, com o som da câmera; se a câmera cair, a mesa reconecta sozinha.</p>'
@@ -31,12 +35,12 @@ ipEl('#ipUrl').addEventListener('change',ipSplitCredentials);ipEl('#ipUrl').addE
 function ipFill(slot){const st=bm.inputs[slot]?.status,saved=ipSaved()[slot];
  if(st?.mode==='rtsp'&&st.rtsp){ipEl('#ipUrl').value=st.rtsp.address;ipEl('#ipUser').value=st.rtsp.user||'';ipEl('#ipPass').value='';ipEl('#ipPass').placeholder=st.rtsp.hasPassword?'guardada no programa':''}
  else{ipEl('#ipUrl').value=saved?.url||'';ipEl('#ipUser').value=saved?.user||'';ipEl('#ipPass').value='';ipEl('#ipPass').placeholder=''}
- ip.typedFor=slot;}
+ ip.typedFor=slot;ipPtzFill(slot);}
 ipEl('#ipSlot').onchange=()=>{ipFill(ipSlot());ipPaint()};
 function ipDescribe(st){
  if(st.receiving){const c=st.camera,parts=['Recebendo'];if(c?.width)parts.push(c.width+'×'+c.height);if(c?.codec)parts.push(c.codec);if(c?.fps)parts.push(String(c.fps).replace('.',',')+' q/s');parts.push(st.audio?'com som':'sem som');return parts.join(' · ')+(st.reconnects?' · reconexões: '+st.reconnects:'')}
  return st.message||'Conectando…';}
-function ipPaint(){const slot=ipSlot(),st=bm.inputs[slot]?.status;
+function ipPaint(){const slot=ipSlot(),st=bm.inputs[slot]?.status;ipPtzPaint(slot);
  for(let i=0;i<10;i++){const s=bm.inputs[i]?.status,opt=ipEl('#ipSlot').options[i];const label='CAM '+(i+1)+(s?.enabled?(s.mode==='rtsp'?' · câmera IP'+(s.receiving?' ●':' …'):' · Blackmagic'):'');if(opt.textContent!==label)opt.textContent=label}
  if(!st){ipMessage('Consultando o serviço local…');return}
  const mine=st.mode==='rtsp',live=mine&&st.enabled,busyRtmp=st.enabled&&!mine;
@@ -56,6 +60,33 @@ ipEl('#ipStart').onclick=async()=>{const slot=ipSlot();if(slot>=(config?.limit||
   if(typeof dropCamera==='function'&&camDesk.cameras.has(slot))dropCamera(slot);bmBind(slot);await bmRefresh();log('Câmera IP conectada no CAM '+(slot+1)+'.');}
  catch(e){ipMessage(e.message)}finally{ip.pending=false;ipPaint()}};
 ipEl('#ipStop').onclick=async()=>{const slot=ipSlot();ip.pending=true;ipPaint();try{await bmRequest('stop',{slot});bmUnbind(slot);await bmRefresh()}catch(e){ipMessage(e.message)}finally{ip.pending=false;ipPaint()}};
+/* ---------- PTZ (0.57): controle de movimento da câmera pelo VISCA sobre IP, no mesmo canal ----------
+ * Guardado por canal neste computador (protocolo, IP e porta; o VISCA não tem senha). Com o protocolo escolhido, o serviço local
+ * passa a aceitar comandos para esse canal; quem move a câmera é o painel Controle de câmera (ptz.js), só com o controle ativo. */
+const PTZ_STORE='andromeda.ptz.v1',PTZ_PORTS={sony:52381,udp:1259};
+function ptzConfigAll(){try{return JSON.parse(localStorage.getItem(PTZ_STORE)||'{}')||{}}catch{return {}}}
+function ptzConfigOf(slot){const c=ptzConfigAll()[slot];return c&&PTZ_PORTS[c.protocol]&&c.host?{protocol:c.protocol,host:c.host,port:Number(c.port)||PTZ_PORTS[c.protocol]}:null}
+function ptzConfigSet(slot,cfg){try{const all=ptzConfigAll();if(cfg)all[slot]=cfg;else delete all[slot];localStorage.setItem(PTZ_STORE,JSON.stringify(all))}catch{/* sem armazenamento: só não lembra */}}
+const ipPtzState={pending:false,note:'',noteFor:null};
+// O IP da câmera costuma ser o mesmo do endereço RTSP: a mesa preenche, o operador confere.
+function ipPtzHostFromRtsp(){try{const u=new URL(ipEl('#ipUrl').value.trim());return /^rtsps?:$/.test(u.protocol)?u.hostname:''}catch{return ''}}
+function ipPtzFill(slot){const all=ptzConfigAll()[slot]||{};ipEl('#ipPtz').value=PTZ_PORTS[all.protocol]?all.protocol:'nenhum';ipEl('#ipPtzHost').value=all.host||'';ipEl('#ipPtzPort').value=all.port||'';ipEl('#ipPtzPort').dataset.auto=all.port?'':'1';ipPtzState.note='';ipPtzPaint(slot)}
+function ipPtzRead(){const protocol=ipEl('#ipPtz').value;if(!PTZ_PORTS[protocol])return {protocol:'nenhum'};let host=ipEl('#ipPtzHost').value.trim();if(!host){host=ipPtzHostFromRtsp();ipEl('#ipPtzHost').value=host}
+ let port=Number(ipEl('#ipPtzPort').value);if(!port||ipEl('#ipPtzPort').dataset.auto==='1'){port=PTZ_PORTS[protocol];ipEl('#ipPtzPort').value=port;ipEl('#ipPtzPort').dataset.auto='1'}return {protocol,host,port}}
+async function ipPtzApply(slot,test){const cfg=ipPtzRead();ptzConfigSet(slot,cfg.protocol==='nenhum'?null:cfg);ipPtzState.noteFor=slot;
+ if(cfg.protocol!=='nenhum'&&!cfg.host){ipPtzState.note='Informe o IP da câmera para o controle PTZ.';ipPtzPaint(slot);return}
+ if(!window.andromedaPtz){ipPtzState.note='Controle PTZ ainda carregando…';ipPtzPaint(slot);return}
+ ipPtzState.pending=true;ipPtzState.note=test?'Testando: a câmera deve girar um pouco e voltar…':'';ipPtzPaint(slot);
+ try{const r=test?await andromedaPtz.test(slot):await andromedaPtz.connect(slot);
+  ipPtzState.note=cfg.protocol==='nenhum'?'Controle PTZ desligado neste canal.':test?(r.answered?'A câmera respondeu: girou e voltou. Opere pelo painel Controle de câmera.':'A câmera não respondeu. Confira o IP, a porta e se o VISCA sobre IP está ligado no menu de rede da câmera.'):'Controle PTZ pronto no CAM '+(slot+1)+'. Opere pelo painel Controle de câmera.'}
+ catch(e){ipPtzState.note=e.message}finally{ipPtzState.pending=false;ipPtzPaint(slot)}}
+function ipPtzPaint(slot){const on=ipEl('#ipPtz').value!=='nenhum';ipEl('#ipPtzHost').disabled=ipEl('#ipPtzPort').disabled=!on||ipPtzState.pending;ipEl('#ipPtzTest').disabled=!on||ipPtzState.pending;ipEl('#ipPtz').disabled=ipPtzState.pending;
+ const live=window.andromedaPtz?.state(slot),text=ipPtzState.noteFor===slot&&ipPtzState.note?ipPtzState.note:!on?'Sem controle de movimento: escolha VISCA se a câmera for PTZ de rede.':live?.connected?(live.answering?'Controle PTZ ligado · a câmera está respondendo.':'Controle PTZ ligado · '+live.host+':'+live.port):'Escolha o protocolo, confira o IP e clique em Testar movimento.';
+ if(ipEl('#ipPtzStatus').textContent!==text)ipEl('#ipPtzStatus').textContent=text}
+ipEl('#ipPtz').onchange=()=>{ipEl('#ipPtzPort').dataset.auto='1';ipPtzApply(ipSlot(),false)};
+ipEl('#ipPtzHost').onchange=()=>ipPtzApply(ipSlot(),false);
+ipEl('#ipPtzPort').onchange=()=>{ipEl('#ipPtzPort').dataset.auto='';ipPtzApply(ipSlot(),false)};
+ipEl('#ipPtzTest').onclick=()=>ipPtzApply(ipSlot(),true);
 // Atalho em Fontes de câmera, ao lado do das entradas Blackmagic.
 const ipConfigure=document.createElement('button');ipConfigure.textContent='Configurar câmeras IP (RTSP)';ipConfigure.onclick=()=>{mediaDialog.close();ipPanel.scrollIntoView({behavior:'smooth',block:'center'});ipEl('#ipUrl').focus()};bmConfigure.after(ipConfigure);
 ipFill(ipSlot());setInterval(()=>{if(ip.typedFor!==ipSlot())ipFill(ipSlot());ipPaint()},1000);setTimeout(()=>{ipFill(ipSlot());ipPaint()},300);

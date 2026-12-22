@@ -143,7 +143,7 @@ function createPtz({ socket, onEvent = () => {}, watchdogMs = 500, resendMs = 30
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Porta inválida: use um número de 1 a 65535.');
     const c = { slot, protocol, host, port, want: { pan: 0, tilt: 0, zoom: 0, focus: 0 }, sent: { drive: null, zoom: null, focus: null }, sentAt: 0, heardAt: Date.now(), moving: false, focusManual: false, stopTimer: null, last: null, connectedAt: Date.now() };
     c.link = createLink({ host, port, protocol, socket, onReply: r => { if (r.type === 'error') c.lastError = r.code; } });
-    cams.set(slot, c); await c.link.reset(); c.link.send(visca.stop());
+    cams.set(slot, c); await c.link.reset(); // nenhum movimento ao conectar: o controle só age quando o operador mexe
     ev('info', 'ptz-conectado', 'CAM ' + (slot + 1) + ': controle PTZ ' + PROTOCOLS[protocol].label + ' em ' + host + ':' + port, {});
     return state(slot);
   }

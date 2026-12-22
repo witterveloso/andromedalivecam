@@ -53,7 +53,7 @@
 
   function why(slot) {
     if (slot === null) return 'Ponha uma câmera no PREVIEW para escolher a marcação.';
-    if (!P.connected(slot)) return camName(slot) + ': sem controle remoto (só câmeras pelo app Andrômeda no celular).';
+    if (!P.connected(slot)) return camName(slot) + ': sem controle remoto (celular com o app Andrômeda Cam ou PTZ com o controle ligado).';
     if (!P.state().enabled) return 'Controle de câmera desligado: ative para mover a câmera.';
     return '';
   }
@@ -79,7 +79,7 @@
       const p = slot === null ? null : P.presetOf(slot, n), url = slot === null ? null : thumbs[slot]?.[n], img = card.querySelector('.mark-img');
       const bg = p && url ? 'url("' + url + '")' : ''; if (img.style.backgroundImage !== bg) img.style.backgroundImage = bg;
       card.dataset.filled = String(!!p); card.querySelector('.mark-go').setAttribute('aria-pressed', String(!!p && last === n));
-      card.querySelector('small').textContent = p ? fmtX(p.zoom) : 'vazia';
+      card.querySelector('small').textContent = p ? (p.ptz ? p.name : fmtX(p.zoom)) : 'vazia';
       card.querySelector('.mark-go').disabled = !p || !live || !on; card.querySelector('.mark-save').disabled = !live;
       card.querySelector('.mark-go').title = p ? 'Levar ' + (slot === null ? '' : camName(slot)) + ' à marcação ' + (n + 1) + ' (tecla ' + (n + 1) + ')' : 'Marcação ' + (n + 1) + ' vazia';
     });
@@ -118,7 +118,7 @@
       b.onclick = () => {
         const slot = camInPreview();
         if (slot === null) { psay('Ponha uma câmera no PREVIEW.'); return; }
-        if (!P.connected(slot)) { psay(camName(slot) + ': sem controle remoto (só câmeras pelo app Andrômeda Cam).'); return; }
+        if (!P.connected(slot)) { psay(camName(slot) + ': sem controle remoto (celular com o app Andrômeda Cam ou PTZ com o controle ligado).'); return; }
         if (armed) { if (P.saveFor(slot, n)) { armed = false; psay('Posição ' + (n + 1) + ' gravada para ' + camName(slot) + '.'); } else psay('Não foi possível gravar.'); return; }
         if (!P.presetOf(slot, n)) { psay('Posição ' + (n + 1) + ' vazia: toque em GRAVAR e depois no ' + (n + 1) + '.'); return; }
         ensureOn(); if (call(n)) psay(state.pgm === slot ? 'Atenção: ' + camName(slot) + ' está no AR, o movimento aparece ao vivo.' : 'Posição ' + (n + 1) + ' no PREVIEW.');
@@ -135,8 +135,8 @@
         const p = slot === null ? null : P.presetOf(slot, n), url = slot === null ? null : thumbs[slot]?.[n], img = b.querySelector('.pos-img');
         const bg = p && url ? 'url("' + url + '")' : ''; if (img.style.backgroundImage !== bg) img.style.backgroundImage = bg;
         b.dataset.filled = String(!!p); b.setAttribute('aria-pressed', String(!!p && last === n));
-        b.querySelector('small').textContent = p ? fmtX(p.zoom) : armed ? 'gravar' : 'vazia';
-        b.disabled = !live; b.title = !live ? 'Ponha no PREVIEW uma câmera do app Andrômeda Cam' : armed ? 'Gravar o enquadramento atual na posição ' + (n + 1) : p ? 'Levar a câmera à posição ' + (n + 1) : 'Posição ' + (n + 1) + ' vazia';
+        b.querySelector('small').textContent = p ? (p.ptz ? p.name : fmtX(p.zoom)) : armed ? 'gravar' : 'vazia';
+        b.disabled = !live; b.title = !live ? 'Ponha no PREVIEW uma câmera do app Andrômeda Cam ou uma PTZ' : armed ? 'Gravar o enquadramento atual na posição ' + (n + 1) : p ? 'Levar a câmera à posição ' + (n + 1) : 'Posição ' + (n + 1) + ' vazia';
       });
       const text = performance.now() < pflashUntil ? pflash : !live ? (slot === null ? 'Ponha uma câmera no PREVIEW.' : 'Câmera sem controle remoto.') : '';
       if (pnote.textContent !== text) pnote.textContent = text;
