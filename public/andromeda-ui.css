@@ -1662,50 +1662,59 @@ body.prod-vertical #monProgram::after, body.prod-vertical #monPreview::after { c
 .arte-model canvas { width: 100%; height: auto; border-radius: 5px; background: #05060c; }
 .arte-models-grid[data-tall="true"] .arte-model canvas { width: 70%; justify-self: center; }
 
-/* ---------- 0.56: MESA DE CORTE — teclas iluminadas de switcher de broadcast ----------
-   Nome no visor azul (LCD) em cima e a tecla translúcida acesa embaixo. Parada: lilás (efeitos), âmbar (mídia: VT, vinheta,
-   trilha) ou branca (utilitários). No AR: vermelha. No preview/ponto: verde. Fundo do painel em grafite, como a mesa física. */
+/* ---------- 0.56.1: MESA DE CORTE — tecla de switcher de broadcast com o nome impresso dentro ----------
+   O botão inteiro é a tecla: moldura translúcida e miolo aceso, com o nome escrito na própria tecla (como MACRO, KEY 1 e
+   M/V PVW da mesa física). Parada: lilás (efeitos), âmbar (mídia: VT, vinheta, trilha) ou branca (utilitários).
+   No AR: vermelha. No preview/ponto: verde. BLACK: escura. BARRAS: as barras de cor na tecla. Fundo do painel grafite. */
 .cmd-grid[data-btn-style="corte"] { background: radial-gradient(120% 90% at 50% 0%, #2c2d32 0%, #222327 60%, #1c1d21 100%); border-radius: 10px; }
 [data-btn-style="corte"] .cmd-btn {
-  --cap: #7a5cff; --cap-hi: #a796ff; --cap-glow: rgba(122, 92, 255, .55); --lcd-text: #9a8cff;
-  display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; padding: 5px 5px 6px;
-  border: 1px solid #111216; border-radius: 7px; background: linear-gradient(180deg, #2a2b30, #1f2024); color: var(--lcd-text);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 2px 4px rgba(0, 0, 0, .45); font: 700 11px var(--d-sans, Inter, sans-serif); letter-spacing: .04em;
+  --cap: #7a5cff; --cap-hi: #b3a5ff; --cap-glow: rgba(122, 92, 255, .5); --ink: #140f2b;
+  position: relative; display: grid; align-content: center; justify-items: center; gap: 1px; padding: 8px 10px;
+  border: 1px solid #0f1013; border-radius: 10px; background: #1b1c20; color: var(--ink);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .05);
+  font: 800 12px var(--d-sans, Inter, sans-serif); letter-spacing: .05em; text-transform: uppercase; isolation: isolate;
 }
-[data-btn-style="corte"] .cmd-btn:hover { background: linear-gradient(180deg, #303137, #24252a); }
-/* visor azul com o nome */
-[data-btn-style="corte"] .cmd-name, [data-btn-style="corte"] .cmd-sub {
-  flex: none; max-width: none; padding: 4px 4px 3px; text-align: center; color: var(--lcd-text);
-  background: linear-gradient(180deg, #3a4ec4 0%, #2a3cab 55%, #24349a 100%); text-shadow: 0 0 5px color-mix(in srgb, var(--lcd-text) 55%, transparent);
-  box-shadow: inset 0 0 0 1px #5367d8, inset 0 3px 6px rgba(0, 0, 0, .28);
-}
-[data-btn-style="corte"] .cmd-name { border-radius: 4px; }
-[data-btn-style="corte"] .cmd-sub:not(:empty) { margin-top: -1px; border-radius: 0 0 4px 4px; font: 600 9px var(--d-mono, monospace); color: #c3c9ff; text-shadow: none; padding-top: 0; }
-[data-btn-style="corte"] .cmd-name:has(+ .cmd-sub:not(:empty)) { border-radius: 4px 4px 0 0; padding-bottom: 1px; }
-[data-btn-style="corte"] .cmd-key { top: 7px; right: 8px; color: rgba(214, 220, 255, .7); font-size: 8.5px; z-index: 1; }
-/* a tecla: moldura translúcida e o miolo aceso */
+[data-btn-style="corte"] .cmd-btn:hover { background: #1b1c20; }
+/* a tecla: moldura translúcida e miolo aceso, ocupando o botão todo */
 [data-btn-style="corte"] .cmd-btn::before {
-  content: ""; order: 3; flex: 1 1 0; min-height: 12px; width: 100%; max-width: 118px; align-self: center; margin-top: 6px;
-  border-radius: 7px; border: 2px solid rgba(236, 238, 248, .62);
-  background: radial-gradient(85% 85% at 50% 42%, var(--cap-hi) 0%, var(--cap) 62%, color-mix(in srgb, var(--cap) 80%, #000) 100%);
-  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .28), inset 0 2px 8px rgba(255, 255, 255, .45), inset 0 -3px 6px rgba(0, 0, 0, .18), 0 0 14px var(--cap-glow), 0 2px 3px rgba(0, 0, 0, .5);
+  content: ""; position: absolute; inset: 3px; z-index: -1; border-radius: 8px; border: 2px solid rgba(238, 240, 250, .66);
+  background: radial-gradient(90% 90% at 50% 40%, var(--cap-hi) 0%, var(--cap) 60%, color-mix(in srgb, var(--cap) 78%, #000) 100%);
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .26), inset 0 3px 10px rgba(255, 255, 255, .45), inset 0 -4px 8px rgba(0, 0, 0, .16), 0 0 14px var(--cap-glow), 0 2px 3px rgba(0, 0, 0, .55);
   transition: transform .06s, filter .12s, box-shadow .12s;
 }
-[data-btn-style="corte"] .cmd-btn:hover::before { filter: brightness(1.12); }
-[data-btn-style="corte"] .cmd-btn:active::before { transform: scale(.95); filter: brightness(1.25); }
-/* mídia: âmbar, como o Media Player */
-[data-btn-style="corte"] .cmd-btn:is([data-cmd="vt"], [data-cmd="vinheta"], [data-cmd="trilha"], [data-cmd="vtnext"], [data-cmd="vtpause"], [data-cmd="vtstop"]) { --cap: #f0a16a; --cap-hi: #ffd0a8; --cap-glow: rgba(255, 168, 96, .45); --lcd-text: #ffcf9a; }
-/* utilitários: tecla branca, sem luz (como MACRO e KEY) */
-[data-btn-style="corte"] .cmd-btn:is([data-cmd="bars"], [data-cmd="marks"], [data-cmd="tracking"], [data-cmd="intercom"]) { --cap: #d9dbe4; --cap-hi: #f6f7fb; --cap-glow: rgba(255, 255, 255, .08); --lcd-text: #e6e8ff; }
-[data-btn-style="corte"] .cmd-btn[data-cmd="black"] { --cap: #1a1b1f; --cap-hi: #3a3c44; --cap-glow: transparent; --lcd-text: #c9ccdc; }
-/* preview / no ponto: verde. No AR: vermelho, e o nome no visor fica laranja-avermelhado. */
-[data-btn-style="corte"] .cmd-btn[data-prv="true"] { --cap: #22d965; --cap-hi: #8dffb8; --cap-glow: rgba(43, 255, 122, .65); --lcd-text: #7dffb0; border-color: #111216; background: linear-gradient(180deg, #2a2b30, #1f2024); }
-[data-btn-style="corte"] .cmd-btn[aria-pressed="true"] { --cap: #ff2b3a; --cap-hi: #ff8a8a; --cap-glow: rgba(255, 40, 60, .8); --lcd-text: #ff7a52; border-color: #111216; color: var(--lcd-text); background: linear-gradient(180deg, #2a2b30, #1f2024); }
-[data-btn-style="corte"] .cmd-btn[aria-pressed="true"] .cmd-sub, [data-btn-style="corte"] .cmd-btn[aria-pressed="true"] .cmd-key { color: #ffd2c4; }
-[data-btn-style="corte"] .cmd-btn[aria-pressed="true"]::before { border-color: rgba(255, 220, 220, .75); }
-[data-btn-style="corte"] .cmd-btn[data-cmd="vtnext"] { border-style: solid; }
-[data-btn-style="corte"] .cmd-btn[data-cmd="vtnext"] .cmd-name { color: var(--lcd-text); }
+[data-btn-style="corte"] .cmd-btn:hover::before { filter: brightness(1.1); }
+[data-btn-style="corte"] .cmd-btn:active::before { transform: scale(.96); filter: brightness(1.22); }
+/* o nome impresso na tecla */
+[data-btn-style="corte"] .cmd-name { position: relative; color: var(--ink); text-shadow: 0 1px 0 rgba(255, 255, 255, .28); }
+[data-btn-style="corte"] .cmd-sub { position: relative; color: color-mix(in srgb, var(--ink) 78%, transparent); font: 700 9.5px var(--d-mono, monospace); text-transform: none; text-shadow: none; }
 [data-btn-style="corte"] .cmd-ico { margin-right: 4px; }
+.cmd-grid[data-btn-style="corte"] .cmd-btn .cmd-key, .free-grid > .dock-panel[data-tool="bus"] .cmd-grid[data-btn-style="corte"] .cmd-btn .cmd-key:not(:empty) {
+  top: auto; bottom: 8px; right: 9px; z-index: 1; padding: 0 3px; border-radius: 3px; color: color-mix(in srgb, var(--ink) 80%, transparent);
+  background: rgba(255, 255, 255, .22); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18); font-size: 8.5px;
+}
+[data-btn-style="corte"] .cmd-nudge, [data-btn-style="corte"] .cmd-wide-toggle { z-index: 2; }
+/* mídia: âmbar, como o Media Player */
+[data-btn-style="corte"] .cmd-btn:is([data-cmd="vt"], [data-cmd="vinheta"], [data-cmd="trilha"], [data-cmd="vtnext"], [data-cmd="vtpause"], [data-cmd="vtstop"]) { --cap: #f2a46e; --cap-hi: #ffd9b8; --cap-glow: rgba(255, 168, 96, .42); --ink: #2b1405; }
+/* utilitários: tecla branca, como MACRO e KEY */
+[data-btn-style="corte"] .cmd-btn:is([data-cmd="marks"], [data-cmd="tracking"], [data-cmd="intercom"]) { --cap: #d6d8e2; --cap-hi: #fbfbfe; --cap-glow: rgba(255, 255, 255, .08); --ink: #1b1c22; }
+[data-btn-style="corte"] .cmd-btn[data-cmd="black"] { --cap: #17181c; --cap-hi: #3b3d46; --cap-glow: transparent; --ink: #e3e5ef; }
+[data-btn-style="corte"] .cmd-btn[data-cmd="black"] .cmd-name { text-shadow: none; }
+[data-btn-style="corte"] .cmd-btn[data-cmd="black"] .cmd-key { background: rgba(255, 255, 255, .1); }
+/* preview / no ponto: verde. No AR: vermelha. */
+[data-btn-style="corte"] .cmd-btn[data-prv="true"] { --cap: #22d965; --cap-hi: #a6ffc9; --cap-glow: rgba(43, 255, 122, .65); --ink: #032b12; border-color: #0f1013; background: #1b1c20; }
+[data-btn-style="corte"] .cmd-btn[aria-pressed="true"] { --cap: #ff2b3a; --cap-hi: #ff9c9c; --cap-glow: rgba(255, 40, 60, .85); --ink: #2a0005; border-color: #0f1013; background: #1b1c20; color: var(--ink); }
+[data-btn-style="corte"] .cmd-btn[aria-pressed="true"] .cmd-sub, [data-btn-style="corte"] .cmd-btn[aria-pressed="true"] .cmd-key { color: #3a0008; }
+[data-btn-style="corte"] .cmd-btn[aria-pressed="true"]::before { border-color: rgba(255, 225, 225, .8); }
+[data-btn-style="corte"] .cmd-btn[data-cmd="vtnext"] { border-style: solid; }
+[data-btn-style="corte"] .cmd-btn[data-cmd="vtnext"] .cmd-name { color: var(--ink); }
+/* BARRAS: as barras de cor na tecla, com o nome numa etiqueta escura para ser lido */
+.cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"] { background: #1b1c20 !important; border-color: #0f1013; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .05); --cap-glow: rgba(255, 255, 255, .1); }
+.cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"]::before { background: linear-gradient(180deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 45%), linear-gradient(90deg, #bfbfbf 0 14.285%, #bfbf00 0 28.57%, #00bfbf 0 42.855%, #00bf00 0 57.14%, #bf00bf 0 71.425%, #bf0000 0 85.71%, #0000bf 0); }
+.cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"] .cmd-name { padding: 1px 7px; border-radius: 4px; background: rgba(0, 0, 0, .62); color: #fff; text-shadow: none; }
+.cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"] .cmd-key { background: rgba(0, 0, 0, .55); color: #fff; padding: 0 4px; }
+.cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"][data-prv="true"]::before { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .26), 0 0 0 2px #22d965, 0 0 16px rgba(43, 255, 122, .65); }
+.cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"][aria-pressed="true"]::before { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .26), 0 0 0 2px #ff2b3a, 0 0 18px rgba(255, 40, 60, .85); }
+.cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"][data-prv="true"], .cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"][aria-pressed="true"] { box-shadow: inset 0 1px 2px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .05); }
 /* Áudio master no mesmo estilo: tecla grafite com moldura translúcida; ligada acende verde (retorno: azul). */
 [data-btn-style="corte"] .master-switch, [data-btn-style="corte"] .master-fade {
   border: 2px solid rgba(236, 238, 248, .35); border-radius: 8px; color: #e8e9f2; background: linear-gradient(180deg, #2c2d32, #202125);
@@ -1715,15 +1724,3 @@ body.prod-vertical #monProgram::after, body.prod-vertical #monPreview::after { c
 [data-btn-style="corte"] .master-switch[aria-pressed="true"] svg, [data-btn-style="corte"] .master-switch[aria-pressed="true"] small { color: #063a1b; }
 [data-btn-style="corte"] #masterPhones[aria-pressed="true"] { border-color: rgba(220, 240, 255, .7); color: #021a2e; background: radial-gradient(90% 90% at 50% 40%, #9fdcff, #2aa8ff 65%, #1680d0); box-shadow: inset 0 2px 8px rgba(255, 255, 255, .45), 0 0 14px rgba(42, 168, 255, .55); }
 [data-btn-style="corte"] .master-fade[data-state="out"] { border-color: rgba(255, 236, 214, .7); color: #2a1300; background: radial-gradient(90% 90% at 50% 40%, #ffd0a8, #f0a16a 65%, #c9773e); }
-/* BARRAS na mesa de corte: corpo grafite como as outras, e as barras de cor dentro da tecla. */
-.cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"] { background: linear-gradient(180deg, #2a2b30, #1f2024) !important; border-color: #111216; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 2px 4px rgba(0, 0, 0, .45); }
-.cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"] .cmd-name { padding: 4px 4px 3px; color: #e6e8ff; background: linear-gradient(180deg, #3a4ec4 0%, #2a3cab 55%, #24349a 100%); }
-.cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"] .cmd-key { background: none; padding: 0; color: rgba(214, 220, 255, .7); }
-.cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"]::before { background: linear-gradient(180deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 45%), linear-gradient(90deg, #bfbfbf 0 14.285%, #bfbf00 0 28.57%, #00bfbf 0 42.855%, #00bf00 0 57.14%, #bf00bf 0 71.425%, #bf0000 0 85.71%, #0000bf 0); }
-.cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"][data-prv="true"]::before { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .28), 0 0 0 2px #22d965, 0 0 16px rgba(43, 255, 122, .65); }
-.cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"][aria-pressed="true"]::before { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .28), 0 0 0 2px #ff2b3a, 0 0 18px rgba(255, 40, 60, .8); }
-.cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"][data-prv="true"], .cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"][aria-pressed="true"] { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 2px 4px rgba(0, 0, 0, .45); }
-[data-btn-style="corte"] .cmd-key { padding: 0 3px; border-radius: 3px; background: rgba(10, 16, 60, .55); box-shadow: inset 0 0 0 1px rgba(140, 155, 255, .35); }
-.free-grid > .dock-panel[data-tool="bus"] .cmd-grid[data-btn-style="corte"] .cmd-btn .cmd-key:not(:empty) { background: rgba(10, 16, 60, .55); color: rgba(214, 220, 255, .78); box-shadow: inset 0 0 0 1px rgba(140, 155, 255, .35); }
-/* atalho no canto de baixo da tecla (o visor fica só com o nome, que cabe inteiro em botões estreitos) */
-.cmd-grid[data-btn-style="corte"] .cmd-btn .cmd-key:not(:empty) { top: auto; bottom: 11px; right: 12px; }
