@@ -242,5 +242,206 @@
     }
   }
 
-  return { Tracker, Kalman1D, MotionDetector, pickSubject, spring, springFF, room, travel, viewToWorld, worldToView, inAreas, estimateLatency, FRAMES, AIM, SPEEDS, COMFORT, LATENCY, clamp };
+  /* ================= PTZ (0.57): a câmera GIRA de verdade =================
+   * No celular o tracking move um recorte (posição); na PTZ ele manda VELOCIDADE de giro, inclinação e zoom (VISCA contínuo).
+   * Mesmas ideias do Tracker do celular: a detecção alimenta um filtro de Kalman no MUNDO (aqui, em graus: ângulo da câmera +
+   * posição do alvo na imagem × campo de visão), a câmera mira onde o alvo ESTARÁ (antecipação), há zona morta com histerese e
+   * a velocidade parte e para com aceleração limitada (arrancada suave). O atraso do RTSP entra na conta: a posição do alvo é
+   * calculada com o ângulo que a câmera tinha no instante do quadro, e esse ângulo vem da própria câmera (pergunta de posição
+   * do VISCA) ou, sem ela, do modelo dos comandos enviados.
+   * Números da câmera que dependem do modelo (graus por unidade de posição, campo de visão aberto, zoom máximo, graus por
+   * segundo na velocidade máxima) têm valores típicos e são ajustáveis; a velocidade real é aprendida com a posição informada. */
+  const PTZ_FRAMES = {
+    fechado: { label: 'Fechado', face: 0.2, person: 0.9 },
+    medio: { label: 'Médio', face: 0.11, person: 0.62 },
+    aberto: { label: 'Aberto', face: 0.065, person: 0.4 },
+  };
+  // Quem fala fica com os olhos perto da linha do terço de cima, com espaço acima da cabeça.
+  const PTZ_AIM = { face: { x: 0.5, y: 0.36 }, person: { x: 0.5, y: 0.47 }, motion: { x: 0.5, y: 0.5 }, group: { x: 0.5, y: 0.42 } };
+  // Velocidades em "quadros por segundo" (campo de visão/s): na mesma escala com zoom aberto ou fechado.
+  const PTZ_SPEEDS = {
+    suave: { kp: 1.1, vmax: 0.32, amax: 0.55, lead: 0.6, ff: 0.6, label: 'Suave (cinema)' },
+    normal: { kp: 1.7, vmax: 0.6, amax: 1.1, lead: 0.85, ff: 0.8, label: 'Normal' },
+    rapido: { kp: 2.4, vmax: 1.05, amax: 2.2, lead: 1, ff: 0.9, label: 'Rápida (esporte)' },
+  };
+  const PTZ_ZOOM_FULL = 0x4000; // posição do zoom no VISCA: 0 (aberto) a 0x4000 (fechado óptico), na maioria das câmeras
+
+  class PtzTracker {
+    constructor(options = {}) {
+      this.options = { frame: 'medio', speed: 'normal', comfort: 'media', latency: 0.5, lostHold: 2, lostPreset: null, hfovWide: 60, zoomMax: 20, unitsPerDeg: 14.4, degPerSec: 100, zoomSeconds: 4, onAir: false, limits: null, zoomFollow: true, stillZoomIn: 10, ...options };
+      this.reset();
+    }
+    reset() {
+      const o = this.options;
+      this.kx = new Kalman1D(2); this.ky = new Kalman1D(2); this.kt = 0; this.kind = null; this.lastSeen = -Infinity; this.lastT = null; this.hold = 0;
+      this.cam = this.cam ? { ...this.cam, vth: 0, vph: 0 } : { th: 0, ph: 0, z: 0, vth: 0, vph: 0 };
+      this.fb = null; this.gain = this.gain || { pan: o.degPerSec, tilt: o.degPerSec * 0.8 }; this.hist = [];
+      this.rate = { x: 0, y: 0 }; this.cmd = { pan: 0, tilt: 0, zoom: 0 }; this.mv = { x: false, y: false, z: 0 };
+      this.size = null; this.group = null; this.still = 0; this.recalled = false; this.state = 'search';
+    }
+    holdOff(seconds) { this.hold = Math.max(this.hold, seconds); }
+    hfov(z = this.cam.z) { const o = this.options; return o.hfovWide / Math.exp(Math.log(Math.max(1, o.zoomMax)) * clamp(z / PTZ_ZOOM_FULL, 0, 1)); }
+    vfov(z = this.cam.z) { return this.hfov(z) * 9 / 16; }
+    // Posição informada pela câmera (unidades do VISCA). Também aprende quantos graus por segundo a câmera anda por comando.
+    feedback(pos, t) {
+      if (!pos) return; const o = this.options;
+      const th = Number.isFinite(pos.pan) ? pos.pan / o.unitsPerDeg : null, ph = Number.isFinite(pos.tilt) ? pos.tilt / o.unitsPerDeg : null, z = Number.isFinite(pos.zoom) ? pos.zoom : null;
+      const prev = this.fb;
+      if (prev && th !== null && prev.th !== null) {
+        const dt = t - prev.t; if (dt > 0.08 && dt < 1.5) {
+          const steady = axis => Math.abs(prev.cmd[axis] - this.cmd[axis]) < 0.08 && Math.abs(prev.cmd[axis] - (prev.cmdPrev?.[axis] ?? prev.cmd[axis])) < 0.08; // só com o comando estável (sem a inércia da arrancada)
+          const learn = (axis, d, c) => { if (steady(axis) && Math.abs(c) > 0.15 && Math.abs(d / dt) > 0.5) { const g = Math.abs(d / dt / c); if (g > 5 && g < 400) this.gain[axis] = this.gain[axis] * 0.8 + g * 0.2; } };
+          learn('pan', th - prev.th, (prev.cmd.pan + this.cmd.pan) / 2); if (ph !== null && prev.ph !== null) learn('tilt', ph - prev.ph, (prev.cmd.tilt + this.cmd.tilt) / 2);
+        }
+      }
+      // velocidade medida entre duas posições (para não extrapolar com o modelo quando a câmera parou num batente)
+      const vel = prev && prev.th !== null && th !== null && t - prev.t > 0.04 && t - prev.t < 1 ? { th: (th - prev.th) / (t - prev.t), ph: ph !== null && prev.ph !== null ? (ph - prev.ph) / (t - prev.t) : 0 } : null;
+      this.fb = { th, ph, z, t, cmd: { ...this.cmd }, cmdPrev: prev ? { ...prev.cmd } : null, vel };
+    }
+    _camAt(t) {
+      const h = this.hist; if (!h.length) return this.cam;
+      if (t <= h[0].t) return h[0]; if (t >= h[h.length - 1].t) return h[h.length - 1];
+      let i = h.length - 1; while (i > 0 && h[i - 1].t > t) i--;
+      const a = h[i - 1], b = h[i], f = (t - a.t) / Math.max(1e-6, b.t - a.t); return { th: lerp(a.th, b.th, f), ph: lerp(a.ph, b.ph, f), z: lerp(a.z, b.z, f) };
+    }
+    // Onde a detecção está no mundo (graus), com o ângulo que a câmera tinha no instante do quadro.
+    worldOf(det, t) { const s = this._camAt(t - this.options.latency), hf = this.hfov(s.z), vf = hf * 9 / 16; return { x: s.th + (det.cx - 0.5) * hf, y: s.ph - (det.cy - 0.5) * vf }; }
+    viewOf(wx, wy, t) { const s = t === undefined ? this.cam : this._camAt(t), hf = this.hfov(s.z), vf = hf * 9 / 16; return { x: 0.5 + (wx - s.th) / hf, y: 0.5 - (wy - s.ph) / vf }; }
+    // det: a pessoa seguida (ou null) · group: caixa que junta duas pessoas no quadro (ou null).
+    observe(det, t, group = null) {
+      if (!det) return;
+      const tf = t - this.options.latency, w = this.worldOf(det, t), s = this._camAt(tf), hf = this.hfov(s.z);
+      this.kx.q = this.ky.q = 0.3 * hf * hf; // ruído de aceleração na escala do quadro (a pessoa muda de rumo)
+      const r = Math.pow(0.02 * hf, 2) + 1e-6, fresh = this.lastSeen === -Infinity || t - this.lastSeen > this.options.lostHold || this.kx.x === null;
+      const jump = !fresh && Math.abs(w.x - this.kx.at(tf)) > 0.45 * hf;
+      if (fresh || jump || det.kind !== this.kind) { this.kx.init(w.x, tf, r); this.ky.init(w.y, tf, r); this.mv = { x: false, y: false, z: 0 }; this.size = det.h; }
+      else { this.kx.predict(tf); this.ky.predict(tf); this.kx.update(w.x, r); this.ky.update(w.y, r); this.size = this.size === null ? det.h : this.size * 0.7 + det.h * 0.3; }
+      // grupo: a câmera mira o meio do grupo (desvio em graus em relação à pessoa seguida) e enquadra todos
+      this.group = group ? { w: group.w, h: group.h, off: (group.cx - det.cx) * hf, offY: -(group.cy - det.cy) * hf * 9 / 16, at: t } : null;
+      this.kt = tf; this.kind = det.kind; this.lastSeen = t; this.recalled = false;
+    }
+    tick(t) {
+      const o = this.options, sp = PTZ_SPEEDS[o.speed] || PTZ_SPEEDS.normal, cz = COMFORT[o.comfort] || COMFORT.media, air = !!o.onAir;
+      const dt = this.lastT === null ? 0.05 : clamp(t - this.lastT, 0.005, 0.3); this.lastT = t;
+      const out = { pan: 0, tilt: 0, zoom: 0, state: this.state };
+      // 1) ângulo atual da câmera: modelo dos comandos, puxado para a posição que a câmera informa
+      const cam = this.cam, lag = 1 - Math.exp(-dt / 0.15);
+      cam.vth += (this.gain.pan * this.cmd.pan - cam.vth) * lag; cam.vph += (this.gain.tilt * this.cmd.tilt - cam.vph) * lag;
+      cam.th += cam.vth * dt; cam.ph += cam.vph * dt; cam.z = clamp(cam.z + this.cmd.zoom * PTZ_ZOOM_FULL / o.zoomSeconds * dt, 0, PTZ_ZOOM_FULL);
+      if (this.fb && t - this.fb.t < 1.5) {
+        const f = this.fb, age = Math.min(0.3, t - f.t), k = 1 - Math.exp(-dt / 0.12);
+        if (f.vel) { cam.vth += (f.vel.th - cam.vth) * k * 0.5; cam.vph += (f.vel.ph - cam.vph) * k * 0.5; }
+        if (f.th !== null) cam.th += (f.th + cam.vth * age - cam.th) * k; if (f.ph !== null) cam.ph += (f.ph + cam.vph * age - cam.ph) * k; if (f.z !== null) cam.z += (f.z - cam.z) * k;
+      }
+      this.hist.push({ t, th: cam.th, ph: cam.ph, z: cam.z }); while (this.hist.length > 2 && t - this.hist[0].t > 4) this.hist.shift();
+      const stopAll = () => { this.rate = { x: 0, y: 0 }; this.cmd = { pan: 0, tilt: 0, zoom: 0 }; };
+      if (this.hold > 0) { this.hold = Math.max(0, this.hold - dt); stopAll(); out.state = this.state = 'hold'; return out; }
+      const hf = this.hfov(), vf = this.vfov(), since = t - this.lastSeen, known = this.kx.x !== null && since < o.lostHold;
+      this.state = since < 0.6 ? 'track' : known ? 'lost' : this.lastSeen === -Infinity ? 'search' : 'lost';
+      // 2) giro e inclinação: erro em quadros (fração do campo de visão), com antecipação e zona morta
+      // Sem a posição informada pela câmera, o ângulo vem só do modelo (que pode errar a velocidade real): movimento mais contido.
+      const blind = !this.fb || t - this.fb.t > 1.5, kb = blind ? 0.55 : 1;
+      const vmax = sp.vmax * (air ? 0.45 : 1) * (blind ? 0.75 : 1), kp = sp.kp * (air ? 0.7 : 1) * kb, amax = sp.amax * (air ? 0.6 : 1), dz = air ? 1.5 : 1, ff = sp.ff * kb;
+      let rx = 0, ry = 0, ex = 0, ey = 0;
+      if (known) {
+        const fade = since < 0.6 ? 1 : Math.exp(-(since - 0.6) / 0.3), ahead = Math.min(0.8, o.latency * sp.lead), dtk = t - this.kt;
+        const aim = PTZ_AIM[this.group ? 'group' : this.kind] || PTZ_AIM.person, vx = this.kx.v * fade, vy = this.ky.v * fade;
+        const g0 = this.group && t - this.group.at < 1 ? this.group : null;
+        const sx = this.kx.x + vx * (dtk + ahead) + (g0 ? g0.off : 0), sy = this.ky.x + vy * (dtk + ahead) + (g0 ? g0.offY : 0);
+        ex = (sx - (aim.x - 0.5) * hf - cam.th) / hf; ey = (sy + (aim.y - 0.5) * vf - cam.ph) / vf;
+        const out1 = cz.out * dz, in1 = cz.inn * dz;
+        if (!this.mv.x && Math.abs(ex) > out1) this.mv.x = true; else if (this.mv.x && Math.abs(ex) < in1) this.mv.x = false;
+        if (!this.mv.y && Math.abs(ey) > out1 * 0.8) this.mv.y = true; else if (this.mv.y && Math.abs(ey) < in1 * 0.8) this.mv.y = false;
+        if (this.mv.x) rx = clamp(kp * ex + ff * vx / hf, -vmax, vmax);
+        if (this.mv.y) ry = clamp(kp * ey + ff * vy / vf, -vmax, vmax);
+        if (since >= 0.6) { rx *= fade; ry *= fade; }
+      } else if (this.state === 'lost' && !this.recalled && o.lostPreset !== null && o.lostPreset !== undefined && this.lastSeen !== -Infinity) { out.recall = o.lostPreset; this.recalled = true; }
+      // arrancada e parada suaves (aceleração limitada; parar é mais rápido que arrancar)
+      const ramp = (cur, want) => { const a = (Math.abs(want) < Math.abs(cur) || Math.sign(want) !== Math.sign(cur) ? amax * 2 : amax) * dt; return cur + clamp(want - cur, -a, a); };
+      this.rate.x = ramp(this.rate.x, rx); this.rate.y = ramp(this.rate.y, ry);
+      let pan = this.rate.x * hf / this.gain.pan, tilt = this.rate.y * vf / this.gain.tilt;
+      // limites de giro marcados pelo operador (em graus): perto do limite desacelera, no limite não passa
+      const L = o.limits; if (L) {
+        const edge = (pos, v, lo, hi, span) => { if (v < 0 && lo !== null && lo !== undefined) { if (pos <= lo) return 0; if (pos - lo < span) v *= (pos - lo) / span; } if (v > 0 && hi !== null && hi !== undefined) { if (pos >= hi) return 0; if (hi - pos < span) v *= (hi - pos) / span; } return v; };
+        // conta a inércia: onde a câmera pararia se o comando zerasse agora
+        pan = edge(cam.th + cam.vth * 0.3, pan, L.left, L.right, 0.15 * hf); tilt = edge(cam.ph + cam.vph * 0.3, tilt, L.down, L.up, 0.15 * vf);
+      }
+      // 3) zoom: segue o tamanho da pessoa, devagar; fecha depois de ~10 s parada e abre quando ela anda
+      let zoom = 0;
+      if (known && o.zoomFollow && this.state === 'track') {
+        const fr = PTZ_FRAMES[o.frame] || PTZ_FRAMES.medio, H = this.kind === 'person' ? fr.person : this.kind === 'face' ? fr.face : null;
+        const speedNow = Math.hypot(this.kx.v / hf, this.ky.v / vf), walking = speedNow > 0.07 || Math.abs(ex) > 0.3 || Math.abs(ey) > 0.3;
+        this.still = walking ? 0 : this.still + dt;
+        const g = this.group && t - this.group.at < 1 ? this.group : null;
+        if (g) { // duas pessoas: o grupo ocupa ~60% da largura; abre se passar de 70%, fecha (parados) se ficar abaixo de 45%
+          if (g.w > 0.7) this.mv.z = -1; else if (this.mv.z === -1 && g.w < 0.62) this.mv.z = 0;
+          if (!walking && this.still >= o.stillZoomIn && this.mv.z === 0 && g.w < 0.45) this.mv.z = 1; else if (this.mv.z === 1 && (walking || g.w > 0.58)) this.mv.z = 0;
+        } else if (H && this.size) {
+          const size = this.size, moveWant = H * 0.72;
+          if (size > H * 1.25 || (walking && size > moveWant * 1.12)) this.mv.z = -1; // apertado demais, ou andando: abre
+          else if (this.mv.z === -1 && size < (walking ? moveWant : H) * 1.02) this.mv.z = 0;
+          if (!walking && this.still >= o.stillZoomIn) { if (this.mv.z === 0 && size < H * 0.82) this.mv.z = 1; else if (this.mv.z === 1 && size >= H * 0.97) this.mv.z = 0; }
+          else if (this.mv.z === 1) this.mv.z = 0; // só fecha com a pessoa parada
+        }
+        zoom = this.mv.z > 0 ? (air ? 0.1 : 0.18) : this.mv.z < 0 ? (air ? -0.15 : walking ? -0.35 : -0.2) : 0;
+        if ((zoom > 0 && cam.z >= PTZ_ZOOM_FULL - 10) || (zoom < 0 && cam.z <= 10)) zoom = 0;
+      } else this.mv.z = 0;
+      this.cmd = { pan: clamp(Math.round(pan * 100) / 100, -1, 1), tilt: clamp(Math.round(tilt * 100) / 100, -1, 1), zoom: Math.round(zoom * 100) / 100 };
+      Object.assign(out, this.cmd); out.state = this.state; out.error = { x: ex, y: ey }; return out;
+    }
+  }
+
+  // Duas (ou mais) pessoas de tamanho parecido no quadro viram um grupo: a câmera abre para caber todas.
+  function groupOf(dets, subject) {
+    if (!subject || !dets || dets.length < 2) return null;
+    const peers = dets.filter(d => d !== subject && d.kind === subject.kind && d.h > subject.h * 0.55 && Math.abs(d.cx - subject.cx) < 0.7);
+    if (!peers.length) return null;
+    const all = [subject, ...peers], x0 = Math.min(...all.map(d => d.cx - d.w / 2)), x1 = Math.max(...all.map(d => d.cx + d.w / 2)), y0 = Math.min(...all.map(d => d.cy - d.h / 2)), y1 = Math.max(...all.map(d => d.cy + d.h / 2));
+    return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0, kind: subject.kind, n: all.length };
+  }
+
+  /**
+   * PTZ SIMULADA (modo teste e suíte): uma "câmera" que gira e dá zoom dentro de uma imagem larga (o vídeo gravado ou um palco
+   * de teste). O mundo vai de −worldW/2 a +worldW/2 graus; a câmera vê um recorte de hfov graus. Tem atraso para o comando chegar,
+   * motor com inércia e posição informada como a de uma câmera real (unidades VISCA).
+   */
+  class SimPtz {
+    constructor(options = {}) {
+      this.o = { worldW: 100, hfovWide: 50, zoomMax: 4, degPerSec: 80, cmdDelay: 0.06, motorTau: 0.12, zoomSeconds: 4, unitsPerDeg: 14.4, ...options };
+      this.th = this.o.th || 0; this.ph = this.o.ph || 0; this.z = this.o.z || 0; this.v = { th: 0, ph: 0 }; this.q = []; this.cmd = { pan: 0, tilt: 0, zoom: 0 };
+    }
+    get worldH() { return this.o.worldW * 9 / 16; }
+    hfov() { return this.o.hfovWide / Math.exp(Math.log(Math.max(1, this.o.zoomMax)) * clamp(this.z / PTZ_ZOOM_FULL, 0, 1)); }
+    vfov() { return this.hfov() * 9 / 16; }
+    command(cmd, t) { this.q.push({ t: t + this.o.cmdDelay, cmd: { pan: cmd.pan || 0, tilt: cmd.tilt || 0, zoom: cmd.zoom || 0 } }); }
+    step(dt, t) {
+      while (this.q.length && this.q[0].t <= t) this.cmd = this.q.shift().cmd;
+      const k = 1 - Math.exp(-dt / this.o.motorTau), o = this.o;
+      this.v.th += (this.cmd.pan * o.degPerSec - this.v.th) * k; this.v.ph += (this.cmd.tilt * o.degPerSec * 0.8 - this.v.ph) * k;
+      this.th += this.v.th * dt; this.ph += this.v.ph * dt; this.z = clamp(this.z + this.cmd.zoom * PTZ_ZOOM_FULL / o.zoomSeconds * dt, 0, PTZ_ZOOM_FULL);
+      const mx = Math.max(0, (o.worldW - this.hfov()) / 2), my = Math.max(0, (this.worldH - this.vfov()) / 2); // batente mecânico: a vista não sai do mundo
+      if (Math.abs(this.th) > mx) { this.th = clamp(this.th, -mx, mx); this.v.th = 0; } if (Math.abs(this.ph) > my) { this.ph = clamp(this.ph, -my, my); this.v.ph = 0; }
+    }
+    // Recorte no mundo, em fração da imagem larga (para desenhar o vídeo recortado).
+    rect() { const w = this.hfov() / this.o.worldW, h = this.vfov() / this.worldH; return { x: 0.5 + this.th / this.o.worldW - w / 2, y: 0.5 - this.ph / this.worldH - h / 2, w, h }; }
+    // Ponto da imagem larga (u, v de 0 a 1) visto pela câmera agora (0 a 1 dentro do recorte; fora disso, fora do quadro).
+    project(u, v) { const r = this.rect(); return { x: (u - r.x) / r.w, y: (v - r.y) / r.h }; }
+    position() { return { pan: Math.round(this.th * this.o.unitsPerDeg), tilt: Math.round(this.ph * this.o.unitsPerDeg), zoom: Math.round(this.z) }; }
+  }
+
+  // Métricas do modo teste: quantas vezes perdeu a pessoa, quanto balançou (trocas de sentido do giro por minuto) e o atraso médio.
+  class PtzMetrics {
+    constructor() { this.reset(); }
+    reset() { this.losses = 0; this.reversals = 0; this.t0 = null; this.t = 0; this.lastState = null; this.lastSign = 0; this.latSum = 0; this.latN = 0; this.inFrame = 0; this.samples = 0; }
+    add(t, out, latency, subjectView) {
+      if (this.t0 === null) this.t0 = t; this.t = t;
+      if (this.lastState === 'track' && out.state === 'lost') this.losses++; this.lastState = out.state;
+      const s = Math.abs(out.pan) > 0.04 ? Math.sign(out.pan) : 0; if (s && this.lastSign && s !== this.lastSign) this.reversals++; if (s) this.lastSign = s;
+      if (Number.isFinite(latency)) { this.latSum += latency; this.latN++; }
+      if (subjectView) { this.samples++; if (subjectView.x > 0.05 && subjectView.x < 0.95 && subjectView.y > 0 && subjectView.y < 1) this.inFrame++; }
+    }
+    summary() { const min = Math.max(1 / 60, (this.t - (this.t0 ?? this.t)) / 60); return { losses: this.losses, swayPerMin: Math.round(this.reversals / min * 10) / 10, latency: this.latN ? Math.round(this.latSum / this.latN * 100) / 100 : null, inFrame: this.samples ? Math.round(this.inFrame / this.samples * 1000) / 10 : null }; }
+  }
+
+  return { Tracker, Kalman1D, MotionDetector, pickSubject, spring, springFF, room, travel, viewToWorld, worldToView, inAreas, estimateLatency, FRAMES, AIM, SPEEDS, COMFORT, LATENCY, clamp, PtzTracker, SimPtz, PtzMetrics, groupOf, PTZ_FRAMES, PTZ_AIM, PTZ_SPEEDS, PTZ_ZOOM_FULL };
 });
