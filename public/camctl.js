@@ -101,7 +101,8 @@ function camCtlPaint() {
   ccq('#camCtlGrid').checked = camCtl.grid; ccq('#camCtlGlide').value = String(camCtl.glideSeconds);
   ccq('.camctl-body').hidden = !c; ccq('#camCtlEmpty').hidden = !!c;
   // PTZ de rede (ptz.js): o painel da PTZ toma o lugar do painel do celular.
-  if (window.andromedaPtz?.has(camCtl.slot)) { ccq('.camctl-body').hidden = true; ccq('#camCtlEmpty').hidden = true; window.andromedaPtz.paint(); }
+  if (window.andromedaPtz?.has(camCtl.slot)) { ccq('.camctl-body').hidden = true; ccq('#camCtlEmpty').hidden = true; }
+  window.andromedaPtz?.paint();
   if (!c) { ccq('#camCtlModel').textContent = ''; ccq('#camCtlPvFoot').textContent = ''; paintBank(); return; }
   ccq('#camCtlModel').textContent = c.model ? 'Aparelho: ' + c.model : '';
   const lenses = ccq('#camCtlLenses');

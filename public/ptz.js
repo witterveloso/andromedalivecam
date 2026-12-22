@@ -55,7 +55,11 @@
     const m = mOf(slot); Object.assign(m.hand, change); m.dirty = true; if (moving(m.hand)) m.handAt = performance.now();
     pump(); return true;
   }
-  function setAuto(slot, vec) { if (!has(slot) || !camCtl.enabled) return false; const m = mOf(slot); m.auto = vec ? { pan: vec.pan || 0, tilt: vec.tilt || 0, zoom: vec.zoom || 0, focus: 0 } : null; m.dirty = true; return true; }
+  function setAuto(slot, vec) {
+    if (!has(slot) || !camCtl.enabled) return false; const m = mOf(slot), next = vec ? { pan: vec.pan || 0, tilt: vec.tilt || 0, zoom: vec.zoom || 0, focus: 0 } : null;
+    const same = (a, b) => (!a && !b) || (a && b && a.pan === b.pan && a.tilt === b.tilt && a.zoom === b.zoom);
+    if (!same(m.auto, next)) { m.auto = next; m.dirty = true; } return true; // igual ao anterior: só a repetição de segurança (a cada 150 ms)
+  }
   const handActive = slot => { const m = motion.get(slot); return !!m && (moving(m.hand) || performance.now() - m.handAt < 400); };
   function pump() {
     const now = performance.now();
@@ -69,7 +73,7 @@
   setInterval(pump, 50);
   // PARAR: interrompe qualquer movimento de todas as PTZ na hora (e desliga o tracking delas, para ninguém girar de novo).
   function stopAll(reason) {
-    for (const m of motion.values()) { m.hand = { pan: 0, tilt: 0, zoom: 0, focus: 0 }; m.auto = null; m.moving = false; m.dirty = false; }
+    for (const m of motion.values()) { m.hand = { pan: 0, tilt: 0, zoom: 0, focus: 0 }; m.auto = null; m.moving = false; m.dirty = false; m.handAt = 0; }
     if (live.size) api('parar', { slot: 'all' }).catch(() => {});
     for (const slot of live.keys()) if (window.andromedaTracking?.info(slot)?.on) window.andromedaTracking.set(slot, false);
     resetControls(); say('PTZ: PARAR' + (reason ? ' (' + reason + ')' : '') + '.');
@@ -234,6 +238,6 @@
     disconnect: slot => { if (typeof ptzConfigSet === 'function') ptzConfigSet(slot, null); return connect(slot); },
     hand: setHand, drive: setAuto, handActive, stopAll, recall, save, clear, rename, presets: slot => marks(slot).slice(), options: slot => ({ ...optsOf(slot) }),
     position: slot => (has(slot) ? api('posicao', { slot, action: 'ler' }).then(r => r.position).catch(() => null) : Promise.resolve(null)),
-    paint, refresh, api,
+    paint, refresh, api, pump,
   };
 })();
