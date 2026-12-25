@@ -16,7 +16,7 @@ const camPresets = camCtlStore.get(CAM_PRESETS_KEY, {});
 const camCtlPanel = document.createElement('section'); camCtlPanel.className = 'camctl'; camCtlPanel.setAttribute('aria-label', 'Controle de câmera');
 camCtlPanel.innerHTML = '<div class="camctl-top"><button type="button" id="camCtlPower" class="camctl-power" aria-pressed="false"></button>' +
   '<label>Câmera <select id="camCtlSlot"></select></label><label class="camctl-follow"><input id="camCtlFollow" type="checkbox" checked> Seguir o PREVIEW</label><span id="camCtlModel" class="camctl-model"></span></div>' +
-  '<p class="camctl-off" id="camCtlOff">Controle de câmera desligado: nenhum comando é enviado ao celular. Ative para operar a lente, o zoom, o enquadramento e a exposição à distância, com o preview da câmera ao lado.</p>' +
+  '<p class="camctl-off" id="camCtlOff">Controle de câmera desligado: nenhum comando é enviado ao celular nem à câmera PTZ. Ative para operar a lente, o zoom, o enquadramento e a exposição à distância, com o preview da câmera ao lado.</p>' +
   '<div class="camctl-main" id="camCtlMain"><div class="camctl-controls">' +
   '<div class="camctl-body"><div class="camctl-lenses" id="camCtlLenses" role="radiogroup" aria-label="Lente"></div>' +
   '<label class="camctl-zoom">Zoom <input id="camCtlZoom" type="range" min="1" max="4" step="0.01" value="1"><output id="camCtlZoomOut">1,0×</output></label>' +
@@ -29,7 +29,7 @@ camCtlPanel.innerHTML = '<div class="camctl-top"><button type="button" id="camCt
   '<div class="camctl-bank-top"><div class="camctl-seg" id="camCtlPresetMode" role="radiogroup" aria-label="O que fazer ao tocar numa posição"><button type="button" data-pm="call" role="radio" title="Tocar numa posição leva a câmera até ela">CHAMAR</button><button type="button" data-pm="save" role="radio" title="Tocar numa posição grava nela o enquadramento atual">GRAVAR</button><button type="button" data-pm="clear" role="radio" title="Tocar numa posição apaga o que estava gravado">APAGAR</button></div>' +
   '<label class="camctl-glide">Chegar em <select id="camCtlGlide" aria-label="Tempo para chegar à posição"><option value="0">na hora</option><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option></select></label></div>' +
   '<div class="camctl-presets" id="camCtlPresets" role="group" aria-label="Posições salvas"></div><small class="camctl-pnote" id="camCtlPNote"></small></div></div>' +
-  '<p class="camctl-empty" id="camCtlEmpty">Esta fonte não é um celular com o Andromeda Cam conectado.</p></div>' +
+  '<p class="camctl-empty" id="camCtlEmpty">Esta fonte não é um celular com o Andromeda Cam conectado nem uma câmera PTZ com o controle ligado (Câmeras IP → Controle PTZ).</p></div>' +
   '<aside class="camctl-preview" id="camCtlPreviewBox" aria-label="Preview da câmera"><div class="camctl-pv-head"><b id="camCtlPvName">CAM 1</b><span id="camCtlPvState" class="camctl-pv-state"></span><label class="camctl-gridopt"><input id="camCtlGrid" type="checkbox"> Grade</label></div><canvas id="camCtlPreview" width="640" height="360"></canvas><div class="camctl-pv-foot" id="camCtlPvFoot"></div><div class="camctl-sec camctl-track" id="camCtlTrackHost"></div></aside></div>';
 operation.append(camCtlPanel);
 
@@ -92,7 +92,7 @@ function camCtlPaint() {
   camCtlPanel.dataset.on = String(on);
   const power = ccq('#camCtlPower'); power.setAttribute('aria-pressed', String(on)); power.textContent = on ? '● Controle ATIVO' : '⏻ Ativar controle de câmera';
   power.title = on ? 'Clique para desligar: os comandos deixam de ir ao celular.' : 'Liga o controle remoto da câmera e abre o preview ao lado.';
-  for (const o of select.options) o.textContent = (sources[+o.value] || 'CAM ' + (+o.value + 1)).split('—')[0].trim() + (camCtl.caps.has(+o.value) ? ' · celular' : '');
+  for (const o of select.options) o.textContent = (sources[+o.value] || 'CAM ' + (+o.value + 1)).split('—')[0].trim() + (camCtl.caps.has(+o.value) ? ' · celular' : window.andromedaPtz?.has(+o.value) ? ' · PTZ' : '');
   if (document.activeElement !== select) select.value = String(camCtl.slot);
   ccq('#camCtlOff').hidden = on; ccq('#camCtlMain').hidden = !on;
   // preview: nome, se está no AR/PREVIEW e a leitura dos ajustes
@@ -100,6 +100,9 @@ function camCtlPaint() {
   ccq('#camCtlPvName').textContent = name; const st = ccq('#camCtlPvState'); st.textContent = air ? 'NO AR' : prv ? 'PREVIEW' : ''; st.dataset.s = air ? 'air' : prv ? 'prv' : '';
   ccq('#camCtlGrid').checked = camCtl.grid; ccq('#camCtlGlide').value = String(camCtl.glideSeconds);
   ccq('.camctl-body').hidden = !c; ccq('#camCtlEmpty').hidden = !!c;
+  // PTZ de rede (ptz.js): o painel da PTZ toma o lugar do painel do celular.
+  if (window.andromedaPtz?.has(camCtl.slot)) { ccq('.camctl-body').hidden = true; ccq('#camCtlEmpty').hidden = true; }
+  window.andromedaPtz?.paint();
   if (!c) { ccq('#camCtlModel').textContent = ''; ccq('#camCtlPvFoot').textContent = ''; paintBank(); return; }
   ccq('#camCtlModel').textContent = c.model ? 'Aparelho: ' + c.model : '';
   const lenses = ccq('#camCtlLenses');
