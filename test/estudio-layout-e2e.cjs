@@ -27,7 +27,7 @@ const { createBridge } = require('../server.cjs'), { createAudit } = require('..
       assert(m.scroll <= 2, w + '×' + h + ': a Operação não rola (' + m.scroll + ' px)');
       for (const x of m.panels) assert(x.bottom <= m.limit + 1, w + '×' + h + ': ' + x.id + ' passa da tela (' + x.bottom + ' > ' + m.limit + ')');
       for (const x of m.inner) assert(x.bottom > 0 && x.bottom <= m.limit + 1, w + '×' + h + ': ' + x.s + ' cortado (' + x.bottom + ')');
-      assert.deepEqual([...m.drawer].sort(), ['audio', 'trilha', 'vt'], 'painéis de apoio na barra (padrão 0.45)');
+      assert.deepEqual([...m.drawer].sort(), ['audio', 'trilha', 'vt', 'vu'], 'painéis de apoio na barra (padrão 0.45 + VU Studio Pro da 0.57)');
       for (const id of ['cut', 'camctl', 'intercom']) assert(m.funcs.includes(id), id + ' em Funções no padrão 0.45'); assert(!m.funcs.includes('marks'), '0.45.7: Posições de câmera removida');
       assert.deepEqual(m.panels.map(x => x.id).sort(), ['bus', 'cameras', 'layers', 'preview', 'program'], 'Operação no desenho do operador');
       assert.equal(await p.evaluate(() => document.querySelectorAll('.marks-dock .pos-btn').length), 0, '0.45.7: sem a caixa Posições de câmera');

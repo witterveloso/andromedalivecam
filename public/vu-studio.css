@@ -74,3 +74,30 @@
 .vu-set-row .vu-chk { display: inline-flex; grid-auto-flow: column; align-items: center; gap: 6px; color: var(--vu-ink); }
 .vu-set-row button { min-height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--vu-line); background: #16212a; color: var(--vu-ink); font: 600 12px var(--d-sans, Inter, sans-serif); cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .source-mixer .strip-keys .mix-key { transition: none; } }
+
+/* ---------- 0.58.1: Mixer de áudio inteiro no tamanho em que a barra de baixo abre ----------
+   Na barra de baixo o painel tinha ~630 px de altura numa gaveta de ~410 px (precisava rolar para ver as teclas).
+   Aqui: canais à esquerda; origem do áudio e microfone numa coluna à direita; canais mais baixos e teclas menores. */
+.op-drawer-body > .dock-panel[data-tool="audio"] > .dock-handle { padding-block: 6px; }
+.op-drawer-body > .dock-panel[data-tool="audio"] .operation-audio {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 400px); grid-template-areas: "legend legend" "mixer usb" "mixer mic";
+  grid-template-rows: auto auto 1fr; gap: 6px 16px; align-items: start; padding: 8px 14px 10px;
+}
+.op-drawer-body > .dock-panel[data-tool="audio"] .mixer-legend { grid-area: legend; }
+.op-drawer-body > .dock-panel[data-tool="audio"] .usb-audio { grid-area: usb; margin: 0; padding: 8px 10px; }
+.op-drawer-body > .dock-panel[data-tool="audio"] .usb-audio small { font-size: 11px; line-height: 1.35; }
+.op-drawer-body > .dock-panel[data-tool="audio"] .real-audio { grid-area: mic; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; padding: 0; }
+.op-drawer-body > .dock-panel[data-tool="audio"] .real-audio > small { display: none; } /* a explicação fixa fica no título do campo */
+.op-drawer-body > .dock-panel[data-tool="audio"] .real-audio > label { flex: 1 1 180px; }
+.op-drawer-body > .dock-panel[data-tool="audio"] .source-mixer { grid-area: mixer; margin: 0; padding-block: 4px; }
+.op-drawer-body > .dock-panel[data-tool="audio"] .source-mixer > .source-strip { min-height: 0; gap: 4px; grid-template-rows: none; grid-auto-rows: auto; }
+/* a altura dos canais acompanha a da barra de baixo (min(46vh, 420px)): 150 px numa tela de 900, ~90 px num notebook de 768 */
+.op-drawer-body > .dock-panel[data-tool="audio"] .source-mixer > .source-strip > .strip-channel { min-height: 0; height: clamp(76px, calc(min(46vh, 420px) - 264px), 150px); flex: none; }
+.op-drawer-body > .dock-panel[data-tool="audio"] .source-mixer > .source-strip > .strip-channel > .vu-widget .vu-track,
+.op-drawer-body > .dock-panel[data-tool="audio"] .source-mixer > .source-strip > .strip-channel > .strip-fader { min-height: 0; }
+.op-drawer-body > .dock-panel[data-tool="audio"] .source-mixer .strip-keys { gap: 3px; }
+.op-drawer-body > .dock-panel[data-tool="audio"] .source-mixer .strip-keys .mix-key { min-height: 26px; padding: 5px 6px 0; font-size: 10.5px; }
+.op-drawer-body > .dock-panel[data-tool="audio"] .source-mixer .strip-keys .mix-key::after { top: 3px; height: 2px; }
+@media (max-width: 900px) {
+  .op-drawer-body > .dock-panel[data-tool="audio"] .operation-audio { grid-template-columns: 1fr; grid-template-areas: "legend" "mixer" "usb" "mic"; }
+}

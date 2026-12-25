@@ -886,8 +886,6 @@ dialog::backdrop { background: rgba(4, 5, 8, .78); }
 .free-grid > .dock-panel[data-tool="bus"] .cmd-name { white-space: normal; overflow-wrap: normal; line-height: 1.15; letter-spacing: .02em; }
 .cmd-grid:not([data-custom="true"]) .cmd-btn[data-cmd="vt"] { grid-column-start: 1; }
 /* 0.53: um clique só não dispara o comando; o botão avisa que são dois cliques. */
-.cmd-btn[data-hint]::after { content: attr(data-hint); position: absolute; left: 50%; bottom: 5px; transform: translateX(-50%); padding: 2px 7px; border-radius: 999px; background: rgba(8, 10, 24, .88); color: #fff; font: 700 9px/1.3 var(--d-mono, monospace); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; pointer-events: none; z-index: 3; box-shadow: 0 0 0 1px rgba(255, 255, 255, .25); animation: cmd-hint-in .14s ease-out; }
-.cmd-btn[data-hint] { outline: 1px dashed rgba(255, 255, 255, .55); outline-offset: -4px; }
 @keyframes cmd-hint-in { from { opacity: 0; transform: translate(-50%, 3px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .cmd-btn[data-wide="true"] { grid-column: span 2; }
 .cmd-tools { display: none; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 10px 0; color: var(--d-muted); font-size: 12px; }
@@ -1664,11 +1662,11 @@ body.prod-vertical #monProgram::after, body.prod-vertical #monPreview::after { c
 
 /* ---------- 0.56.1: MESA DE CORTE — tecla de switcher de broadcast com o nome impresso dentro ----------
    O botão inteiro é a tecla: moldura translúcida e miolo aceso, com o nome escrito na própria tecla (como MACRO, KEY 1 e
-   M/V PVW da mesa física). Parada: lilás (efeitos), âmbar (mídia: VT, vinheta, trilha) ou branca (utilitários).
-   No AR: vermelha. No preview/ponto: verde. BLACK: escura. BARRAS: as barras de cor na tecla. Fundo do painel grafite. */
+   M/V PVW da mesa física). 0.58.1: parada, todas na mesma cor clara (a do INTERCOM), a pedido do operador,
+   menos BLACK (escura) e BARRAS (as barras de cor). No AR: vermelha. No preview/ponto: verde. Fundo do painel grafite. */
 .cmd-grid[data-btn-style="corte"] { background: radial-gradient(120% 90% at 50% 0%, #2c2d32 0%, #222327 60%, #1c1d21 100%); border-radius: 10px; }
 [data-btn-style="corte"] .cmd-btn {
-  --cap: #7a5cff; --cap-hi: #b3a5ff; --cap-glow: rgba(122, 92, 255, .5); --ink: #140f2b;
+  --cap: #d6d8e2; --cap-hi: #fbfbfe; --cap-glow: rgba(255, 255, 255, .08); --ink: #1b1c22;
   position: relative; display: grid; align-content: center; justify-items: center; gap: 1px; padding: 8px 10px;
   border: 1px solid #0f1013; border-radius: 10px; background: #1b1c20; color: var(--ink);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .05);
@@ -1693,10 +1691,7 @@ body.prod-vertical #monProgram::after, body.prod-vertical #monPreview::after { c
   background: rgba(255, 255, 255, .22); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18); font-size: 8.5px;
 }
 [data-btn-style="corte"] .cmd-nudge, [data-btn-style="corte"] .cmd-wide-toggle { z-index: 2; }
-/* mídia: âmbar, como o Media Player */
-[data-btn-style="corte"] .cmd-btn:is([data-cmd="vt"], [data-cmd="vinheta"], [data-cmd="trilha"], [data-cmd="vtnext"], [data-cmd="vtpause"], [data-cmd="vtstop"]) { --cap: #f2a46e; --cap-hi: #ffd9b8; --cap-glow: rgba(255, 168, 96, .42); --ink: #2b1405; }
-/* utilitários: tecla branca, como MACRO e KEY */
-[data-btn-style="corte"] .cmd-btn:is([data-cmd="marks"], [data-cmd="tracking"], [data-cmd="intercom"]) { --cap: #d6d8e2; --cap-hi: #fbfbfe; --cap-glow: rgba(255, 255, 255, .08); --ink: #1b1c22; }
+/* BLACK continua escura (a pedido do operador) */
 [data-btn-style="corte"] .cmd-btn[data-cmd="black"] { --cap: #17181c; --cap-hi: #3b3d46; --cap-glow: transparent; --ink: #e3e5ef; }
 [data-btn-style="corte"] .cmd-btn[data-cmd="black"] .cmd-name { text-shadow: none; }
 [data-btn-style="corte"] .cmd-btn[data-cmd="black"] .cmd-key { background: rgba(255, 255, 255, .1); }
@@ -1708,6 +1703,8 @@ body.prod-vertical #monProgram::after, body.prod-vertical #monPreview::after { c
 [data-btn-style="corte"] .cmd-btn[data-cmd="vtnext"] { border-style: solid; }
 [data-btn-style="corte"] .cmd-btn[data-cmd="vtnext"] .cmd-name { color: var(--ink); }
 /* BARRAS: as barras de cor na tecla, com o nome numa etiqueta escura para ser lido */
+/* Áudio master no mesmo estilo: tecla grafite com moldura translúcida; ligada acende verde (retorno: azul). */
+/* BARRAS continua com as barras de cor na tecla (a pedido do operador) */
 .cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"] { background: #1b1c20 !important; border-color: #0f1013; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .05); --cap-glow: rgba(255, 255, 255, .1); }
 .cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"]::before { background: linear-gradient(180deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 45%), linear-gradient(90deg, #bfbfbf 0 14.285%, #bfbf00 0 28.57%, #00bfbf 0 42.855%, #00bf00 0 57.14%, #bf00bf 0 71.425%, #bf0000 0 85.71%, #0000bf 0); }
 .cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"] .cmd-name { padding: 1px 7px; border-radius: 4px; background: rgba(0, 0, 0, .62); color: #fff; text-shadow: none; }
@@ -1715,15 +1712,16 @@ body.prod-vertical #monProgram::after, body.prod-vertical #monPreview::after { c
 .cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"][data-prv="true"]::before { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .26), 0 0 0 2px #22d965, 0 0 16px rgba(43, 255, 122, .65); }
 .cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"][aria-pressed="true"]::before { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .26), 0 0 0 2px #ff2b3a, 0 0 18px rgba(255, 40, 60, .85); }
 .cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"][data-prv="true"], .cmd-grid[data-btn-style="corte"] .cmd-btn[data-cmd="bars"][aria-pressed="true"] { box-shadow: inset 0 1px 2px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .05); }
-/* Áudio master no mesmo estilo: tecla grafite com moldura translúcida; ligada acende verde (retorno: azul). */
 [data-btn-style="corte"] .master-switch, [data-btn-style="corte"] .master-fade {
   border: 2px solid rgba(236, 238, 248, .35); border-radius: 8px; color: #e8e9f2; background: linear-gradient(180deg, #2c2d32, #202125);
   box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .05), 0 2px 4px rgba(0, 0, 0, .45);
 }
-[data-btn-style="corte"] .master-switch[aria-pressed="true"] { border-color: rgba(220, 255, 232, .7); color: #04220f; background: radial-gradient(90% 90% at 50% 40%, #8dffb8, #22d965 65%, #17a84c); box-shadow: inset 0 2px 8px rgba(255, 255, 255, .45), 0 0 14px rgba(43, 255, 122, .55); }
-[data-btn-style="corte"] .master-switch[aria-pressed="true"] svg, [data-btn-style="corte"] .master-switch[aria-pressed="true"] small { color: #063a1b; }
-[data-btn-style="corte"] #masterPhones[aria-pressed="true"] { border-color: rgba(220, 240, 255, .7); color: #021a2e; background: radial-gradient(90% 90% at 50% 40%, #9fdcff, #2aa8ff 65%, #1680d0); box-shadow: inset 0 2px 8px rgba(255, 255, 255, .45), 0 0 14px rgba(42, 168, 255, .55); }
-[data-btn-style="corte"] .master-fade[data-state="out"] { border-color: rgba(255, 236, 214, .7); color: #2a1300; background: radial-gradient(90% 90% at 50% 40%, #ffd0a8, #f0a16a 65%, #c9773e); }
+[data-btn-style="corte"] .master-switch[aria-pressed="true"] { border-color: #2fd16f; color: #d9ffe8; background: linear-gradient(180deg, #17432a, #0f2e1d); box-shadow: inset 0 1px 0 rgba(160, 255, 200, .18), 0 0 6px rgba(43, 255, 122, .22); }
+[data-btn-style="corte"] .master-switch[aria-pressed="true"] b, [data-btn-style="corte"] .master-switch[aria-pressed="true"] span { color: #e6fff0; }
+[data-btn-style="corte"] .master-switch[aria-pressed="true"] svg, [data-btn-style="corte"] .master-switch[aria-pressed="true"] small { color: #8ef0b6; }
+[data-btn-style="corte"] #masterPhones[aria-pressed="true"] { border-color: #39a9ff; color: #dcf0ff; background: linear-gradient(180deg, #123552, #0b243a); box-shadow: inset 0 1px 0 rgba(160, 215, 255, .18), 0 0 6px rgba(42, 168, 255, .22); }
+[data-btn-style="corte"] #masterPhones[aria-pressed="true"] svg, [data-btn-style="corte"] #masterPhones[aria-pressed="true"] small { color: #8fd0ff; }
+[data-btn-style="corte"] .master-fade[data-state="out"] { border-color: #f0a16a; color: #ffe8d4; background: linear-gradient(180deg, #4a2c14, #33200e); box-shadow: inset 0 1px 0 rgba(255, 220, 190, .16), 0 0 6px rgba(240, 161, 106, .22); }
 /* ---------- PTZ (0.58): painel da câmera PTZ dentro do Controle de câmera ---------- */
 .camctl-ptz { display: grid; gap: 10px; }
 .camctl-ptz[hidden] { display: none; }

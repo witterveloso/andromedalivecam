@@ -110,7 +110,8 @@
   }
 
   /* ---------- ligar e desligar ---------- */
-  function openPanel() { openWorkspace('operation'); const p = $('[data-tool=trilha]'); p?.scrollIntoView({ block: 'center', behavior: 'smooth' }); p?.classList.add('flash'); setTimeout(() => p?.classList.remove('flash'), 1600); }
+  function openPanel() { openWorkspace('operation'); const p = $('[data-tool=trilha]'); if (p && !p.classList.contains('drawer-active') && window.andromedaWorkspace?.where?.('trilha') === 'drawer') document.querySelector('.op-drawer-tab[data-tool="trilha"]')?.click(); // na barra de baixo: abre a aba da trilha
+    p?.scrollIntoView({ block: 'center', behavior: 'smooth' }); p?.classList.add('flash'); setTimeout(() => p?.classList.remove('flash'), 1600); }
   async function start() {
     if (tr.state === 'in' || tr.state === 'on') return true;
     if (!tr.items.some(x => !x.error)) { log('Trilha: adicione músicas ou um link primeiro.'); openPanel(); return false; }

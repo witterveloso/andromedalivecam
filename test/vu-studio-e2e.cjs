@@ -90,6 +90,23 @@ const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, what + ': ' 
     // MUTE antigo some (a tecla acesa mostra o estado); a lista OFF/AFV/ON continua na página, escondida
     assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.source-mixer > .source-strip:not(.aux-strip) select')).opacity), '0', 'seletor antigo escondido');
 
+    // ---- 0.58.1: o Mixer cabe inteiro na barra de baixo (notebook 1366×768 e 1600×900) ----
+    for (const [w, h] of [[1366, 768], [1600, 900]]) {
+      const q = await (await browser.newContext({ viewport: { width: w, height: h } })).newPage(); q.on('pageerror', e => errors.push(e.message));
+      await q.goto(base); await q.waitForTimeout(2000); await q.click('.op-drawer-tab[data-tool="audio"]'); await q.waitForTimeout(400);
+      const fit = await q.evaluate(() => { const b = document.querySelector('.op-drawer-body'), keys = [...document.querySelectorAll('.op-drawer-body .mix-key')].map(k => k.getBoundingClientRect()), r = b.getBoundingClientRect(); return { over: b.scrollHeight - b.clientHeight, keysIn: keys.length > 0 && keys.every(k => k.bottom <= r.bottom + 1) }; });
+      assert.ok(fit.over <= 1 && fit.keysIn, `Mixer inteiro na barra em ${w}×${h} (sobra ${fit.over}px)`);
+      // Comandos "Mesa de corte": paradas, todas na cor do INTERCOM; o master aceso continua legível (texto claro num fundo escuro).
+      const look = await q.evaluate(async () => { andromedaCommands.setStyle('corte'); await audioMixer.enable(); await new Promise(r => setTimeout(r, 300));
+        const caps = [...document.querySelectorAll('.cmd-grid .cmd-btn:not([data-cmd="black"]):not([data-cmd="bars"]):not([data-prv="true"]):not([aria-pressed="true"])')].map(b => getComputedStyle(b).getPropertyValue('--cap').trim());
+        const on = document.querySelector('.master-panel .master-switch[aria-pressed="true"]'), lum = c => { const [r, g, b] = c.match(/\d+(\.\d+)?/g).map(Number); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
+        const bg = getComputedStyle(on).backgroundImage.match(/rgba?\([^)]+\)/g) || [getComputedStyle(on).backgroundColor];
+        return { caps: [...new Set(caps)], n: caps.length, text: lum(getComputedStyle(on.querySelector('b') || on).color), bg: Math.max(...bg.map(lum)) }; });
+      assert.ok(look.n >= 8 && look.caps.length === 1 && look.caps[0] === '#d6d8e2', 'teclas paradas (menos BLACK e BARRAS) na cor do INTERCOM: ' + look.caps.join(','));
+      assert.ok(look.text - look.bg > .5, 'ÁUDIO HABILITADO legível: texto ' + look.text.toFixed(2) + ' sobre fundo ' + look.bg.toFixed(2));
+      await q.close();
+    }
+
     assert.deepEqual(errors, [], 'sem erros na página');
     console.log('PASS: VU Meter Studio Pro — pico e RMS exatos em L/R, retenção, headroom, clip que fica aceso, silêncio, mono/estéreo, quatro modos; teclas ON/AFV/MUTE e pré/pós-fader nos canais');
   } finally { await browser.close(); bridge.close?.(); }

@@ -1,5 +1,19 @@
 # Andrômeda Live 0.58: controle de câmera PTZ e tracking girando a câmera
 
+> **0.58.1 (ajustes pedidos pelo operador):**
+> - **Áudio master** no estilo Mesa de corte: ÁUDIO HABILITADO, RETORNO e FADE aceso deixam de ofuscar. Fundo escuro tingido,
+>   borda e luz acesas e texto claro, legível de longe.
+> - **Comandos** no estilo Mesa de corte: paradas, todas as teclas na mesma cor clara (a do INTERCOM). Continuam verde no
+>   preview/ponto e vermelha no AR. BLACK continua escura e BARRAS continua com as barras de cor.
+> - **Comandos com um clique** (todos os estilos, inclusive a TRILHA): um clique põe no AR ou tira do AR; dois cliques (ou o botão
+>   direito) abrem os ajustes do comando. O duplo clique não liga e desliga o comando: o clique espera ~0,3 s para saber se vem o
+>   segundo. Teclado e atalhos continuam na hora. Na tela de toque: um toque dispara, dois toques abrem os ajustes. Substitui a
+>   regra dos dois cliques para disparar da 0.53.
+> - **ESC sempre volta para a Operação**, de qualquer página (Transmissão, Câmera, Funções, Ajuste, Diagnóstico, Ajuda), mesmo
+>   com o cursor num campo de texto. Também fecha a janela de ajustes que estiver aberta.
+> - **Mixer de áudio na barra de baixo** cabe inteiro no tamanho em que abre, sem rolar: canais à esquerda, origem do áudio e
+>   microfone à direita, canais mais baixos e teclas ON / AFV / MUTE menores. Em notebook (1366×768) também cabe.
+
 A mesa agora move câmeras PTZ de rede pelo **VISCA sobre IP**: joystick, zoom, foco, 4 posições guardadas na câmera e
 o **tracking girando a PTZ de verdade** para manter quem fala no quadro. A imagem continua chegando pelo RTSP
 (Câmeras IP) ou por outra entrada; o controle vai no mesmo canal.

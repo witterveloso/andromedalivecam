@@ -126,14 +126,18 @@ cmd.resetLook();assert.deepEqual([...grid.children].map(b=>b.dataset.cmd),cmds,'
 assert(q('.cmd-btn[data-cmd=pip]'),'the PiP command is on the desk');assert(!q('[data-tool=bus] .key-panel'),'the KEY 1 (PiP) monitor window is not on the desk any more');assert(q('.key-panel').hidden,'and the panel stays hidden wherever else it was attached');
 // Regressiva direto no AR; tempo no ajuste (duplo clique).
 rd.cdRow.querySelector('#cdTime').value='2:30';rd.cdRow.querySelector('#cdTime').dispatchEvent(new w.Event('change'));assert.equal(rd.countdown.seconds,150);rd.cdRow.querySelector('#cdPlus').click();assert.equal(rd.countdown.seconds,180);
-// 0.53: comando só dispara com dois cliques; um clique só avisa no botão. Teclado (detail 0) dispara na hora.
+// 0.58.1: um clique põe no AR / tira do AR (depois da janela do duplo clique); dois cliques abrem os ajustes sem disparar. Teclado (detail 0) na hora.
 {const cdb=q('.cmd-btn[data-cmd=countdown]'),hit=d=>cdb.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,detail:d}));
- hit(1);assert(!rd.countdown.on,'one click does not put the countdown on air');assert.equal(cdb.dataset.hint,'2 cliques','one click shows the two-clicks hint');
- hit(2);assert(rd.countdown.on,'the second click of a double click puts it on air');assert(!cdb.dataset.hint,'the hint goes away');
- hit(3);assert(rd.countdown.on,'a third click does not toggle again');
- hit(1);hit(1);assert(!rd.countdown.on,'two quick taps that the screen does not number also count as a double click');
- const was=q('.ajuste-page').hidden,ev=new w.MouseEvent('dblclick',{bubbles:true,cancelable:true});cdb.dispatchEvent(ev);assert(!rd.countdown.on&&q('.ajuste-page').hidden===was,'dblclick alone neither runs nor opens the settings');
- assert(/^Dois cliques: /.test(cdb.title)&&/Botão direito: ajustes/.test(cdb.title),'the tooltip explains it');}
+ const st=w.setTimeout,ct=w.clearTimeout,timers=new Map();let tid=1e6;w.setTimeout=(f,ms)=>{timers.set(++tid,[f,ms]);return tid;};w.clearTimeout=id=>{timers.delete(id);};const fire=()=>{const t=[...timers.values()].filter(([,ms])=>ms===280);timers.clear();t.forEach(([f])=>f());};
+ const ajusteOpen=()=>!q('.ajuste-page').hidden||!q('.cmd-pop').hidden;
+ hit(1);assert(!rd.countdown.on,'one click waits for a possible second click');fire();assert(rd.countdown.on,'one click puts the countdown on air');
+ hit(1);fire();assert(!rd.countdown.on,'another click takes it off air');
+ hit(1);hit(2);fire();assert(!rd.countdown.on,'a double click does not run the command');assert(ajusteOpen(),'a double click opens the settings');
+ q('[data-page="operation"]')?.click();q('.cmd-pop').hidden=true;
+ hit(1);hit(1);fire();assert(!rd.countdown.on,'two quick taps that the screen does not number also count as a double click');
+ cdb.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,detail:0}));assert(rd.countdown.on,'keyboard (detail 0) runs at once');cdb.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,detail:0}));assert(!rd.countdown.on);
+ w.setTimeout=st;w.clearTimeout=ct;q('[data-page="operation"]')?.click();q('.cmd-pop').hidden=true;
+ assert(/^Um clique: /.test(cdb.title)&&/Dois cliques \(ou botão direito\): ajustes/.test(cdb.title),'the tooltip explains it');}
 q('.cmd-btn[data-cmd=countdown]').click();assert(rd.countdown.on,'REGRESSIVA goes straight to air');assert(rd.cdRow.querySelector('#cdTime').disabled,'time locked while on air');q('.cmd-btn[data-cmd=countdown]').click();assert(!rd.countdown.on);
 q('.cmd-btn[data-cmd=countdown]').dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));assert(q('.cmd-pop').hidden,'no popup: the countdown settings live in AJUSTE');assert(!q('.ajuste-page').hidden&&q('.cd-card').contains(rd.cdRow)&&!rd.cdRow.hidden,'right click opens the Regressiva settings in AJUSTE, with the time');
 // Áudio no MASTER (Habilitar áudio e Fones) e estilos modernos dos botões; a barra antiga do mixer sai de vista.
