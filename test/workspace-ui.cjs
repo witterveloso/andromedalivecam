@@ -253,4 +253,17 @@ assert.equal(JSON.parse(w.localStorage.getItem('andromeda.aula.v1')).settings.la
 aula.detach();assert.equal(aula.active(),false);assert.notEqual(vm.runInContext('media['+slot+'].element',ctx),aula.canvas,'input released');
 sel.value='estudio';sel.dispatchEvent(new w.Event('change'));assert.equal(it('aula').page,'effects','other models keep Gravar aula in Funções');}
 console.log('PASS: Gravar aula profile: preset (Comandos in the right column, no PREVIEW/PGM), lesson input, teacher audio ON, camera shapes, plain 1…7 layouts, teacher camera picker, saved settings');
+// 0.57: teclas de mesa de áudio nos canais (ON / AFV / MUTE) no lugar do seletor; o seletor original continua mandando no áudio.
+{const strips=[...w.document.querySelectorAll('.source-mixer > .source-strip:not(.aux-strip)')],s0=strips[0],sel0=s0.querySelector(':scope > select');
+assert.ok(strips.length>=3&&strips.every(s=>s.querySelector(':scope > .strip-keys')),'every camera channel has console keys');
+assert.deepEqual([...s0.querySelectorAll('.mix-key')].map(k=>k.textContent),['ON','AFV','MUTE'],'ON, AFV and MUTE keys');
+assert.equal(s0.querySelector('button'),s0.querySelector(':scope > button'),'the first button of the channel is still the restart button');
+assert.ok(sel0.classList.contains('strip-mode-hidden'),'old selector hidden but kept');
+s0.querySelector('.mix-key-off').click();assert.equal(sel0.value,'off');assert.equal(vm.runInContext('audioMixer.settings[0].mode',ctx),'off','MUTE = OFF');assert.equal(s0.querySelector('.mix-key-off').getAttribute('aria-pressed'),'true');
+s0.querySelector('.mix-key-on').click();assert.equal(vm.runInContext('audioMixer.settings[0].mode',ctx),'on','ON key');assert.equal(s0.querySelector('.mix-key-on').getAttribute('aria-pressed'),'true');assert.equal(s0.querySelector('.mix-key-off').getAttribute('aria-pressed'),'false');
+assert.ok(vm.runInContext('window.andromedaAudioCanais.touched.has(0)',ctx),'operator choice is kept');
+assert.ok(s0.querySelector('.strip-channel .fader-ticks'),'console fader with dB scale');
+const usb=w.document.querySelector('.usb-strip');if(usb)assert.deepEqual([...usb.querySelectorAll('.mix-key')].map(k=>k.textContent),['ON','MUTE'],'USB channel: ON and MUTE');
+assert.equal(w.document.querySelector('.mixer-legend .mx-chip[data-mode="off"]').textContent,'MUTE','legend says MUTE');
+console.log('PASS: mixer channels with console keys ON / AFV / MUTE driving the original selector, console fader with dB scale');}
 console.log('PASS: all application scripts load; second screen (two monitors) ready; Preview left / PGM right; audio attached; 15 tool panels; partial transition; both T-bar directions; AUTO lock; free layout: size, position, page, no overlap, edit mode');dom.window.close();
