@@ -2,7 +2,7 @@
 // 0.57: VU Meter Studio Pro — Liquid Edition e teclas de mesa de áudio. Conferências sem navegador:
 // arquivos entregues pelo servidor e carregados na ordem certa, escala em dBFS, cores presas à escala e o medidor só escuta.
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
-const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n'); // o Windows baixa com CRLF
 
 test('VU Studio Pro: servidor entrega os arquivos e a mesa os carrega na ordem certa', () => {
   const server = read('server.cjs'), html = read('public/index.html');
