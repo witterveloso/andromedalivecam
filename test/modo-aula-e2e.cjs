@@ -95,7 +95,23 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
     {
       const p = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
       p.on('pageerror', e => errors.push(e.message));
-      await p.goto(base); await p.waitForTimeout(1500); await p.click('text=FUNÇÕES'); await p.waitForTimeout(500);
+      await p.goto(base); await p.waitForTimeout(1500);
+      // 0.60: botão TELA CHEIA no topo, depois de PERSONALIZAR: entra e sai da tela cheia e mostra o estado.
+      assert.equal(await p.evaluate(() => document.querySelector('#layoutNavButton').nextElementSibling?.id), 'telaCheiaNav', 'TELA CHEIA logo depois de PERSONALIZAR');
+      await p.click('#telaCheiaNav'); await until(() => p.evaluate(() => !!document.fullscreenElement), 3000, 'entrar na tela cheia');
+      assert.equal(await p.getAttribute('#telaCheiaNav', 'aria-pressed'), 'true'); assert.match(await p.textContent('#telaCheiaNav'), /SAIR DA TELA CHEIA/);
+      await p.click('#telaCheiaNav'); await until(() => p.evaluate(() => !document.fullscreenElement), 3000, 'sair da tela cheia');
+      assert.equal(await p.getAttribute('#telaCheiaNav', 'aria-pressed'), 'false');
+      // 0.60: o topo nunca corta o NO AR (lâmpada de estúdio) nem o REC, do notebook (1280) ao monitor 2560.
+      for (const w of [1280, 1366, 1440, 1600, 1700, 1800, 1920, 2560]) {
+        await p.setViewportSize({ width: w, height: 900 }); await p.waitForTimeout(150);
+        const t = await p.evaluate(() => { const c = document.querySelector('.topbar-center'), vis = [...c.children].filter(e => getComputedStyle(e).display !== 'none'); return { need: vis.reduce((a, e) => a + e.getBoundingClientRect().width, 0), cw: c.clientWidth, text: vis.map(e => e.textContent.trim()).join(' '), wide: document.documentElement.scrollWidth - innerWidth }; });
+        assert(t.need <= t.cw + 0.5, w + ' px: o topo corta os indicadores (' + Math.round(t.need) + ' > ' + t.cw + ')');
+        assert(/PARADO|NO AR/.test(t.text) && /REC/.test(t.text), w + ' px: NO AR e REC sempre à vista: ' + t.text);
+        assert(t.wide <= 0, w + ' px: a página não rola de lado');
+      }
+      await p.setViewportSize({ width: 1600, height: 900 });
+      await p.click('text=FUNÇÕES'); await p.waitForTimeout(500);
       await p.evaluate(() => { window.__sent = []; camSend = m => { if (m.type === 'control') __sent.push(m); }; camCtlSetEnabled(true);
         andromedaCamCtl.caps({ slot: 0, lenses: [{ id: 'w', name: '1×', kind: 'principal', active: true }], zoom: { min: 1, max: 5, value: 2, native: true } }); camCtlPaint(); });
       const C = () => p.evaluate(() => ({ pan: camCtl.caps.get(0).pan, zoom: camCtl.caps.get(0).zoom.value, sent: __sent.slice(), knob: document.querySelector('#camCtlKnob').style.transform, crop: document.querySelector('#camCtlCrop').style.width }));
@@ -127,7 +143,7 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
       await p.context().close();
     }
     assert.deepEqual(errors, [], 'sem erros na página');
-    console.log('ok — Modo Aula: tela própria, teclas da aula, intervalo, gravar com contagem e capítulos, ao vivo e sair; joystick do Controlar câmera');
+    console.log('ok — Modo Aula: tela própria, teclas da aula, intervalo, gravar com contagem e capítulos, ao vivo e sair; joystick do Controlar câmera; botão TELA CHEIA; topo inteiro de 1280 a 2560');
   } finally { await browser.close(); bridge.shutdown?.(); }
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
