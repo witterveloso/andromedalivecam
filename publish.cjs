@@ -442,7 +442,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
     if (feeds) outputs.group(group.id, { size: group.size });
     const child = r.child = spawnProcess(ffmpeg, args, { shell: false, windowsHide: true, stdio: ['pipe', feeds ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
     // 0.61: este processo leva a imagem de todas as plataformas: acima do normal, como a mesa (um programa pesado cede antes dele).
-    if (child.pid) { try { require('node:os').setPriority(child.pid, require('node:os').constants.priority.PRIORITY_ABOVE_NORMAL); } catch { /* sem permissão: prioridade normal */ } }
+    if (false && child.pid) { try { require('node:os').setPriority(child.pid, require('node:os').constants.priority.PRIORITY_ABOVE_NORMAL); } catch { /* sem permissão: prioridade normal */ } }
     // A imagem codificada vai ao distribuidor, que repassa a cada destino ligado. Se este processo for o antigo de um reinício, descarta.
     if (feeds) child.stdout.on('data', d => { if (runners.get(group.id) === r) outputs.feed(group.id, d); });
     child.on('spawn', () => { r.ready = true; if (!restarted && [...runners.values()].every(x => x.ready || x.closed)) send({ type: 'ready', groups: [...runners.keys()], data: dataKey, message: 'Codificador iniciado. Aguardando sinal PGM.' }); });
