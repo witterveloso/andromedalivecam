@@ -126,7 +126,8 @@
   /* ---------- painel (dentro do Controle de câmera) ---------- */
   const body = document.createElement('div'); body.className = 'camctl-ptz'; body.hidden = true;
   body.innerHTML = '<div class="ptz-head"><b>PTZ</b><span id="ptzInfo"></span><span id="ptzLink" class="ptz-link"></span></div>' +
-    '<div class="ptz-row"><div class="camctl-pad ptz-joy" id="ptzJoy" role="slider" tabindex="0" aria-label="Joystick da PTZ: arraste para girar, solte para parar; setas também" aria-valuetext="parada"><i id="ptzKnob"></i></div>' +
+    '<div class="ptz-row"><div class="camctl-joywrap"><div class="camctl-pad camctl-joy ptz-joy" id="ptzJoy" role="slider" tabindex="0" aria-label="Joystick da PTZ: arraste para girar, solte para parar; setas também" aria-valuetext="parada"><span class="camctl-joy-ar" aria-hidden="true"><b>▲</b><b>▶</b><b>▼</b><b>◀</b></span><i id="ptzKnob"></i></div>' +
+    '<div class="camctl-rocker" role="group" aria-label="Zoom da PTZ: segure"><button type="button" class="ptz-hold" data-z="1" title="Segure para fechar o zoom (tele)">T</button><button type="button" class="ptz-hold" data-z="-1" title="Segure para abrir o zoom (grande angular)">W</button></div></div>' +
     '<div class="ptz-side"><button type="button" id="ptzStop" class="ptz-stop" title="Para qualquer movimento das câmeras PTZ na hora (tecla Esc também)">■ PARAR</button>' +
     '<label class="camctl-zoom">Velocidade <input id="ptzSpeed" type="range" min="0.15" max="1" step="0.05"><output id="ptzSpeedOut"></output></label><small class="ptz-note" id="ptzNote"></small></div></div>' +
     '<div class="ptz-row ptz-zoomrow"><span class="camctl-hint">Zoom</span><button type="button" class="ptz-hold" data-z="-1" title="Segure para abrir o zoom">− Abrir</button><input id="ptzZoom" type="range" min="-1" max="1" step="0.01" value="0" aria-label="Zoom contínuo: segure para um lado; solte para parar"><button type="button" class="ptz-hold" data-z="1" title="Segure para fechar o zoom">+ Fechar</button></div>' +
@@ -171,8 +172,9 @@
   const curve = v => Math.sign(v) * Math.pow(Math.min(1, Math.abs(v)), 1.6);
   function joyTo(e) {
     const r = joy.getBoundingClientRect(); if (!r.width || !r.height) return;
-    const x = clamp(((e.clientX - r.left) / r.width) * 2 - 1, -1, 1), y = clamp(((e.clientY - r.top) / r.height) * 2 - 1, -1, 1);
-    knob.style.left = (50 + x * 50) + '%'; knob.style.top = (50 + y * 50) + '%';
+    let x = clamp(((e.clientX - r.left) / r.width) * 2 - 1, -1, 1), y = clamp(((e.clientY - r.top) / r.height) * 2 - 1, -1, 1);
+    const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } // 0.59: alavanca redonda
+    knob.style.left = (50 + x * 30) + '%'; knob.style.top = (50 + y * 30) + '%'; // a alavanca fica dentro da base redonda
     const k = speed(); setHand(camCtl.slot, { pan: Math.round(curve(x) * k * 100) / 100, tilt: Math.round(-curve(y) * k * 100) / 100 });
     joy.setAttribute('aria-valuetext', (x < 0 ? 'esquerda ' : 'direita ') + Math.round(Math.abs(x) * 100) + '%, ' + (y < 0 ? 'para cima ' : 'para baixo ') + Math.round(Math.abs(y) * 100) + '%');
   }

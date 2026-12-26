@@ -20,7 +20,12 @@ camCtlPanel.innerHTML = '<div class="camctl-top"><button type="button" id="camCt
   '<div class="camctl-main" id="camCtlMain"><div class="camctl-controls">' +
   '<div class="camctl-body"><div class="camctl-lenses" id="camCtlLenses" role="radiogroup" aria-label="Lente"></div>' +
   '<label class="camctl-zoom">Zoom <input id="camCtlZoom" type="range" min="1" max="4" step="0.01" value="1"><output id="camCtlZoomOut">1,0×</output></label>' +
-  '<div class="camctl-frame"><div class="camctl-pad" id="camCtlPad" role="slider" tabindex="0" aria-label="Enquadramento: arraste ou use as setas" aria-valuetext="centro"><i id="camCtlDot"></i></div><div class="camctl-frame-side"><span class="camctl-hint">Enquadramento</span><button type="button" id="camCtlCenter">Centralizar</button><small id="camCtlNote"></small></div></div>' +
+  // 0.59: joystick (como o de uma câmera de estúdio). Empurrar move o recorte com velocidade; soltar, a alavanca volta ao
+  // centro e o recorte fica onde parou. T/W seguram o zoom. O mapa ao lado mostra o recorte e ainda aceita arrastar.
+  '<div class="camctl-frame"><div class="camctl-joywrap"><div class="camctl-joy" id="camCtlJoy" role="slider" tabindex="0" aria-label="Joystick do enquadramento: empurre para mover o recorte, solte para parar; setas também" aria-valuetext="parado">' +
+  '<span class="camctl-joy-ar" aria-hidden="true"><b>▲</b><b>▶</b><b>▼</b><b>◀</b></span><i id="camCtlKnob"></i></div>' +
+  '<div class="camctl-rocker" role="group" aria-label="Zoom: segure"><button type="button" data-z="1" title="Segure para aproximar (tele)">T</button><button type="button" data-z="-1" title="Segure para abrir (grande angular)">W</button></div></div>' +
+  '<div class="camctl-frame-side"><span class="camctl-hint">Enquadramento</span><div class="camctl-pad" id="camCtlPad" role="slider" tabindex="0" aria-label="Mapa do enquadramento: arraste ou use as setas" aria-valuetext="centro"><b class="camctl-crop" id="camCtlCrop"></b><i id="camCtlDot"></i></div><button type="button" id="camCtlCenter">Centralizar</button><small id="camCtlNote"></small></div></div>' +
   '<div class="camctl-sec" id="camCtlExp"><span class="camctl-hint">Exposição</span><div class="camctl-seg" id="camCtlExpMode" role="radiogroup" aria-label="Modo da exposição"><button type="button" data-mode="auto" role="radio">AUTO</button><button type="button" data-mode="manual" role="radio">MANUAL</button></div>' +
   '<label class="camctl-zoom">Brilho <input id="camCtlEv" type="range" min="-2" max="2" step="0.1" value="0"><output id="camCtlEvOut">0,0 EV</output></label>' +
   '<span class="camctl-hint">Balanço de branco</span><div class="camctl-seg" id="camCtlWbMode" role="radiogroup" aria-label="Modo do balanço de branco"><button type="button" data-mode="auto" role="radio">AUTO</button><button type="button" data-mode="manual" role="radio">MANUAL</button></div>' +
@@ -121,8 +126,9 @@ function camCtlPaint() {
   const canFrame = c.zoom.value > 1.001;
   ccq('.camctl-frame').dataset.off = String(!canFrame);
   if (!camCtl.dragging) { ccq('#camCtlDot').style.left = (50 + c.pan.x * 50) + '%'; ccq('#camCtlDot').style.top = (50 + c.pan.y * 50) + '%'; }
+  paintCrop(c);
   ccq('#camCtlPad').setAttribute('aria-valuetext', Math.abs(c.pan.x) < .02 && Math.abs(c.pan.y) < .02 ? 'centro' : (c.pan.x < 0 ? 'esquerda ' : 'direita ') + Math.round(Math.abs(c.pan.x) * 100) + '%, ' + (c.pan.y < 0 ? 'acima ' : 'abaixo ') + Math.round(Math.abs(c.pan.y) * 100) + '%');
-  ccq('#camCtlNote').textContent = canFrame ? 'Arraste o ponto para mover o recorte.' : 'Dê zoom para poder mover o enquadramento.';
+  ccq('#camCtlNote').textContent = canFrame ? 'Empurre o joystick para mover o recorte; solte para parar.' : 'Dê zoom (segure T) para poder mover o enquadramento.';
   // exposição e balanço de branco
   const e = c.exp, w = c.wb;
   for (const btn of ccq('#camCtlExpMode').children) btn.setAttribute('aria-checked', String(btn.dataset.mode === e.mode));
@@ -163,7 +169,68 @@ const pad = ccq('#camCtlPad');
 function padTo(e) {
   const r = pad.getBoundingClientRect(), x = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1)), y = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
   const c = camCaps(); if (!c || c.zoom.value <= 1.001) return;
-  cancelGlide(); c.pan = { x, y }; ccq('#camCtlDot').style.left = (50 + x * 50) + '%'; ccq('#camCtlDot').style.top = (50 + y * 50) + '%'; camCtlSend({ pan: { x, y } });
+  cancelGlide(); c.pan = { x, y }; ccq('#camCtlDot').style.left = (50 + x * 50) + '%'; ccq('#camCtlDot').style.top = (50 + y * 50) + '%'; paintCrop(c); camCtlSend({ pan: { x, y } });
+}
+// Retângulo do recorte no mapa: do tamanho de 1/zoom do quadro, no lugar do recorte.
+function paintCrop(c) {
+  const el = ccq('#camCtlCrop'); if (!el) return;
+  const w = 100 / Math.max(1, c?.zoom?.value || 1), x = c?.pan?.x || 0, y = c?.pan?.y || 0;
+  el.style.width = w + '%'; el.style.height = w + '%'; el.style.left = ((100 - w) * (x + 1) / 2) + '%'; el.style.top = ((100 - w) * (y + 1) / 2) + '%';
+}
+
+// Joystick: a alavanca dá a VELOCIDADE do recorte (curva suave perto do centro); manda no máximo ~15 vezes por segundo.
+const joy = ccq('#camCtlJoy'), knob = ccq('#camCtlKnob'), joyState = { v: { x: 0, y: 0 }, raf: 0, last: 0, sent: 0, drag: false, keys: new Set() };
+const joyCurve = v => Math.sign(v) * Math.pow(Math.min(1, Math.abs(v)), 1.5);
+function joyLoop(t) {
+  joyState.raf = 0; const { v } = joyState; if (!v.x && !v.y) return;
+  const dt = Math.min(.1, (t - (joyState.last || t)) / 1000); joyState.last = t;
+  const c = camCaps();
+  if (c && c.zoom.value > 1.001) {
+    const k = 0.9 * dt; c.pan = { x: Math.max(-1, Math.min(1, c.pan.x + joyCurve(v.x) * k)), y: Math.max(-1, Math.min(1, c.pan.y + joyCurve(v.y) * k)) };
+    ccq('#camCtlDot').style.left = (50 + c.pan.x * 50) + '%'; ccq('#camCtlDot').style.top = (50 + c.pan.y * 50) + '%'; paintCrop(c);
+    if (t - joyState.sent > 66) { joyState.sent = t; camCtlSend({ pan: { x: Math.round(c.pan.x * 1000) / 1000, y: Math.round(c.pan.y * 1000) / 1000 } }); }
+  }
+  joyState.raf = requestAnimationFrame(joyLoop);
+}
+function joySet(x, y) {
+  const was = joyState.v.x || joyState.v.y; joyState.v = { x, y };
+  knob.style.transform = 'translate(calc(-50% + ' + (x * 68) + '%), calc(-50% + ' + (y * 68) + '%))';
+  joy.dataset.active = String(!!(x || y));
+  joy.setAttribute('aria-valuetext', !x && !y ? 'parado' : (x < 0 ? 'esquerda ' : 'direita ') + Math.round(Math.abs(x) * 100) + '%, ' + (y < 0 ? 'para cima ' : 'para baixo ') + Math.round(Math.abs(y) * 100) + '%');
+  if (x || y) { if (!was) cancelGlide(); if (!joyState.raf) { joyState.last = 0; joyState.raf = requestAnimationFrame(joyLoop); } }
+  else { if (joyState.raf) cancelAnimationFrame(joyState.raf); joyState.raf = 0; const c = camCaps(); if (was && c && c.zoom.value > 1.001) camCtlSend({ pan: { x: c.pan.x, y: c.pan.y } }); camCtlPaint(); }
+}
+function joyTo(e) {
+  const r = joy.getBoundingClientRect(); if (!r.width) return;
+  let x = ((e.clientX - r.left) / r.width) * 2 - 1, y = ((e.clientY - r.top) / r.height) * 2 - 1; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+  joySet(Math.abs(x) < .06 ? 0 : x, Math.abs(y) < .06 ? 0 : y);
+}
+joy.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); joyState.drag = true; joy.setPointerCapture?.(e.pointerId); joy.focus({ preventScroll: true }); joyTo(e); });
+joy.addEventListener('pointermove', e => { if (joyState.drag) joyTo(e); });
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) joy.addEventListener(t, () => { if (joyState.drag) { joyState.drag = false; joySet(0, 0); } });
+const joyKeys = () => { const k = joyState.keys, a = .55; joySet((k.has('ArrowRight') ? a : 0) - (k.has('ArrowLeft') ? a : 0), (k.has('ArrowDown') ? a : 0) - (k.has('ArrowUp') ? a : 0)); };
+joy.addEventListener('keydown', e => { if (!/^Arrow/.test(e.key)) return; e.preventDefault(); e.stopPropagation(); if (!e.repeat) { joyState.keys.add(e.key); joyKeys(); } });
+joy.addEventListener('keyup', e => { if (!/^Arrow/.test(e.key)) return; e.preventDefault(); joyState.keys.delete(e.key); joyKeys(); });
+joy.addEventListener('blur', () => { if (joyState.keys.size) { joyState.keys.clear(); joySet(0, 0); } });
+
+// T/W: segurar aproxima ou abre o zoom (multiplica ~1,6× por segundo), dentro do que a lente permite.
+const zoomHold = { dir: 0, raf: 0, last: 0, sent: 0 };
+function zoomLoop(t) {
+  zoomHold.raf = 0; if (!zoomHold.dir) return;
+  const dt = Math.min(.1, (t - (zoomHold.last || t)) / 1000); zoomHold.last = t;
+  const z = ccq('#camCtlZoom'), c = camCaps(); if (!c) return;
+  const v = Math.max(Number(z.min), Math.min(Number(z.max), c.zoom.value * Math.pow(1.6, zoomHold.dir * dt)));
+  c.zoom.value = v; z.value = String(v); ccq('#camCtlZoomOut').textContent = fmtX(v); paintCrop(c);
+  if (t - zoomHold.sent > 80) { zoomHold.sent = t; camCtlSend({ zoom: Math.round(v * 100) / 100 }); }
+  zoomHold.raf = requestAnimationFrame(zoomLoop);
+}
+for (const b of ccq('.camctl-rocker').children) {
+  const stop = () => { if (!zoomHold.dir) return; zoomHold.dir = 0; b.removeAttribute('data-on'); const c = camCaps(); if (c) camCtlSend({ zoom: Math.round(c.zoom.value * 100) / 100 }); camCtlPaint(); };
+  b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!camCaps()) return; cancelGlide(); b.setPointerCapture?.(e.pointerId); b.dataset.on = 'true'; zoomHold.dir = Number(b.dataset.z); zoomHold.last = 0; if (!zoomHold.raf) zoomHold.raf = requestAnimationFrame(zoomLoop); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, stop);
+  b.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && camCaps()) { e.preventDefault(); cancelGlide(); b.dataset.on = 'true'; zoomHold.dir = Number(b.dataset.z); zoomHold.last = 0; if (!zoomHold.raf) zoomHold.raf = requestAnimationFrame(zoomLoop); } });
+  b.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') stop(); });
+  b.addEventListener('blur', stop);
 }
 pad.addEventListener('pointerdown', e => { e.stopPropagation(); camCtl.dragging = true; pad.setPointerCapture(e.pointerId); padTo(e); });
 pad.addEventListener('pointermove', e => { if (camCtl.dragging) padTo(e); });
