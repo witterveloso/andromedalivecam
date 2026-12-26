@@ -118,8 +118,12 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
       assert.equal((await C()).crop, '50%', 'zoom 2× = recorte de metade do quadro no mapa');
       // Posição do joystick só depois que a página parou de se acomodar (duas leituras iguais): pegar a alavanca fora do centro
       // dava movimento vertical e velocidade menor (falha intermitente).
+      // Em 1600×900 o joystick fica na borda de baixo da janela; com as fontes do CI (um pouco maiores) o centro dele caía fora
+      // da área visível e o cursor parava na borda, acima do centro (lia "para cima"). Como uma pessoa: rola até ele aparecer.
+      await p.locator('#camCtlJoy').scrollIntoViewIfNeeded();
       let j = await p.locator('#camCtlJoy').boundingBox();
       for (let k = 0; k < 40; k++) { await p.waitForTimeout(100); const b = await p.locator('#camCtlJoy').boundingBox(); if (Math.abs(b.x - j.x) < .5 && Math.abs(b.y - j.y) < .5) { j = b; break; } j = b; }
+      assert(j.y >= 0 && j.y + j.height <= 900, 'joystick inteiro na área visível antes de pegar: ' + JSON.stringify(j));
       await p.mouse.move(j.x + j.width / 2, j.y + j.height / 2); await p.mouse.down(); await p.mouse.move(j.x + j.width * .98, j.y + j.height / 2, { steps: 3 });
       await p.waitForTimeout(250); const mid = (await C()).pan.x;
       // Segurando parado, o recorte continua andando (velocidade, não posição). Espera até 2 s em vez de uma janela fixa:
