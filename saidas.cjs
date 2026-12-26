@@ -39,6 +39,8 @@ function createFeed() {
 
 // Recebe um pedaço do codificador e devolve { data (etiquetas inteiras), firstKey } atualizando cabeçalhos e cache.
 // Instante (ms) de uma etiqueta FLV: 24 bits + 8 bits de extensão.
+// Emenda: quadro-chave mais de 10 s ANTES do último instante enviado = o relógio da fonte recomeçou (não é a mesma linha do tempo).
+const REWIND_MS = 10000;
 const tsOf = (b, p) => ((b[p + 7] << 24) | (b[p + 4] << 16) | (b[p + 5] << 8) | b[p + 6]) >>> 0;
 
 function scan(feed, chunk) {
@@ -61,6 +63,9 @@ function scan(feed, chunk) {
     else if (type === 9 && size >= 2) {
       const frame = buf[d] >> 4, codec = buf[d] & 0x0f, packet = buf[d + 1];
       if (codec === 7 && packet === 0) feed.avc = tag();
+      // 0.61: emenda cuja linha do tempo voltou (relógio recomeçado): esperar o instante antigo deixaria os destinos sem imagem.
+      // Desiste da emenda; feed() reabre os destinos do zero com a configuração nova.
+      else if (codec === 7 && packet === 1 && frame === 1 && feed.after >= 0 && tsOf(buf, pos) + REWIND_MS < feed.after) { feed.after = -1; feed.rewound = true; if (firstKey < 0) firstKey = pos - from; lastKey = pos - from; media = true; }
       else if (codec === 7 && packet === 1 && frame === 1 && !(feed.after >= 0 && tsOf(buf, pos) <= feed.after)) { if (firstKey < 0) firstKey = pos - from; lastKey = pos - from; media = true; feed.after = -1; }
       else media = true;
       // Borda ao vivo (0.51): instante do último quadro codificado que chegou. O atraso de cada saída é medido contra ela.
@@ -173,6 +178,12 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
     const wasSplice = f.spliced; const { data, firstKey } = scan(f, chunk); if (!data.length) return;
     if (f.spliced && !wasSplice) for (const o of outputs.values()) if (o.groupId === groupId && o.child && !o.ending) { o.mode = 'key'; o.splice = true; }
     if (f.spliced && firstKey >= 0) f.spliced = false;
+    if (f.rewound) {
+      f.rewound = false; f.spliced = false;
+      audit.warn('saidas', 'emenda-recusada', 'A imagem recomeçou com tempos anteriores: os destinos reabrem a conexão do zero.');
+      for (const o of outputs.values()) if (o.groupId === groupId && o.child && o.want && !o.ending) { o.dest.onReset?.(); o.restartNow = true; end(o, 2000); }
+      return;
+    }
     for (const o of outputs.values()) {
       if (o.groupId !== groupId || !o.child || o.ending) continue;
       const queued = o.child.stdin.writableLength, limit = o.dest.limit || f.limit;

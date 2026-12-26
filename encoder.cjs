@@ -207,7 +207,9 @@ const INPUT_FLAGS = ['-flags', '+low_delay', '-thread_queue_size', '64', '-probe
 function argsForGroup(cfg, group) {
   // Motor próprio: o navegador já entrega H.264 e Opus (Matroska ao vivo). O vídeo é só copiado; o som vira AAC. A compensação de
   // sincronismo já está nos instantes dos pacotes (feita no navegador), então nenhum filtro de atraso entra aqui.
-  if (cfg.engine === 'native') return ['-hide_banner', '-loglevel', 'warning', '-nostats', '-nostdin', ...INPUT_FLAGS, '-f', 'matroska', '-i', 'pipe:0',
+  // 0.61 (emenda sem queda): -copyts mantém os instantes do navegador (relógio único da sessão). Se este processo for refeito no meio
+  // da live, o novo continua a mesma linha do tempo e o distribuidor emenda no quadro-chave seguinte: as plataformas não reconectam.
+  if (cfg.engine === 'native') return ['-hide_banner', '-loglevel', 'warning', '-nostats', '-nostdin', '-copyts', ...INPUT_FLAGS, '-f', 'matroska', '-i', 'pipe:0',
     '-map', '0:v:0', '-map', '0:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', AUDIO_KBPS, '-ar', '48000', '-ac', '2', '-af', 'aresample=async=1', '-progress', 'pipe:3', '-stats_period', '1', ...outputArgs(group)];
   const size = group.size, kb = Math.round(group.bitrate * 1000);
   return ['-hide_banner', '-loglevel', 'warning', '-nostats', '-nostdin', ...INPUT_FLAGS, '-f', 'webm', '-i', 'pipe:0',

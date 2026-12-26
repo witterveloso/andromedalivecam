@@ -36,5 +36,9 @@ test('ícone do programa: .ico com 16 a 256 px (inclui o tamanho do atalho) e PN
 
 test('o instalador empacota o programa com esses arquivos de apoio', () => {
   assert.ok(pkg.build.files.includes('desktop/closeguard.cjs'));
+  // 0.61: todo arquivo da pasta desktop que o programa carrega vai no instalador (sem ele, o programa instalado nem abre).
+  const main = fs.readFileSync(path.join(root, 'desktop', 'main.cjs'), 'utf8');
+  for (const [, name] of main.matchAll(/require\('\.\/([\w-]+\.cjs)'\)/g)) assert.ok(pkg.build.files.includes('desktop/' + name), 'desktop/' + name + ' no instalador');
+  assert.ok(main.includes("require('./carga.cjs')"));
   assert.ok(fs.existsSync(path.join(root, 'public', 'brand', 'andromeda-icon-live.png')));
 });

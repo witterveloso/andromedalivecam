@@ -382,16 +382,21 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
     const delay = recent.length > 3 ? Math.min(20000, 2000 * (recent.length - 3)) : 0;
     audit.warn('transmissao', 'reinicio', 'Codificador ' + r.group.aspect + ' reiniciado (' + recent.length + 'ª vez em 2 minutos' + (delay ? ', nova tentativa em ' + delay / 1000 + ' s' : '') + ')', { formato: r.group.aspect });
     const message = 'O codificador ' + r.group.aspect + ' foi reiniciado sozinho' + (delay ? ' (nova tentativa em ' + delay / 1000 + ' s)' : '') + '. A transmissão volta em instantes.';
-    const go = () => { if (delay) pendingRestarts = Math.max(0, pendingRestarts - 1); if (stopping || r.failed) { if (!alive().length && !pendingRestarts) finish(); return; } relaunch(r); send({ type: 'restart', group: r.group.id, attempt: recent.length, message }); send({ type: 'notice', message }); };
+    const go = () => { if (delay) pendingRestarts = Math.max(0, pendingRestarts - 1); if (stopping || r.failed) { if (!alive().length && !pendingRestarts) finish(); return; } relaunch(r, { splice: broadcast?.engine === 'native' }); send({ type: 'restart', group: r.group.id, attempt: recent.length, message }); send({ type: 'notice', message }); };
     if (delay) { pendingRestarts++; const t = setTimeout(go, delay); t.unref?.(); } else go();
     return true;
   }
 
   // Sobe um FFmpeg novo para o formato e espera o cabeçalho novo do navegador. A gravação continua numa parte nova (_p2…),
   // juntada às outras no fim.
-  function relaunch(r) {
+  // 0.61 (emenda sem queda): no motor próprio, o reinício deste processo não reinicia o relógio do navegador (só o empacotador
+  // recomeça) e o processo novo copia os mesmos instantes (-copyts). Então os destinos NÃO reconectam: pulam para o quadro-chave
+  // novo na mesma linha do tempo. Antes, cada reinício derrubava todas as plataformas por alguns segundos (auditoria de 26/12).
+  // Troca de motor e ressincronização pedida pela mesa mudam o relógio: continuam recomeçando do zero.
+  function relaunch(r, { splice = false } = {}) {
     const group = { ...r.group };
-    outputs.resetGroup(group.id); // tempos novos: os destinos ligados reabrem a conexão a partir do primeiro quadro-chave novo
+    outputs.resetGroup(group.id, { splice }); // sem emenda: tempos novos, os destinos ligados reabrem a conexão a partir do primeiro quadro-chave novo
+    if (splice) audit.info('transmissao', 'emenda', 'Codificador ' + group.aspect + ' refeito sem derrubar as plataformas (emenda no próximo quadro-chave)', { formato: group.aspect });
     launch(group, argsForGroup(broadcast, group), true);
     runners.get(group.id).awaitHeader = true; // descarta o que o gravador antigo ainda mandar até chegar o cabeçalho novo
   }
@@ -436,6 +441,8 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
     const feeds = !!broadcast && (group.destinations.length > 0 || !!group.feed);
     if (feeds) outputs.group(group.id, { size: group.size });
     const child = r.child = spawnProcess(ffmpeg, args, { shell: false, windowsHide: true, stdio: ['pipe', feeds ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+    // 0.61: este processo leva a imagem de todas as plataformas: acima do normal, como a mesa (um programa pesado cede antes dele).
+    if (child.pid) { try { require('node:os').setPriority(child.pid, require('node:os').constants.priority.PRIORITY_ABOVE_NORMAL); } catch { /* sem permissão: prioridade normal */ } }
     // A imagem codificada vai ao distribuidor, que repassa a cada destino ligado. Se este processo for o antigo de um reinício, descarta.
     if (feeds) child.stdout.on('data', d => { if (runners.get(group.id) === r) outputs.feed(group.id, d); });
     child.on('spawn', () => { r.ready = true; if (!restarted && [...runners.values()].every(x => x.ready || x.closed)) send({ type: 'ready', groups: [...runners.keys()], data: dataKey, message: 'Codificador iniciado. Aguardando sinal PGM.' }); });

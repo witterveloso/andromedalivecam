@@ -1,6 +1,6 @@
 {
   "name": "andromeda-live",
-  "version": "0.60.0",
+  "version": "0.61.0",
   "private": true,
   "description": "Mesa de corte ao vivo com câmeras por convite (WebRTC), entradas Blackmagic RTMP, mosaico, transmissão multiplataforma e gravação",
   "engines": {
@@ -49,6 +49,7 @@
       "public/**/*",
       "desktop/main.cjs",
       "desktop/closeguard.cjs",
+      "desktop/carga.cjs",
       "desktop/build/icon.png",
       "license-public.pem",
       "!check.cjs"
