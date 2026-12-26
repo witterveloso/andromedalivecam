@@ -76,7 +76,12 @@ test('native engine: if the browser cannot keep it, the service switches to the 
     assert(/_p2\.mp4$/.test(files[1]) || /_p2\.mp4$/.test(files[0]));
     for (const f of files) assert(streams(f).frames > 20, path.basename(f) + ' has picture');
     assert(c.audit.since(0).some(e => e.code === 'motor-padrao'), 'the switch is in the audit log');
-  } finally { c.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+  } catch (e) {
+    // O erro de verdade (e o que a sessão disse) aparece no relatório, sem ser escondido pela limpeza da pasta no Windows.
+    console.log('mensagens:', JSON.stringify(c.seen.map(m => m.type + (m.message ? ': ' + String(m.message).slice(0, 120) : ''))));
+    console.log('auditoria:', JSON.stringify(c.audit.since(0).map(e => e.code + ': ' + String(e.message).slice(0, 160))));
+    throw e;
+  } finally { c.close(); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (e) { console.log('limpeza:', e.code); } }
 });
 
 test('canal direto do Worker (0.36.1): o vídeo chega por /publish-data e a live não depende da tela da mesa; chave errada é recusada', async t => {
