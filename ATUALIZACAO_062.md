@@ -1,4 +1,4 @@
-# Andrômeda Live 0.61: a live não cai quando o computador aperta
+# Andrômeda Live 0.62: o processador do computador não prejudica a transmissão
 
 ## O que a auditoria de 26/12 (tarde) mostrou
 - A mesa, as cenas e o notebook eram os mesmos que transmitiram 1h30 perfeitas de manhã.
@@ -12,6 +12,28 @@
   processo: Acima do normal" para um programa pesado não tirar o fôlego da live.
 - **Distribuidores de nuvem (Restream, Cloudflare Stream):** quando a fonte reconecta, o servidor continua a mesma
   transmissão na mesma conexão com a plataforma. A plataforma nem percebe.
+
+## Regra desta versão
+"O processador do computador não pode prejudicar a transmissão." A transmissão passa a ser a primeira coisa do computador,
+nesta ordem de proteção:
+1. **Reserva da Transmissão:** a mesa larga tudo o que não vai ao ar antes do codificador sofrer.
+2. **Prioridade:** os outros programas cedem o processador para a mesa.
+3. **Emenda sem queda:** se mesmo assim um processo precisar ser refeito, as plataformas não caem.
+4. **Raio-X:** a auditoria mostra quem ocupou o computador.
+
+## Reserva da Transmissão
+- Se o codificador perder quadros por 2 s seguidos (o que a auditoria de 26/12 mostrou: 13 quadros/s e 14 descartados), a
+  mesa entra na reserva **na hora**:
+  - para de desenhar PREVIEW, miniaturas das câmeras e medidores de áudio;
+  - o monitor do PGM na tela atualiza menos vezes;
+  - a mesa pode descer até 10 imagens novas por segundo.
+- **O AR não muda:** a saída continua 1080p a 30 quadros/s constantes, com as mesmas cenas, gráficos e transições.
+- O operador vê o aviso "Reserva da Transmissão" e a auditoria registra o motivo.
+- A reserva fica pelo menos 30 s e só desliga quando o computador volta a acompanhar; aí PREVIEW, miniaturas e medidores
+  voltam sozinhos.
+- **Testado com a mesa de verdade:** live no ar, todos os núcleos do processador ocupados por outros programas durante 15 s.
+  A plataforma recebeu 450 quadros em 15 s (30 por segundo), no ritmo do relógio, com no máximo 34 ms entre quadros e
+  atraso máximo de 0,1 s. Uma conexão só, imagem sem erro.
 
 ## 1. Emenda sem queda
 - Se o processo que repassa a imagem precisar ser refeito no meio da live, **as plataformas não reconectam mais**. O

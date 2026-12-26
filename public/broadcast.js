@@ -434,7 +434,7 @@
     const captureTypes = ['video/x-matroska;codecs=avc1,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus'].filter(t => MediaRecorder.isTypeSupported(t));
     if (!captureTypes.length) { txStatus('Este navegador não oferece o formato de captura necessário. Use Chrome ou Edge.'); return; }
     liveTx.vertical = wantsVertical(); // formato desta live (fixo até ela terminar)
-    const epoch = ++liveTx.epoch; liveTx.phase = 'preparing'; liveTx.dataKey = null; liveTx.direct = false; liveTx.abr = {}; liveTx.abrOff = false; window.andromedaLight = false; window.andromedaComposeFps = null; liveTx.lightOffAt = 0; /* modo leve: só volta se esta live também precisar */ live.states.clear(); live.recording = null; live.recorded = null; sync(); txStatus('Preparando saída PROGRAM…');
+    const epoch = ++liveTx.epoch; liveTx.phase = 'preparing'; liveTx.dataKey = null; liveTx.direct = false; liveTx.abr = {}; liveTx.abrOff = false; window.andromedaLight = false; window.andromedaReserve = false; window.andromedaComposeFps = null; liveTx.lightOffAt = 0; /* modo leve: só volta se esta live também precisar */ live.states.clear(); live.recording = null; live.recorded = null; sync(); txStatus('Preparando saída PROGRAM…');
     try {
       const session = await checkBridge(); if (epoch !== liveTx.epoch) return; liveTx.apiToken = session?.token;
       if (!session?.ffmpegReady) throw Error('Codificador indisponível. Execute INSTALAR.bat e INICIAR.bat.');
@@ -711,15 +711,32 @@
        * (15 → 20 → 24 → 30) quando os quadros novos acompanham por 10 s; desce em 4 s se a captura ou o codificador ficarem para trás,
        * e o degrau que falhou espera o dobro antes de tentar de novo. Chegando a 30 estável, a mesa sai do modo leve.
        * A saída continua 1080p a 30 q/s constantes o tempo todo: só muda quantas imagens novas a mesa desenha. */
-      const LEVELS = [15, 20, 24, 30], waitFor = {}; let cadUp = 0, cadDown = 0;
+      /* 0.62 — Reserva da Transmissão: o processador da mesa nunca tira o fôlego do codificador. Se o codificador começar a perder
+       * quadros (ou a mesa já estiver no degrau mais baixo), a mesa para de desenhar tudo o que não vai ao ar (PREVIEW, miniaturas,
+       * medidores, cópia do monitor do PGM) e pode descer até 10 imagens novas por segundo. A saída segue 1080p a 30 q/s constantes.
+       * Sai da reserva sozinha quando o computador acompanha de novo (degrau 20 estável). */
+      const LEVELS = [10, 15, 20, 24, 30], waitFor = {}; let cadUp = 0, cadDown = 0, encBad = 0, reserveAt = 0;
+      const reserve = (on, why) => {
+        if (!!window.andromedaReserve === on) return; window.andromedaReserve = on; if (on) reserveAt = Date.now();
+        const m = on ? 'Reserva da Transmissão: o computador está no limite. A mesa parou de desenhar PREVIEW, miniaturas e medidores para o codificador manter 1080p a 30 q/s (' + why + '). O AR continua normal.'
+          : 'Reserva da Transmissão desligada: o computador voltou a acompanhar; PREVIEW, miniaturas e medidores de volta.';
+        log(m); if (on) { liveTx.notice = m; txStatus(m); }
+        window.andromedaAudit?.(on ? 'warn' : 'info', on ? 'reserva-transmissao' : 'reserva-desligada', m, { motivo: why || null });
+      };
+      liveTx.reserve = reserve;
       const cadence = s => {
         if (!fixed || !window.andromedaLight || document.hidden || liveTx.phase !== 'sending' || epoch !== liveTx.epoch) { cadUp = cadDown = 0; return; }
         if (!LEVELS.includes(window.andromedaComposeFps)) { window.andromedaComposeFps = Date.now() - (liveTx.lightOffAt || 0) < 60000 ? 24 : 15; if (liveTx.lightOffAt) waitFor[30] = (waitFor[30] || 10) * 2; liveTx.lightOffAt = 0; return; }
         const level = window.andromedaComposeFps, i = LEVELS.indexOf(level), fresh = s.freshFps || 0, comp = s.composedFps || 0;
         const bad = fresh < level * 0.8 || (s.dropped || 0) > 2 || (s.fps || 0) < 27, good = fresh >= level - 1.5 && comp >= level - 1.5 && !(s.dropped > 0) && (s.fps || 0) >= 28.5;
+        // A mesa já no mínimo de imagens novas e ainda sem acompanhar: tudo o que não vai ao ar para.
+        if (bad && i === 0 && cadDown >= 3) reserve(true, 'mesa no mínimo de imagens novas');
         if (bad) { cadUp = 0; if (++cadDown >= 4 && i > 0) { cadDown = 0; waitFor[level] = (waitFor[level] || 10) * 2; window.andromedaComposeFps = LEVELS[i - 1]; window.andromedaAudit?.('info', 'cadencia-mesa', 'Mesa em ' + LEVELS[i - 1] + ' imagens novas por segundo (' + level + ' não acompanhou)', { de: level, para: LEVELS[i - 1], novos: fresh }); } return; }
         cadDown = 0; if (!good || i >= LEVELS.length - 1) { cadUp = 0; return; }
-        const next = LEVELS[i + 1]; if (++cadUp < (waitFor[next] || 10)) return; cadUp = 0;
+        // Na reserva, a mesa fica no máximo em 15 imagens novas por pelo menos 30 s: a transmissão vem primeiro, sem ir e voltar.
+        const next = LEVELS[i + 1]; if (next >= 20 && window.andromedaReserve && Date.now() - reserveAt < 30000) { cadUp = 0; return; }
+        if (++cadUp < (waitFor[next] || 10)) return; cadUp = 0;
+        if (next >= 20) reserve(false);
         if (next === 30) { window.andromedaLight = false; window.andromedaComposeFps = null; liveTx.lightOffAt = Date.now(); log('Mesa de volta a 30 imagens novas por segundo: o computador acompanhou.'); window.andromedaAudit?.('info', 'cadencia-mesa', 'Mesa saiu do modo leve: 30 imagens novas por segundo', { novos: fresh }); }
         else { window.andromedaComposeFps = next; window.andromedaAudit?.('info', 'cadencia-mesa', 'Mesa subiu para ' + next + ' imagens novas por segundo', { de: level, para: next, novos: fresh }); }
       };
@@ -753,6 +770,10 @@
               window.andromedaAudit?.('info','saida-dedicada','Cadência do codificador H.264',s);
             } if (s.dropped > 4) nativeDown++; else nativeDown = 0;
             over = (s.dropped > 4 || (s.fps > 0 && s.fps < 22)) ? over + 1 : 0; const nowRf = typeof rf === 'number' ? rf : 0, desk = nowRf - lastRf; lastRf = nowRf; deskSlow = desk < 10 && !document.hidden ? deskSlow + 1 : 0;
+            // Reserva da Transmissão (0.62): codificador perdendo quadros por 2 s seguidos = a mesa entra em modo leve e para de
+            // desenhar o que não vai ao ar, na hora, sem esperar os degraus da cadência.
+            encBad = liveTx.phase === 'sending' && ((s.dropped || 0) > 2 || (s.fps > 0 && s.fps < 27)) ? encBad + 1 : 0;
+            if (encBad >= 2) { if (!window.andromedaLight) window.andromedaLight = true; reserve(true, 'codificador em ' + Math.round(s.fps || 0) + ' q/s' + ((s.dropped || 0) > 2 ? ', ' + s.dropped + ' quadros descartados' : '')); }
             cadence(s);
             severe = s.dropped > 10 ? severe + 1 : 0; // sinal forte (mais de 10 de 30 quadros descartados por segundo): reage em 3 s, depois de 8 s de aquecimento
             if (severe >= 3) downshift('mais de um terço dos quadros descartados por 3 s seguidos', false, 8000); else if (over >= 10) downshift('quadros descartados por 10 s seguidos'); else if (deskSlow >= 8) downshift('a mesa caiu para ' + desk + ' quadros por segundo'); if (nativeDown >= 5 && Date.now() - (liveTx.overloadAt || 0) > 60000) { liveTx.overloadAt = Date.now(); window.andromedaLight = true; const m = 'Atenção: o computador não está acompanhando a codificação (' + s.dropped + ' quadros descartados no último segundo). Mesa em modo leve; feche programas pesados (a saída continua em 1080p30).'; log(m); liveTx.notice = m; window.andromedaAudit?.('warn', 'sobrecarga', m, { motor: 'andromeda', descartados: s.dropped }); } },

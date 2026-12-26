@@ -96,6 +96,8 @@ jobs:
           node test/cam-ajustes-e2e.cjs
           node test/cam-fluido-e2e.cjs
           node test/fluxo-mesa-e2e.cjs
+          # 0.62: Reserva da Transmissão — com todos os núcleos ocupados, a plataforma continua recebendo a imagem no tempo real.
+          node test/reserva-transmissao-e2e.cjs
           node test/captura-placa-e2e.cjs
           # 0.53: câmera IP (RTSP) pelo painel da mesa, com senha, até o canal da mesa em 1920×1080 com som.
           node test/camera-ip-mesa-e2e.cjs

@@ -146,5 +146,5 @@ test('0.52: Captura Andrômeda pela placa (NV12 com leitura assíncrona) e cadê
   assert.match(e, /if \(closed \|\| \(inflight\.get\(o\.id\) \|\| 0\) >= 3\) return;/, 'no máximo 3 imagens a caminho por saída');
   assert.match(e, /throw Error\('Captura pela placa: ' \+ e\.message\)/, 'falha na abertura identificada');
   assert.match(b, /\/Captura pela placa\/\.test\(e\.message\) && liveTx\.capture === 'gpu'/, 'falha no meio da live reabre na captura por fluxo');
-  assert.match(b, /const LEVELS = \[15, 20, 24, 30\]/); assert.match(b, /waitFor\[level\] = \(waitFor\[level\] \|\| 10\) \* 2/, 'degrau que falhou espera o dobro'); assert.match(b, /if \(next === 30\) \{ window\.andromedaLight = false;/);
+  assert.match(b, /const LEVELS = \[10, 15, 20, 24, 30\]/, '0.62: degrau de 10 para a Reserva da Transmissão'); assert.match(b, /encBad >= 2\) \{ if \(!window\.andromedaLight\) window\.andromedaLight = true; reserve\(true/, 'codificador sem fôlego por 2 s liga a reserva'); assert.match(b, /Date\.now\(\) - reserveAt < 30000/, 'reserva dura pelo menos 30 s'); assert.match(b, /waitFor\[level\] = \(waitFor\[level\] \|\| 10\) \* 2/, 'degrau que falhou espera o dobro'); assert.match(b, /if \(next === 30\) \{ window\.andromedaLight = false;/);
 });
