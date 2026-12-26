@@ -64,6 +64,7 @@ jobs:
           curl -fsS http://127.0.0.1:8091/health | grep -q '"ok":true'
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' http://127.0.0.1:8091/distribuir)" = 401
           docker exec distribuidor ffmpeg -hide_banner -protocols | grep -qw rtmps
+          docker exec distribuidor grep -q 'precedence ::ffff:0:0/96' /etc/gai.conf
           # 0.52: o 9:16 é criado no Distribuidor. O FFmpeg do contêiner precisa do x264 e dos filtros do 9:16 (recorte, desfoque, barras).
           for m in blur crop bars; do docker exec distribuidor node -e "const {spawnSync}=require('child_process');const {verticalFilter}=require('./encoder.cjs');const r=spawnSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=1920x1080:r=30:d=2','-filter_complex',verticalFilter({mode:'$m'},[1080,1920]),'-map','[v]','-c:v','libx264','-preset','superfast','-f','null','-']);process.stderr.write(String(r.stderr));process.exit(r.status)"; done
           curl -fsS http://127.0.0.1:8091/health | grep -q '"nove16":0'

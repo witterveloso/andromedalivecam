@@ -1,6 +1,11 @@
 # Distribuidor Andrômeda (0.46): recebe UMA cópia da live da mesa e manda para todas as plataformas (só cópia, sem codificar).
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/*
+# 0.60: IPv4 primeiro para as plataformas. Medido no servidor (26/12): até o Facebook o IPv4 responde em 2,5 ms sem perda e o
+# IPv6 não responde; com o IPv6 na frente (padrão do sistema), a conexão abria e passava 0,3 Mbit/s, caía e reconectava, e
+# o player do Facebook acelerava para recuperar (a "velocidade oscilando"). O distribuidor usa a rede do servidor (host), então
+# esta regra vale para cada FFmpeg de destino. Um destino só com IPv6 continua funcionando (é preferência, não bloqueio).
+RUN printf 'precedence ::ffff:0:0/96  100\n' >> /etc/gai.conf
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --omit=optional

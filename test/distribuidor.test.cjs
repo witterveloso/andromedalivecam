@@ -185,3 +185,39 @@ test('avisos do distribuidor na nuvem falam do servidor, não da internet deste 
   const { createOutputs } = require('../saidas.cjs'), o = createOutputs({ ffmpeg: 'x', spawnProcess: fakeSpawnOut([]) });
   assert.equal(o.upload(), 0); o.close();
 });
+
+test('0.60: o distribuidor prefere IPv4 para as plataformas (IPv6 até o Facebook não respondia: 0,3 Mbit/s e quedas)', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const docker = fs.readFileSync(path.join(__dirname, '..', 'cloud', 'Dockerfile.distribuidor'), 'utf8');
+  const rule = docker.indexOf("precedence ::ffff:0:0/96  100"), user = docker.indexOf('USER node');
+  assert(rule > 0, 'regra do IPv4 primeiro no /etc/gai.conf da imagem');
+  assert(rule < user, 'a regra é gravada como root, antes de USER node');
+  // A regra vale para os FFmpeg de destino porque o distribuidor usa a rede do servidor.
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'cloud', 'compose.yaml'), 'utf8'), /distribuidor:[\s\S]*?network_mode: host/);
+});
+
+test('0.60: a auditoria da mesa registra a queda e a velocidade de cada plataforma que sai pelo distribuidor', async () => {
+  const logs = [], socks = []; let t = 1e6;
+  class FakeWS extends EventEmitter { constructor() { super(); this.readyState = 1; socks.push(this); setImmediate(() => this.emit('open')); } send() {} close() {} }
+  const audit = { info: (a, c, m, d) => logs.push({ level: 'info', c, m, d }), warn: (a, c, m, d) => logs.push({ level: 'warn', c, m, d }), error() {} };
+  const out = createDistribution({ ffmpeg: 'ffmpeg', spawnProcess: fakeSpawnOut([]), audit, cloud: { url: 'ws://x/distribuir', token: TOKEN }, WebSocketImpl: FakeWS, now: () => t, fallbackMs: 60000 });
+  try {
+    out.useCloud(true); out.group('h', { size: '1920:1080' });
+    const FB = { id: 'fb', name: 'Facebook', protocol: 'rtmp', aspect: '16:9', target: 'rtmps://live-api-s.facebook.com:443/rtmp/FB-123' };
+    out.add(FB, 'h'); out.start('fb');
+    assert.ok(await until(() => socks.length === 1));
+    const msg = m => socks[0].emit('message', Buffer.from(JSON.stringify(m)), false);
+    msg({ type: 'hello' });
+    msg({ type: 'destination', id: 'fb', state: 'sending' });
+    msg({ type: 'outputs', list: [{ id: 'fb', kbps: 300, dropped: 41 }] });
+    msg({ type: 'destination', id: 'fb', state: 'retrying', reason: 'conexão interrompida. Nova tentativa em 12 s' });
+    msg({ type: 'destination', id: 'fb', state: 'sending' });
+    t += 61000; msg({ type: 'outputs', list: [{ id: 'fb', kbps: 6400, dropped: 0 }] });
+    const codes = logs.map(l => l.c);
+    assert.ok(codes.includes('plataforma-reconectando') && codes.includes('plataforma-voltou'), codes.join(','));
+    const rates = logs.filter(l => l.c === 'plataformas-velocidade');
+    assert.equal(rates.length, 2, 'uma linha por minuto, não a cada mensagem');
+    assert.match(rates[0].m, /Facebook 0\.3 Mbit\/s \(41 descartes\)/); assert.match(rates[1].m, /Facebook 6\.4 Mbit\/s/);
+    assert.ok(!JSON.stringify(logs).includes('FB-123'), 'a chave de transmissão nunca vai para a auditoria');
+  } finally { out.close?.(); }
+});
