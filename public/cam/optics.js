@@ -255,7 +255,7 @@
     proc?.update(params());
     const sender = mediaSender(), out = output();
     if (sender && out && sender.track !== out) sender.replaceTrack(out).catch(e => say('Ajuste de imagem: ' + e.message, 'warn'));
-    paintBar();
+    paintBar(); if (typeof fillGuard === 'function') setTimeout(fillGuard, 200); // a imagem processada pode ter mudado de formato
   }
   function changed() { store(); applyNative(); route(); paintBar(); if (open) paintDrawer(); notify(); }
 
@@ -279,6 +279,70 @@
   });
   document.body.addEventListener('pointermove', e => { if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, [e.clientX, e.clientY]); if (pinch && touches.size === 2) { const [a, b] = [...touches.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch.d > 10) setZoom(pinch.zoom * d / pinch.d); } });
   for (const ev of ['pointerup', 'pointercancel']) document.body.addEventListener(ev, e => { touches.delete(e.pointerId); if (touches.size < 2) pinch = null; });
+
+  /* ---------- 0.59: preencher a tela e foco com toque ---------- */
+  // PREENCHER (padrão, a pedido do dono): a imagem cobre o visor sem faixas pretas; as bordas que passam da tela não
+  // aparecem no visor, mas a mesa recebe o quadro inteiro de sempre. Dois toques na imagem alternam com IMAGEM INTEIRA.
+  const FILL_KEY = 'andromeda.cam.fill.v1';
+  const getFill = () => { try { return localStorage.getItem(FILL_KEY) !== 'contain'; } catch { return true; } };
+  function setFill(on, quiet) {
+    document.body.dataset.fill = on ? 'cover' : 'contain';
+    try { localStorage.setItem(FILL_KEY, on ? 'cover' : 'contain'); } catch { /* sem armazenamento */ }
+    fillGuard?.();
+    if (!quiet) say(on && document.body.dataset.fillBlock === 'true' ? 'Preencher cortaria muito da imagem nesta posição do celular: a imagem fica inteira.' : on ? 'Preenchendo a tela: as bordas ficam fora do visor, mas a mesa recebe a imagem inteira. Dois toques: imagem inteira.' : 'Imagem inteira no visor. Dois toques: preencher a tela.');
+  }
+  setFill(getFill(), true);
+  // Trava: se preencher cortaria mais de 30% da imagem (ex.: imagem deitada com o celular em pé), mostra a imagem inteira.
+  function fillGuard() {
+    const v = document.querySelector('#viewProc:not([hidden])') || document.querySelector('#view'); if (!v) return;
+    const r = v.getBoundingClientRect(), vw = v.videoWidth || v.width, vh = v.videoHeight || v.height;
+    const block = !!(vw && vh && r.width && r.height) && Math.min(r.width / r.height, vw / vh) / Math.max(r.width / r.height, vw / vh) < 0.7;
+    if (document.body.dataset.fillBlock !== String(block)) document.body.dataset.fillBlock = String(block);
+  }
+  // Confere quando a imagem ou a tela mudam de tamanho (sem relógio rodando à toa).
+  addEventListener('resize', fillGuard); addEventListener('orientationchange', fillGuard);
+  for (const id of ['view', 'viewProc']) { const el = document.getElementById(id); if (!el) continue; el.addEventListener('resize', fillGuard); el.addEventListener('loadedmetadata', fillGuard); if (typeof ResizeObserver === 'function') new ResizeObserver(fillGuard).observe(el); }
+  // Ponto tocado → ponto (0 a 1) no quadro da câmera, considerando preencher/inteira e o zoom digital.
+  function framePoint(x, y) {
+    const v = document.querySelector('#viewProc:not([hidden])') || document.querySelector('#view'); if (!v) return null;
+    const r = v.getBoundingClientRect(), vw = v.videoWidth || v.width, vh = v.videoHeight || v.height; if (!vw || !vh || !r.width) return null;
+    const cover = getComputedStyle(v).objectFit === 'cover', k = (cover ? Math.max : Math.min)(r.width / vw, r.height / vh), pw = vw * k, ph = vh * k;
+    let u = (x - r.left - (r.width - pw) / 2) / pw, w = (y - r.top - (r.height - ph) / 2) / ph;
+    if (u < 0 || u > 1 || w < 0 || w > 1) return null;
+    if (st.zoom > 1.001 && proc) { const z = st.zoom, cx = .5 + st.pan.x * (1 - 1 / z) / 2, cy = .5 + st.pan.y * (1 - 1 / z) / 2; u = cx + (u - .5) / z; w = cy + (w - .5) / z; }
+    return { x: clamp(u, 0, 1), y: clamp(w, 0, 1) };
+  }
+  const ring = make('i', 'focus-ring'); ring.hidden = true; document.body.append(ring);
+  let ringTimer = 0, noFocusTold = false;
+  async function tapFocus(x, y) {
+    const p = framePoint(x, y); if (!p || !raw) return;
+    const modes = caps.focusMode || [], mode = modes.includes('single-shot') ? 'single-shot' : modes.includes('continuous') ? 'continuous' : '';
+    if (!mode) { if (!noFocusTold) { noFocusTold = true; say('Este celular não deixa o navegador escolher o ponto de foco (no iPhone, o Safari não libera). O foco segue automático.', 'warn'); } return; }
+    ring.style.left = x + 'px'; ring.style.top = y + 'px'; ring.hidden = false; ring.dataset.state = 'busy';
+    clearTimeout(ringTimer);
+    try {
+      await raw.applyConstraints({ advanced: [{ pointsOfInterest: [p], focusMode: mode }] });
+      ring.dataset.state = 'ok'; paintBar(); if (open === 'focus') paintDrawer();
+    } catch (e) { ring.dataset.state = 'fail'; say('Foco por toque não aceito por este celular: ' + (e.message || e.name), 'warn'); }
+    ringTimer = setTimeout(() => { ring.hidden = true; }, 1400);
+  }
+  // Um toque: foca ali. Dois toques: preencher / imagem inteira. Arrastar ou pinçar não conta como toque.
+  const tap = { id: null, x: 0, y: 0, t: 0, multi: false, lastUp: 0, lastX: 0, lastY: 0 };
+  const onImage = e => !e.target.closest('button,input,select,dialog,a,.drawer,.params,.top,.rail-l,.rail-r,.strip,.hero,.status,nav,header,footer') && ['live', 'test'].includes(document.body.dataset.run);
+  document.body.addEventListener('pointerdown', e => {
+    if (!onImage(e)) { tap.id = null; return; }
+    if (tap.id !== null && tap.id !== e.pointerId) { tap.multi = true; return; }
+    Object.assign(tap, { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), multi: false });
+  });
+  document.body.addEventListener('pointerup', e => {
+    if (e.pointerId !== tap.id) return; tap.id = null;
+    const now = performance.now(), still = Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12 && now - tap.t < 450;
+    if (tap.multi || !still || pinch) return;
+    if (now - tap.lastUp < 320 && Math.hypot(e.clientX - tap.lastX, e.clientY - tap.lastY) < 40) { tap.lastUp = 0; setFill(document.body.dataset.fill !== 'cover'); return; }
+    Object.assign(tap, { lastUp: now, lastX: e.clientX, lastY: e.clientY });
+    tapFocus(e.clientX, e.clientY);
+  });
+  document.body.addEventListener('pointercancel', () => { tap.id = null; });
 
   /* ---------- barra de parâmetros ---------- */
   const fmtZoom = v => (Math.round(v * 10) / 10).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '×';

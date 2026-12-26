@@ -12,13 +12,13 @@ const SCREENS = [
   ['em pé 390×844', { width: 390, height: 844 }], ['em pé 360×740', { width: 360, height: 740 }],
 ];
 
-// Mede, dentro da página: o retângulo da imagem de verdade (object-fit: contain), as barras e os comandos.
+// Mede, dentro da página: o retângulo da imagem de verdade (preencher ou imagem inteira), as barras e os comandos.
 function measure() {
   const box = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
   const shown = el => !!el && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden' && el.getBoundingClientRect().width > 0;
   const v = document.querySelector('#viewProc:not([hidden])') || document.querySelector('#view'), e = box(v);
-  const vw = v.videoWidth || v.width || 16, vh = v.videoHeight || v.height || 9, s = Math.min(e.w / vw, e.h / vh), pw = vw * s, ph = vh * s;
-  const pic = { x: e.x + (e.w - pw) / 2, y: e.y + (e.h - ph) / 2, r: e.x + (e.w + pw) / 2, b: e.y + (e.h + ph) / 2, w: pw, h: ph };
+  const vw = v.videoWidth || v.width || 16, vh = v.videoHeight || v.height || 9, cover = getComputedStyle(v).objectFit === 'cover', s = (cover ? Math.max : Math.min)(e.w / vw, e.h / vh), pw = Math.min(e.w, vw * s), ph = Math.min(e.h, vh * s);
+  const pic = { x: e.x + (e.w - pw) / 2, y: e.y + (e.h - ph) / 2, r: e.x + (e.w + pw) / 2, b: e.y + (e.h + ph) / 2, w: pw, h: ph, cover }; // 0.59: preencher = a imagem ocupa o visor inteiro
   const bars = {}; for (const sel of ['.top', '.rail-l', '.rail-r', '.strip']) { const el = document.querySelector(sel); if (shown(el)) bars[sel] = box(el); }
   const controls = {}; for (const sel of ['#start', '#mute', '#ptt', '#settings', '#gridToggle', '#tally', '#elapsed', '.param[data-param="zoom"]', '.meter-row']) { const el = document.querySelector(sel); if (shown(el)) controls[sel] = box(el); }
   return { pic, bars, controls, W: innerWidth, H: innerHeight, scrollW: document.documentElement.scrollWidth, run: document.body.dataset.run, landscape: innerWidth > innerHeight };
@@ -45,6 +45,9 @@ const overlap = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.x, b.x)) *
         const free = { x: 0, y: m.H * 0.3, r: m.W, b: m.H * 0.6 };
         for (const [sel, b] of Object.entries(m.bars)) assert(overlap(free, b) < 1, name + ': ' + sel + ' invade a faixa central da imagem');
         assert(m.pic.w >= m.W - 2, name + ': em pé a imagem usa a largura toda');
+        // 0.59: imagem deitada com o celular em pé: preencher cortaria demais, então a imagem fica inteira (trava de 30%).
+        const r = await p.evaluate(() => { const v = document.querySelector('#viewProc:not([hidden])') || document.querySelector('#view'); return { block: document.body.dataset.fillBlock, ratio: (v.videoWidth || v.width) / (v.videoHeight || v.height) }; });
+        if (r.ratio > 1.2) { assert.equal(r.block, 'true', name + ': imagem deitada com o celular em pé fica inteira'); assert.equal(m.pic.cover, false, name + ': sem cortar a imagem deitada'); }
       }
       // 0.52.1: tally NO AR inteiro à vista — moldura dentro da tela e da área segura (ilha da câmera, indicador de início),
       // com cantos arredondados para os cantos curvos da tela não cortarem a borda. Área segura do iPhone simulada pelas variáveis.
@@ -54,6 +57,21 @@ const overlap = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.x, b.x)) *
       const safe = m.landscape ? { t: 0, r: 59, b: 21, l: 59 } : { t: 59, r: 0, b: 34, l: 0 };
       await p.evaluate(s => { for (const [k, v] of Object.entries(s)) document.documentElement.style.setProperty('--safe-' + k, v + 'px'); }, safe);
       { const f = await frame(); assert(f.x >= Math.max(3, safe.l) && f.y >= Math.max(3, safe.t) && f.r <= m.W - Math.max(3, safe.r) && f.b <= m.H - Math.max(3, safe.b), name + ': tally fora da ilha da câmera e do indicador de início ' + JSON.stringify(f)); }
+      // 0.59: preencher a tela (padrão) e dois toques na imagem alternam com a imagem inteira; um toque = foco ali.
+      if (m.landscape) {
+        assert.equal(m.pic.cover, true, name + ': por padrão a imagem preenche o visor');
+        const view = m.pic, area = m.W * m.H; assert(view.w * view.h > 0.5 * area, name + ': sem faixas pretas, a imagem ocupa o visor (' + Math.round(100 * view.w * view.h / area) + '%)');
+        const cx = (view.x + view.r) / 2, cy = (view.y + view.b) / 2;
+        await p.touchscreen.tap(cx, cy); await p.waitForTimeout(120); await p.touchscreen.tap(cx, cy); await p.waitForTimeout(300);
+        assert.equal(await p.evaluate(() => document.body.dataset.fill), 'contain', name + ': dois toques mostram a imagem inteira');
+        const whole = await p.evaluate(measure); assert(whole.pic.w < view.w - 10 || whole.pic.h < view.h - 10, name + ': imagem inteira com faixas');
+        await p.waitForTimeout(400); await p.touchscreen.tap(cx, cy); await p.waitForTimeout(120); await p.touchscreen.tap(cx, cy); await p.waitForTimeout(300);
+        assert.equal(await p.evaluate(() => document.body.dataset.fill), 'cover', name + ': dois toques de novo voltam a preencher');
+        await p.waitForTimeout(400); await p.touchscreen.tap(cx + 40, cy); await p.waitForTimeout(500);
+        const f = await p.evaluate(() => ({ ring: !document.querySelector('.focus-ring').hidden, msg: document.querySelector('#status, .status')?.textContent || '' }));
+        assert(f.ring || /ponto de foco/.test(f.msg), name + ': um toque foca ali ou avisa que o celular não deixa: ' + f.msg);
+        assert.equal(await p.evaluate(() => document.body.dataset.fill), 'cover', name + ': um toque não troca o preencher');
+      }
       assert.deepEqual(errors, [], name + ': sem erros');
       console.log(name + ': imagem ' + Math.round(m.pic.w) + '×' + Math.round(m.pic.h) + ' livre · comandos na tela · ok');
       await ctx.close();

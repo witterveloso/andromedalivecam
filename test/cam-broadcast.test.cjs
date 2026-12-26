@@ -42,7 +42,10 @@ test('visor broadcast (0.50): imagem livre entre as barras, tally como moldura e
   const css = read('../docs/cam.css').replace(/\r\n/g, '\n');
   assert.equal(css, read('../public/cam/cam.css').replace(/\r\n/g, '\n'), 'cópia publicada igual à da mesa');
   assert.match(css, /grid-template-areas: "lrail top rrail" "lrail view rrail" "lrail strip rrail";/, 'deitado: barra de status em cima, comandos nas laterais, medidores embaixo, imagem no meio');
-  assert.match(css, /#view, #viewProc \{[^}]*grid-area: view;[^}]*object-fit: contain;/, 'imagem inteira na área própria, sem corte');
+  assert.match(css, /#view, #viewProc \{[^}]*grid-area: view;[^}]*object-fit: contain;/, 'imagem inteira na área própria (com dois toques)');
+  // 0.59 (pedido do dono): por padrão a imagem PREENCHE o visor, sem faixas pretas; dois toques voltam à imagem inteira.
+  assert.match(css, /body\[data-fill="cover"\]:not\(\[data-fill-block="true"\]\) #view, body\[data-fill="cover"\]:not\(\[data-fill-block="true"\]\) #viewProc \{ object-fit: cover; \}/, 'preencher a tela sem faixas pretas');
+  assert.match(css, /^\.ident \{ flex: 0 0 auto;[^}]*margin-right: 6px;/m, 'ANDRÔMEDA CAM não encosta em LENTE');
   assert.match(css, /body\[data-tally="program"\] \.frame \{ box-shadow: inset 0 0 0 4px var\(--pgm\); \}/, 'tally só como borda sólida, sem véu vermelho por cima da imagem');
   // 0.52.1: a moldura do tally fica dentro da área segura e com cantos arredondados (os cantos curvos da tela cortavam a borda).
   assert.match(css, /\.frame \{ position: fixed; inset: max\(var\(--safe-t\), 3px\) max\(var\(--safe-r\), 3px\) max\(var\(--safe-b\), 3px\) max\(var\(--safe-l\), 3px\);\s*border-radius: 26px;/, 'tally inteiro à vista: dentro da área segura e com cantos arredondados');

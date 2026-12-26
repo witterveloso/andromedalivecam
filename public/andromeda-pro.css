@@ -364,3 +364,41 @@ body.layout-editing .pro-collapsible.collapsed > :not(.dock-handle) { display: r
 .mv-cell .conn-toggle:disabled { opacity: 0; }
 .mv-cell:hover .conn-toggle:disabled { opacity: 1; }
 .intercom-panel #ccOpen:disabled { opacity: .45; }
+/* 0.59: Controlar câmera em estilo joystick (celular e PTZ): base redonda com setas, alavanca azul que volta ao centro ao
+   soltar, T/W para segurar o zoom e, no celular, o mapa com o retângulo do recorte. */
+.camctl-frame { grid-template-columns: auto minmax(0, 1fr) !important; align-items: center !important; gap: 12px !important; }
+.camctl-joywrap { display: flex; align-items: center; gap: 8px; }
+.camctl-joy { position: relative; flex: 0 0 auto; width: 124px !important; height: 124px !important; aspect-ratio: 1; border-radius: 50% !important; cursor: grab; touch-action: none; user-select: none;
+  background: radial-gradient(circle at 50% 42%, #2a3142 0 34%, #1a1f2b 35% 62%, #12151d 63%) !important; border: 1px solid #343c50 !important;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .55), inset 0 -1px 0 rgba(255, 255, 255, .05), 0 2px 8px rgba(0, 0, 0, .35); }
+.camctl-joy:focus-visible { outline: 2px solid var(--d-accent); outline-offset: 3px; }
+.camctl-joy:active { cursor: grabbing; }
+.camctl-joy-ar { position: absolute; inset: 0; pointer-events: none; color: #6f7a94; font-size: 10px; }
+.camctl-joy-ar b { position: absolute; line-height: 1; }
+.camctl-joy-ar b:nth-child(1) { top: 7px; left: 50%; transform: translateX(-50%); }
+.camctl-joy-ar b:nth-child(2) { right: 8px; top: 50%; transform: translateY(-50%); }
+.camctl-joy-ar b:nth-child(3) { bottom: 7px; left: 50%; transform: translateX(-50%); }
+.camctl-joy-ar b:nth-child(4) { left: 8px; top: 50%; transform: translateY(-50%); }
+.camctl-joy i { position: absolute !important; left: 50%; top: 50%; width: 46% !important; height: 46% !important; margin: 0 !important; border-radius: 50%; transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 38% 32%, #7fd0ff, #1f8fff 55%, #0b5bc4) !important; border: 1px solid #9fdcff !important;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .55), inset 0 -3px 5px rgba(0, 0, 0, .3), inset 0 2px 3px rgba(255, 255, 255, .35) !important;
+  transition: transform .18s cubic-bezier(.3, 1.4, .5, 1), left .18s cubic-bezier(.3, 1.4, .5, 1), top .18s cubic-bezier(.3, 1.4, .5, 1); }
+.camctl-joy[data-active="true"] i, .camctl-joy:active i { transition: none; }
+.camctl-rocker { display: grid; grid-template-rows: 1fr 1fr; width: 38px; height: 96px; border-radius: 19px; overflow: hidden; border: 1px solid #343c50; background: #12151d; box-shadow: inset 0 2px 5px rgba(0, 0, 0, .5); }
+.camctl-rocker button { border: 0 !important; border-radius: 0 !important; min-height: 0 !important; padding: 0 !important; background: linear-gradient(180deg, #2a3142, #1d2230) !important; color: #cfd8ee !important; font: 800 14px var(--d-display) !important; cursor: pointer; touch-action: none; user-select: none; }
+.camctl-rocker button + button { border-top: 1px solid #0c0f15 !important; }
+.camctl-rocker button:active, .camctl-rocker button[data-on="true"] { background: linear-gradient(180deg, #1f8fff, #0b5bc4) !important; color: #fff !important; }
+.camctl-frame-side .camctl-pad { width: 120px !important; height: 68px !important; overflow: hidden; }
+.camctl-crop { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 2px solid #3aa0ff; border-radius: 2px; background: rgba(58, 160, 255, .14); box-sizing: border-box; pointer-events: none; transition: width .12s, height .12s; }
+.camctl-frame-side .camctl-pad i { width: 8px !important; height: 8px !important; margin: -4px 0 0 -4px !important; border-width: 1px !important; }
+.camctl-frame[data-off="true"] .camctl-joy { opacity: .55; }
+.camctl-ptz .camctl-joywrap { flex: 0 0 auto; }
+.camctl-ptz .camctl-joy { width: 150px !important; height: 150px !important; }
+.camctl-ptz .camctl-rocker { height: 116px; }
+/* joystick em cima; mapa, Centralizar e o aviso embaixo (a coluna da óptica é estreita) */
+.camctl-body > .camctl-frame { display: flex !important; flex-wrap: wrap; align-items: center; gap: 8px 12px !important; min-width: 0; }
+.camctl-frame .camctl-frame-side { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "hint hint" "map center" "note note"; align-items: center; gap: 6px 10px; flex: 1 1 100%; min-width: 0; }
+.camctl-frame-side > .camctl-hint { grid-area: hint; }
+.camctl-frame-side > .camctl-pad { grid-area: map; }
+.camctl-frame-side > #camCtlCenter { grid-area: center; justify-self: start; }
+.camctl-frame-side > small { grid-area: note; }

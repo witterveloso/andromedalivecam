@@ -32,6 +32,7 @@
   const screen = { stream: null, video: null, audio: null, label: '' };
   const live = { slot: null, from: null, start: 0, dur: 650, last: 0, prevLayout: s.layout };
   const zoom = { cur: 1, target: 1, u: .5, v: .5, cu: .5, cv: .5 }, spot = { on: false, u: .5, v: .5, a: 0 };
+  const pausa = { on: false, a: 0 }; // 0.59: INTERVALO — cartão "Já voltamos" por cima da aula (a gravação continua)
   let lastL = null, lastFrame = 0, raf = 0;
 
   // ---------- painel ----------
@@ -75,7 +76,7 @@
     '<p class="aula-note">Gravar aula coloca a aula no AR e grava em <b>Só gravar</b> (nada vai para as plataformas). Atalhos, só o número: <b>1…7</b> trocam o layout, <b>8</b> e <b>9</b> voltam e passam o slide, <b>0</b> tira o zoom. ' +
     'Com o monitor da aula selecionado, as setas, Page Up/Down e Espaço vão direto para o slide. Com outro programa na frente, use <b>Ctrl+Alt+Shift</b> + o mesmo número.</p>';
   const $a = sel => panel.querySelector(sel);
-  const monitor = $a('#aulaMonitor'); monitor.prepend(out);
+  const monitor = $a('#aulaMonitor'), countBox = $a('#aulaCount'); monitor.prepend(out); // 0.59: o monitor pode ir para a tela do Modo Aula
   const info = text => { $a('#aulaInfo').textContent = text; };
 
   // ---------- entradas ----------
@@ -219,13 +220,13 @@
       const poly = () => { ctx.beginPath(); corners.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); };
       ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = W * .04; ctx.shadowOffsetY = W * .018; ctx.fillStyle = '#05070f'; poly(); ctx.fill(); ctx.restore();
       if (ok) for (const st of strips) ctx.drawImage(el, sx + st.u0 * sw, sy, (st.u1 - st.u0) * sw, sh, st.x, st.y, st.w + .8, st.h);
-      else { ctx.save(); poly(); ctx.clip(); placeholder(sr.x, sr.y, sr.w, sr.h, 'Capture a tela', 'Capturar tela, no painel Gravar aula'); ctx.restore(); }
+      else { ctx.save(); poly(); ctx.clip(); placeholder(sr.x, sr.y, sr.w, sr.h, 'Capture a tela', 'Botão Capturar tela'); ctx.restore(); }
       const gl = ctx.createLinearGradient(corners[0][0], corners[0][1], corners[2][0], corners[2][1]); gl.addColorStop(0, 'rgba(255,255,255,0.10)'); gl.addColorStop(.45, 'rgba(255,255,255,0)');
       ctx.fillStyle = gl; poly(); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2; ctx.stroke();
     } else {
       if (!fullscreen && sr.laptop < .5) { ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = W * .03; ctx.shadowOffsetY = W * .012; ctx.fillStyle = '#05070f'; roundPath(ctx, sr.x, sr.y, sr.w, sr.h, sr.radius); ctx.fill(); ctx.restore(); }
       ctx.save(); roundPath(ctx, sr.x, sr.y, sr.w, sr.h, sr.radius); ctx.clip();
-      if (ok) ctx.drawImage(el, sx, sy, sw, sh, sr.x, sr.y, sr.w, sr.h); else placeholder(sr.x, sr.y, sr.w, sr.h, 'Capture a tela', 'Capturar tela, no painel Gravar aula');
+      if (ok) ctx.drawImage(el, sx, sy, sw, sh, sr.x, sr.y, sr.w, sr.h); else placeholder(sr.x, sr.y, sr.w, sr.h, 'Capture a tela', 'Botão Capturar tela');
       if (spot.a > .01 && ok) drawSpot(sr, cr);
       ctx.restore();
     }
@@ -284,6 +285,15 @@
     if (s.subtitle) { ty += sub * 1.15; ctx.font = fontS; ctx.fillStyle = '#9fb6ff'; ctx.fillText(s.subtitle, x + bar + pad, ty); }
     ctx.restore();
   }
+  // INTERVALO: o fundo da marca escurecido, "Já voltamos" e o nome/tema da aula. Some com fade, sem cortar a gravação.
+  function drawPausa(a) {
+    ctx.save(); ctx.globalAlpha = a; ctx.drawImage(brand, 0, 0); ctx.fillStyle = 'rgba(5,7,15,0.45)'; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffffff'; ctx.font = "700 " + Math.round(H * .1) + "px 'Exo 2', Montserrat, sans-serif"; ctx.fillText('Já voltamos', W / 2, H * .45);
+    const sub = [s.name, s.subtitle].filter(Boolean).join(' · ');
+    ctx.fillStyle = '#9fb6ff'; ctx.font = '500 ' + Math.round(H * .034) + 'px Inter, Montserrat, sans-serif'; ctx.fillText(sub || 'Intervalo', W / 2, H * .56);
+    const g = ctx.createLinearGradient(W * .4, 0, W * .6, 0); g.addColorStop(0, '#6C4CFF'); g.addColorStop(1, '#00B8FF'); ctx.fillStyle = g; roundPath(ctx, W * .44, H * .62, W * .12, H * .008, H * .004); ctx.fill();
+    ctx.restore(); ctx.textBaseline = 'alphabetic';
+  }
   function current(t) {
     const [ew, eh] = dims(screen.video), aspect = ew && eh ? ew / eh : 16 / 9, target = A.layout(s, W, H, aspect);
     if (s.layout !== live.prevLayout) { live.from = lastL || target; live.start = t; live.prevLayout = s.layout; }
@@ -293,9 +303,10 @@
   function draw(t) {
     const dt = Math.min(.1, Math.max(0, (t - (lastFrame || t)) / 1000)); lastFrame = t;
     const f = 1 - Math.exp(-dt * 7);
-    zoom.cur += (zoom.target - zoom.cur) * f; zoom.cu += (zoom.u - zoom.cu) * f; zoom.cv += (zoom.v - zoom.cv) * f; spot.a += ((spot.on ? 1 : 0) - spot.a) * f;
+    zoom.cur += (zoom.target - zoom.cur) * f; zoom.cu += (zoom.u - zoom.cu) * f; zoom.cv += (zoom.v - zoom.cv) * f; spot.a += ((spot.on ? 1 : 0) - spot.a) * f; pausa.a += ((pausa.on ? 1 : 0) - pausa.a) * f; if (Math.abs(pausa.a - (pausa.on ? 1 : 0)) < .002) pausa.a = pausa.on ? 1 : 0;
     const L = current(t); lastL = L;
     ctx.save(); ctx.globalAlpha = 1; background(t); drawScreen(L.screen, t); drawCam(L.cam); drawName(L.cam); ctx.restore();
+    if (pausa.a > .001) drawPausa(pausa.a);
   }
   const visible = () => panel.isConnected && panel.offsetParent !== null;
   function frame(t) { if (t - live.last >= 31) { live.last = t; draw(t); } }
@@ -468,18 +479,20 @@
   const busy = () => typeof busyTx === 'function' && busyTx();
   let counting = null, recStart = 0, ours = false;
   function onAir() { const slot = attach(); if (state.pgm !== slot) { select('prv', slot); (document.querySelector('.btn-cut') || {}).click?.(); } }
+  let recMode = 'record'; // 0.59: 'record' (Gravar aula), 'stream' ou 'both' (Aula ao vivo, sem ou com gravação junto)
   function startRecording() {
-    document.querySelector('.tx-mode:not(.prod-modes) button[data-mode="record"]')?.click();
+    document.querySelector('.tx-mode:not(.prod-modes) button[data-mode="' + recMode + '"]')?.click();
     document.getElementById('transmitYouTube')?.click(); recStart = Date.now(); ours = true;
   }
-  function record() {
-    if (counting) { clearInterval(counting.timer); counting = null; $a('#aulaCount').hidden = true; info('Contagem cancelada.'); paintState(); return; }
+  function record(mode) {
+    if (typeof mode === 'string' && !busy() && !counting) recMode = ['record', 'stream', 'both'].includes(mode) ? mode : 'record';
+    if (counting) { clearInterval(counting.timer); counting = null; countBox.hidden = true; info('Contagem cancelada.'); paintState(); return; }
     if (busy() && !ours) { info('A mesa já está transmitindo ou gravando. Para parar, use o botão principal em Transmissão.'); return; }
     if (busy()) { document.getElementById('transmitYouTube')?.click(); ours = false; info('Gravação encerrada. O arquivo fica na pasta de gravações escolhida em Transmissão.'); return; }
     onAir();
     if (!screen.video && s.layout !== 'professor') info('Gravando sem a tela capturada: toque em Capturar tela para mostrar os slides.');
     let n = s.countdown; if (!n) { startRecording(); return; }
-    const box = $a('#aulaCount'); box.hidden = false; box.textContent = n;
+    const box = countBox; box.hidden = false; box.textContent = n;
     counting = { timer: setInterval(() => { n--; if (n > 0) { box.textContent = n; return; } clearInterval(counting.timer); counting = null; box.hidden = true; startRecording(); paintState(); }, 1000) };
     paintState();
   }
@@ -520,7 +533,7 @@
   $a('#aulaCapture').onclick = capture;
   $a('#aulaStop').onclick = () => { stopScreen(); info('Captura parada. A aula continua na mesa com o professor.'); };
   $a('#aulaOff').onclick = () => { detach(); info('Aula desligada: a entrada voltou a ficar livre.'); };
-  $a('#aulaRecord').onclick = record;
+  $a('#aulaRecord').onclick = () => record('record');
   $a('#aulaClear').onclick = clearFx;
   $a('#aulaPrev').onclick = () => slide(-1);
   $a('#aulaNext').onclick = () => slide(1);
@@ -546,5 +559,10 @@
 
   const operationPage = typeof operation !== 'undefined' ? operation : document.querySelector('.main');
   operationPage?.append(panel); window.aulaPanel = panel;
-  window.andromedaAula = { active, hotkey, capture, attach, detach, setLayout, slide, useDevice, invite, control: () => ({ ...control }), settings: () => ({ ...s }), canvas: out, draw: () => draw(performance.now()) };
+  window.andromedaAula = { active, hotkey, capture, attach, detach, setLayout, slide, useDevice, invite, control: () => ({ ...control }), settings: () => ({ ...s }), canvas: out, draw: () => draw(performance.now()),
+    // 0.59: o Modo Aula (modo-aula.js) comanda a aula por aqui, sem duplicar nada do painel.
+    panel, monitor, record, clearFx, recording: () => busy() && ours, busy, counting: () => !!counting, mode: () => recMode, startedAt: () => (busy() && ours ? recStart : 0),
+    set(k, v) { s = A.normalize({ ...s, [k]: v }); save(); paintControls(); if (k === 'clickAction') { if (s.clickAction !== 'zoom') zoom.target = 1; if (s.clickAction !== 'holofote') spot.on = false; paintControl(); } if (!active()) draw(performance.now()); },
+    pause(on) { pausa.on = on === undefined ? !pausa.on : !!on; if (!active()) draw(performance.now()); return pausa.on; }, paused: () => pausa.on,
+    teacher: () => slots.teacher, screenVideo: () => screen.video, screenGain: () => screen.audio?.gain || null, hasScreenAudio: () => !!screen.audio };
 })();
