@@ -8,15 +8,17 @@ test('VU Studio Pro: servidor entrega os arquivos e a mesa os carrega na ordem c
   const server = read('server.cjs'), html = read('public/index.html');
   for (const f of ['vu-studio.js', 'mixer-teclas.js', 'vu-studio.css']) assert.ok(server.includes(`'/${f}':'${f}'`), 'servidor entrega ' + f);
   const at = s => { const i = html.indexOf(s); assert.ok(i > 0, 'index carrega ' + s); return i; };
-  // o painel nasce antes do layout (workspace-custom) e depois do motor de áudio (operation.js, program-audio.js)
+  // o motor dos medidores nasce antes do layout (workspace-custom) e depois do motor de áudio (operation.js, program-audio.js)
   assert.ok(at('src="/operation.js"') < at('src="/vu-studio.js"') && at('src="/program-audio.js"') < at('src="/vu-studio.js"') && at('src="/vu-studio.js"') < at('src="/workspace-custom.js"'));
   // as teclas entram depois dos canais (USB, TRILHA, faders)
   assert.ok(at('src="/audio-canais.js"') < at('src="/mixer-teclas.js"'));
   assert.ok(at('href="/vu-studio.css"') > at('href="/andromeda-045.css"'), 'estilo novo vem depois dos antigos');
   const ws = read('public/workspace-custom.js');
-  assert.match(ws, /\['vu','VU Studio Pro',window\.vuStudioPanel\|\|null,'operation','full'\]/);
-  assert.match(ws, /drawer:\['vt','trilha','audio','vu'\]/, 'no layout padrão o painel fica na barra de baixo');
-  assert.match(ws, /const OPTIONAL=\['aula','vu'\]/, 'nos outros layouts fica em Funções (não empurra os painéis do operador)');
+  // 0.58.1 (a pedido do dono): o painel VU Studio Pro saiu da mesa; ficou o formato líquido dos medidores.
+  assert.doesNotMatch(ws, /'vu','VU Studio Pro'|vuStudioPanel/, 'sem o painel VU Studio Pro');
+  assert.match(ws, /drawer:\['vt','trilha','audio'\]/, 'barra de baixo do padrão: VT, Trilha e Mixer');
+  assert.match(ws, /const OPTIONAL=\['aula'\]/);
+  assert.doesNotMatch(read('public/vu-studio.js'), /vuStudioPanel|vu-studio-tabs/, 'o painel não é mais montado');
 });
 
 test('VU Studio Pro: escala em dBFS, pico e RMS calculados das amostras, sem valores inventados', () => {

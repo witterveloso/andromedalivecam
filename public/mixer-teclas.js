@@ -42,7 +42,9 @@
   }
   // Legenda do Mixer: o antigo OFF agora é a tecla MUTE.
   function legend() { const chip = document.querySelector('.mixer-legend .mx-chip[data-mode="off"]'); if (chip && chip.textContent !== 'MUTE') { chip.textContent = 'MUTE'; const s = chip.nextElementSibling; if (s) s.textContent = 'sem áudio (OFF)'; } }
-  const all = () => { legend(); document.querySelectorAll('.source-mixer > .source-strip').forEach(s => { keys(s); ticks(s); paint(s); }); };
+  // Na barra de baixo a explicação fixa do microfone fica escondida (para o Mixer caber): passa para o título do campo.
+  function micTitle() { const box = document.querySelector('.operation-audio .real-audio'), note = box?.querySelector(':scope > small'), lab = box?.querySelector('label'); if (note && lab && !lab.title) lab.title = note.textContent.trim(); }
+  const all = () => { legend(); micTitle(); document.querySelectorAll('.source-mixer > .source-strip').forEach(s => { keys(s); ticks(s); paint(s); }); };
   all();
   const mixer = document.querySelector('.source-mixer');
   if (mixer) new MutationObserver(all).observe(mixer, { childList: true });

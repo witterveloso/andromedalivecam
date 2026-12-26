@@ -20,10 +20,10 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
 
     // 1) Layout padrão: PREVIEW, PGM, Câmeras, Áudio master e Comandos na tela; VT, Trilha e Mixer na barra; o resto em Funções.
     for (const id of ['preview', 'program', 'cameras', 'layers', 'bus']) assert.equal(await where(id), 'operation', id + ' na Operação');
-    for (const id of ['vt', 'trilha', 'audio', 'vu']) assert.equal(await where(id), 'drawer', id + ' na barra');
+    for (const id of ['vt', 'trilha', 'audio']) assert.equal(await where(id), 'drawer', id + ' na barra');
     for (const id of ['cut', 'camctl', 'intercom']) assert.equal(await where(id), 'effects', id + ' em Funções');
     assert.equal(await p.evaluate(() => !!document.querySelector('.dock-panel[data-tool="marks"], #marksDock')), false, '0.45.7: Posições de câmera removida');
-    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.op-drawer-tab')].map(b => b.dataset.tool)), ['vt', 'trilha', 'audio', 'vu'], 'abas da barra (0.57: + VU Studio Pro)');
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.op-drawer-tab')].map(b => b.dataset.tool)), ['vt', 'trilha', 'audio'], 'abas da barra (0.58.1: sem o VU Studio Pro)');
     assert.equal(await p.evaluate(() => document.querySelector('[data-page="effects"]').textContent.trim()), 'FUNÇÕES', 'aba FUNÇÕES');
     // 0.45.7: aba AJUSTE com GC, logotipo, arte e janela (mesmo editor de antes); abas do topo em caixa alta.
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.workspace-tabs button[data-page]')].map(b => b.textContent.trim())), ['OPERAÇÃO', 'TRANSMISSÃO', 'CÂMERA', 'FUNÇÕES', 'AJUSTE', 'DIAGNÓSTICO', 'AJUDA'], 'abas em caixa alta, AJUSTE e AJUDA');
