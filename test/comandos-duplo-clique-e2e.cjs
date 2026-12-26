@@ -110,7 +110,10 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
     await t.tap(bars); await t.waitForTimeout(600);
     assert.equal(await prvT(), barsT, 'um toque leva as BARRAS ao PREVIEW');
     await t.keyboard.press('F1'); await t.waitForTimeout(200);
-    await t.tap(bars); await t.waitForTimeout(90); await t.tap(bars); await t.waitForTimeout(500);
+    // Os dois toques seguidos, como uma pessoa faz (sem espera entre eles): com 90 ms de espera, a máquina lenta do CI passava
+    // da janela de 0,28 s e o segundo toque contava como um toque novo (0.60).
+    const box = await t.locator(bars).boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    await Promise.all([t.touchscreen.tap(cx, cy), new Promise(r => setTimeout(r, 40)).then(() => t.touchscreen.tap(cx, cy))]); await t.waitForTimeout(500);
     assert.equal(await prvT(), 10, 'dois toques não levam as BARRAS ao PREVIEW');
     assert.equal(await t.evaluate(() => !document.querySelector('.cmd-pop').hidden), true, 'dois toques abrem os ajustes');
     void before;

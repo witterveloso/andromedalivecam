@@ -41,6 +41,24 @@ function createDistribution({ ffmpeg, spawnProcess, send = () => {}, audit = { i
   const wire = d => ({ id: d.id, name: d.name, protocol: d.protocol, aspect: d.aspect, target: d.target });
   const tell = (r, state, reason = '') => { r.state = state; r.reason = reason; send({ type: 'destination', id: r.dest.id, state, reason, protocol: r.dest.protocol }); };
 
+  /* ---------- auditoria de cada plataforma (0.60) ----------
+   * A live de 26/12 mostrou o Facebook a 0,3 Mbit/s reconectando sem parar, e a auditoria da mesa não tinha nada disso: só a
+   * tela da Transmissão mostrava. Agora fica registrado o motivo de cada queda e, a cada minuto, quanto cada plataforma recebe. */
+  let ratesAt = 0;
+  function logState(r, state, reason) {
+    const name = r.dest.name;
+    if (state === 'retrying') audit.warn('saidas', 'plataforma-reconectando', name + ': ' + (reason || 'reconectando') + ' (pelo Distribuidor Andrômeda)', { destino: name });
+    else if (state === 'sending' && r.state === 'retrying') audit.info('saidas', 'plataforma-voltou', name + ' voltou a receber', { destino: name });
+    else if (state === 'error') audit.warn('saidas', 'plataforma-erro', name + ': ' + (reason || 'erro'), { destino: name });
+  }
+  function logRates() {
+    const t = now(); if (t - ratesAt < 60000) return;
+    const live = [...remote.values()].filter(r => r.want && r.state === 'sending'); if (!live.length) return;
+    ratesAt = t;
+    audit.info('saidas', 'plataformas-velocidade', live.map(r => r.dest.name + ' ' + (r.kbps / 1000).toFixed(1) + ' Mbit/s' + (r.dropped ? ' (' + r.dropped + ' descartes)' : '')).join(' · '),
+      { plataformas: live.map(r => ({ nome: r.dest.name, kbps: r.kbps, descartes: r.dropped, noArS: r.since ? Math.round((t - r.since) / 1000) : 0 })) });
+  }
+
   /* ---------- ligação com o distribuidor ---------- */
   function connect() {
     if (closed || mode !== 'nuvem' || ws) return;
@@ -67,9 +85,9 @@ function createDistribution({ ffmpeg, spawnProcess, send = () => {}, audit = { i
         else if (m.state === 'on' && vReq?.state === 'nuvem' && !vReq.announced) { vReq.announced = true; audit.info('saidas', 'vertical-nuvem', '9:16 criado no Distribuidor Andrômeda a partir da cópia 16:9 (' + (m.resolution === '1080p' ? '1080×1920' : '720×1280') + '): este computador não codifica o 9:16', { resolucao: m.resolution }); }
         return;
       }
-      if (m.type === 'destination') { const r = remote.get(String(m.id)); if (r) { if (!r.want && m.state !== 'off') return; r.state = m.state; r.reason = m.reason || ''; if (m.state === 'sending' && !r.since) r.since = now(); if (m.state === 'off') r.since = 0; } send({ type: 'destination', id: m.id, state: m.state, reason: m.reason || '', protocol: m.protocol }); return; }
+      if (m.type === 'destination') { const r = remote.get(String(m.id)); if (r) { if (!r.want && m.state !== 'off') return; if (m.state !== r.state) logState(r, m.state, m.reason); r.state = m.state; r.reason = m.reason || ''; if (m.state === 'sending' && !r.since) r.since = now(); if (m.state === 'off') r.since = 0; } send({ type: 'destination', id: m.id, state: m.state, reason: m.reason || '', protocol: m.protocol }); return; }
       if (m.type === 'rx') { rxOn = true; for (const g of ['h', 'v']) if (Array.isArray(m[g])) rx[g] = [Number(m[g][0]) || 0, Number(m[g][1]) || 0]; return; }
-      if (m.type === 'outputs' && Array.isArray(m.list)) { for (const s of m.list) { const r = remote.get(String(s.id)); if (r) { r.kbps = Number(s.kbps) || 0; r.dropped = Number(s.dropped) || 0; } } return; }
+      if (m.type === 'outputs' && Array.isArray(m.list)) { for (const s of m.list) { const r = remote.get(String(s.id)); if (r) { r.kbps = Number(s.kbps) || 0; r.dropped = Number(s.dropped) || 0; } } logRates(); return; }
       if (m.type === 'notice' && m.message) send({ type: 'notice', message: 'Distribuidor: ' + String(m.message).slice(0, 400) });
     });
     sock.on('error', e => { if (ws === sock) sock.lastError = e.message; });
