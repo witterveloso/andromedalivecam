@@ -20,48 +20,15 @@ const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, what + ': ' 
     const p = await (await browser.newContext({ viewport: { width: 1600, height: 960 } })).newPage();
     p.on('pageerror', e => errors.push(e.message));
     await p.goto(base); await p.waitForTimeout(2500);
-    assert.ok(await p.evaluate(() => !!window.andromedaVu && !!document.querySelector('.dock-panel[data-tool=vu] .vu-studio')), 'painel VU Studio Pro na mesa');
-    assert.equal(await p.evaluate(() => andromedaWorkspace.where('vu')), 'drawer', 'VU Studio Pro entra na barra de baixo no layout padrão');
-
-    // ---- master: L = 1 kHz em −6,02 dBFS, R = 440 Hz em −18,42 dBFS ----
-    await p.evaluate(async () => {
-      await audioMixer.enable(); const ac = audioMixer.context, m = ac.createChannelMerger(2);
-      const tone = (f, g, ch) => { const o = ac.createOscillator(), k = ac.createGain(); o.frequency.value = f; k.gain.value = g; o.connect(k).connect(m, 0, ch); o.start(); return k; };
-      window.__vuL = tone(1000, .5, 0); window.__vuR = tone(440, .12, 1); m.connect(audioMixer.master);
-      andromedaWorkspace.dropOnGrid('vu', 0, 24);
-    });
-    await p.locator('.dock-panel[data-tool=vu]').scrollIntoViewIfNeeded();
-    await until(() => p.evaluate(() => !!andromedaVu.levels('master')), 5000, 'medição do master');
-    await wait(600);
-    const m = await p.evaluate(() => andromedaVu.levels('master'));
-    near(m.pk[0], -6.02, .05, 'pico L'); near(m.pk[1], -18.42, .05, 'pico R'); near(m.rms[0], -9.03, .1, 'RMS L (seno)'); near(m.rms[1], -21.43, .1, 'RMS R (seno)');
-    near(m.hold[0], -6.02, .05, 'retenção L'); assert.equal(m.mono, false, 'estéreo identificado'); assert.equal(m.clip, false, 'sem clip');
-    const ui = await p.evaluate(() => ({ state: document.querySelector('.vu-pill[data-k=state]').textContent, st: document.querySelector('.vu-pill[data-k=stereo]').textContent, l: document.querySelector('[data-k=nL]').textContent, r: document.querySelector('[data-k=nR]').textContent }));
-    assert.deepEqual(ui, { state: 'SINAL', st: 'ESTÉREO', l: '−6.0', r: '−18.4' }, 'leituras do painel');
-    // as cápsulas existem no lugar dos medidores antigos e o master manda o L e o R do PGM para o painel Áudio master
-    assert.ok(await p.evaluate(() => document.querySelectorAll('.vu-widget.vu-liq canvas.vu-liquid').length >= 5), 'medidores viraram cápsulas líquidas');
-
-    // ---- modos ----
-    for (const mode of ['horizontal', 'compact', 'studio', 'vertical']) { await p.click(`.vu-studio-tabs button[data-m=${mode}]`); assert.equal(await p.evaluate(() => document.querySelector('.vu-studio').dataset.mode), mode, 'modo ' + mode); }
-    await p.click('.vu-studio-tabs button[data-m=studio]'); await wait(300);
-    assert.ok(await p.evaluate(() => getComputedStyle(document.querySelector('.vu-studio-grid')).display === 'grid'), 'Studio Pro mostra pico, RMS, retenção, headroom, canal e ponto');
-    assert.equal(await p.evaluate(() => document.querySelector('[data-k=head]').textContent), '6.0 dB', 'headroom = 0 − maior pico retido');
-
-    // ---- clip: 0 dBFS acende e fica aceso; o botão apaga ----
-    await p.evaluate(() => { window.__vuL.gain.value = 1.2; }); await wait(300); await p.evaluate(() => { window.__vuL.gain.value = .5; }); await wait(1500);
-    assert.equal(await p.evaluate(() => andromedaVu.levels('master').clip), true, 'clip continua aceso depois do pico');
-    assert.equal(await p.evaluate(() => document.querySelector('.vu-clip-pill').dataset.on), 'true', 'CLIP aceso no painel');
-    await p.click('.vu-clip-pill'); await wait(200);
-    assert.equal(await p.evaluate(() => andromedaVu.levels('master').clip), false, 'clip apagado pelo operador');
-
-    // ---- silêncio digital ----
-    await p.evaluate(() => { window.__vuL.gain.value = 0; window.__vuR.gain.value = 0; }); await wait(2000);
-    assert.equal(await p.evaluate(() => document.querySelector('.vu-pill[data-k=state]').textContent), 'SEM SINAL', 'silêncio digital');
-    assert.equal(await p.evaluate(() => andromedaVu.levels('master').pk[0] === -Infinity && document.querySelector('[data-k=pk]').textContent), '−∞ / −∞', 'pico de silêncio digital é −∞ (sem número falso)');
+    // 0.58.1 (a pedido do dono): o painel VU Studio Pro saiu; o formato líquido continua em todos os medidores.
+    assert.ok(await p.evaluate(() => !!window.andromedaVu && !document.querySelector('.dock-panel[data-tool=vu], .vu-studio')), 'sem o painel VU Studio Pro');
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.op-drawer-tab')].map(b => b.dataset.tool)), ['vt', 'trilha', 'audio'], 'barra de baixo sem a aba VU Studio Pro');
+    await p.evaluate(() => audioMixer.enable()); await wait(1200);
+    assert.ok(await p.evaluate(() => document.querySelectorAll('.vu-widget.vu-liq canvas.vu-liquid').length >= 5), 'medidores continuam cápsulas líquidas');
 
     // ---- canal de câmera com som (mono) ----
     await p.evaluate(async () => {
-      const ac = audioMixer.context, o = ac.createOscillator(), g = ac.createGain(), d = ac.createMediaStreamDestination(); o.frequency.value = 1000; g.gain.value = .25; o.connect(g).connect(d); o.start();
+      const ac = audioMixer.context, o = ac.createOscillator(), g = ac.createGain(), d = ac.createMediaStreamDestination(); o.frequency.value = 1000; g.gain.value = .25; window.__camG = g; o.connect(g).connect(d); o.start();
       const el = document.createElement('video'); el.muted = true; el.srcObject = d.stream; document.body.append(el); try { await el.play(); } catch { /* segue */ }
       media[0] = { element: el, url: null, webcam: true }; cams[0].conn = true; try { sync(); } catch { /* segue */ }
       andromedaWorkspace.dropOnGrid('audio', 0, 24);
@@ -78,6 +45,11 @@ const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, what + ': ' 
     await wait(400);
     const post = await p.evaluate(() => andromedaVu.levels('post0'));
     near(post.pk[0], -12.04 - 1.94, .1, 'pós-fader (−12,04 dBFS com fader em 80%)'); assert.equal(post.mono, true, 'câmera mono identificada');
+    // clip no canal: passa de 0 dBFS, fica aceso depois do pico e o toque no medidor apaga
+    await p.evaluate(() => { window.__camG.gain.value = 1.5; }); await wait(300); await p.evaluate(() => { window.__camG.gain.value = .25; }); await wait(1200);
+    assert.equal(await p.evaluate(() => andromedaVu.levels('post0').clip), true, 'clip do canal continua aceso depois do pico');
+    await p.evaluate(() => document.querySelectorAll('.source-mixer > .source-strip:not(.aux-strip)')[0].querySelector('.vu-widget.vu-liq').click()); await wait(200);
+    assert.equal(await p.evaluate(() => andromedaVu.levels('post0').clip), false, 'toque no medidor apaga o clip');
     await p.evaluate(() => andromedaVu.set('stripTap', 'pre'));
     await p.click('.source-mixer > .source-strip:not(.aux-strip) .mix-key-off');
     assert.equal(await p.evaluate(() => audioMixer.settings[0].mode), 'off', 'tecla MUTE tira o canal');
@@ -108,7 +80,7 @@ const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, what + ': ' 
     }
 
     assert.deepEqual(errors, [], 'sem erros na página');
-    console.log('PASS: VU Meter Studio Pro — pico e RMS exatos em L/R, retenção, headroom, clip que fica aceso, silêncio, mono/estéreo, quatro modos; teclas ON/AFV/MUTE e pré/pós-fader nos canais');
+    console.log('PASS: medidores líquidos (sem o painel VU Studio Pro) — pico pós/pré-fader exato nos canais, mono, clip que fica aceso; teclas ON/AFV/MUTE; Mixer inteiro na barra; Comandos na cor do INTERCOM; master legível');
   } finally { await browser.close(); bridge.close?.(); }
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

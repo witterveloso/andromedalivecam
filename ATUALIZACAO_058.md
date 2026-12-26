@@ -11,6 +11,8 @@
 >   regra dos dois cliques para disparar da 0.53.
 > - **ESC sempre volta para a Operação**, de qualquer página (Transmissão, Câmera, Funções, Ajuste, Diagnóstico, Ajuda), mesmo
 >   com o cursor num campo de texto. Também fecha a janela de ajustes que estiver aberta.
+> - **Painel VU Studio Pro retirado** da barra de baixo, a pedido do dono: era só a referência do formato. Os medidores líquidos
+>   continuam em toda a mesa (canais do Mixer, Áudio master, PGM, envio, microfone). Layout salvo com o painel abre normalmente.
 > - **Mixer de áudio na barra de baixo** cabe inteiro no tamanho em que abre, sem rolar: canais à esquerda, origem do áudio e
 >   microfone à direita, canais mais baixos e teclas ON / AFV / MUTE menores. Em notebook (1366×768) também cabe.
 

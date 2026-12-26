@@ -96,12 +96,11 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
     await p.keyboard.press('Escape'); await p.waitForTimeout(200);
     assert.equal((await S()).pop, false, 'ESC fecha os ajustes do comando');
     assert.equal(await p.evaluate(() => document.querySelector('.main').hidden), false, 'e fica na Operação');
-    await p.click('.op-drawer-tab[data-tool="vu"]').catch(() => {}); await p.waitForTimeout(200);
-    await p.evaluate(() => document.querySelector('.dock-panel[data-tool="vu"] button, .dock-panel[data-tool="vu"] select')?.focus());
+    await p.click('.op-drawer-tab[data-tool="audio"]').catch(() => {}); await p.waitForTimeout(200);
     await p.click('nav button[data-page="' + pagesNav[0] + '"]'); await p.waitForTimeout(200);
-    await p.evaluate(() => document.querySelector('.dock-panel[data-tool="vu"] button, .dock-panel[data-tool="vu"] select')?.focus());
+    await p.evaluate(() => document.querySelector('.dock-panel[data-tool="audio"] select, .dock-panel[data-tool="audio"] input')?.focus());
     await p.keyboard.press('Escape'); await p.waitForTimeout(200);
-    assert.equal(await p.evaluate(() => document.querySelector('.main').hidden), false, 'ESC volta para a Operação com o foco no VU Studio');
+    assert.equal(await p.evaluate(() => document.querySelector('.main').hidden), false, 'ESC volta para a Operação com o foco no Mixer de áudio');
 
     // 7) Tela de toque: um toque dispara; dois toques abrem os ajustes.
     const t = await (await browser.newContext({ viewport: { width: 1366, height: 768 }, hasTouch: true })).newPage();

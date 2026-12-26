@@ -6,8 +6,7 @@
 // - Mede de verdade: pico de amostra (20·log10(máx |amostra|)) e RMS (20·log10(√média(amostra²))) das amostras PCM, em L e R.
 // - Só escuta o áudio que já existe na mesa: liga-se ao mesmo ponto que o medidor antigo ouvia (registro de quem alimenta
 //   cada analisador). Não pede microfone, não muda volume, não muda roteamento e não atrasa nada.
-// - Painel "VU Studio Pro": modos Vertical, Horizontal, Compacto e Studio Pro (forma de onda, pico, RMS, retenção,
-//   headroom, clip, mono/estéreo, fonte e ponto de medição) e as configurações do operador.
+// - 0.58.1: o painel "VU Studio Pro" (modos e configurações) saiu da mesa a pedido do dono; ficou o formato dos medidores.
 // - Desenho parado em painel escondido ou com a mesa minimizada; 60 q/s com poucos medidores, 30 q/s com muitos ou no modo economia.
 (() => {
   const proto = window.AudioNode?.prototype, AN = window.AnalyserNode;
@@ -41,10 +40,7 @@
   // ---------- escala ----------
   const MAP = [[0, 1], [-6, .87], [-12, .74], [-18, .61], [-24, .48], [-36, .32], [-48, .16], [-60, 0]];
   const pos = db => { if (!(db > -60)) return 0; if (db >= 0) return 1; for (let i = 1; i < MAP.length; i++) { const [d1, p1] = MAP[i - 1], [d2, p2] = MAP[i]; if (db >= d2) return p2 + (db - d2) / (d1 - d2) * (p1 - p2); } return 0; };
-  const LABELS = [0, -3, -6, -12, -18, -24, -36, -48, -60];
   const toDb = v => v > 0 ? 20 * Math.log10(v) : -Infinity;
-  const fmt = d => d > -60 ? d.toFixed(1).replace('-', '−') : '−∞';
-  const lbl = d => d === 0 ? '0' : String(d).replace('-', '−');
 
   // ---------- motor de medição: uma escuta estéreo por ponto do áudio, compartilhada por todas as telas ----------
   class Tap {
@@ -99,15 +95,6 @@
   // pré-fader: a fonte antes do volume do canal. Câmera que chega pelo ponto de encontro (pacotes de áudio) não tem um ponto
   // fixo antes do volume; nesse caso o medidor usa o pós-fader e avisa.
   function camPoint(i, tap) { const n = camNode(i); if (!n) return { node: null, real: tap }; if (tap === 'pre' && n.source) return { node: n.source, real: 'pre' }; return { node: n.gain || null, real: 'post' }; }
-  function sources() {
-    const list = [{ id: 'master', name: 'Master · saída do programa' }];
-    if (window.liveTx) list.push({ id: 'tx', name: 'Saída da transmissão (com microfone)' });
-    const n = Math.min(document.querySelectorAll('.source-mixer > .source-strip:not(.aux-strip)').length, 16);
-    for (let i = 0; i < n; i++) { const s = document.querySelectorAll('.source-mixer > .source-strip:not(.aux-strip)')[i]; if (s?.hidden) continue; list.push({ id: 'pre' + i, name: camName(i) + ' · pré-fader' }, { id: 'post' + i, name: camName(i) + ' · pós-fader' }); }
-    if (window.andromedaTrilha) list.push({ id: 'trilha', name: 'Trilha · música de fundo' });
-    list.push({ id: 'pvw', name: 'PVW · canal da fonte no preview' });
-    return list;
-  }
   function pvwIndex() { try { const i = state.prv; return Number.isInteger(i) && i >= 0 ? i : -1; } catch { return -1; } }
   function resolve(id) {
     const M = mixer();
@@ -153,9 +140,6 @@
   }
   // horizontal = a mesma cápsula girada (−60 à esquerda, 0 à direita)
   function hcap(g, X, Y, L, T, c, t, dpr, clip, small) { g.save(); g.translate(X + L, Y); g.rotate(Math.PI / 2); capsule(g, 0, 0, T, L, c, t, dpr, clip, small); g.restore(); }
-  function vscale(g, x, y, h, dpr, align, labels = LABELS) { g.save(); g.font = `500 ${11 * dpr}px Barlow, Inter, system-ui, sans-serif`; g.fillStyle = 'rgba(143,163,160,.95)'; g.textAlign = align; g.textBaseline = 'middle'; for (const d of labels) g.fillText(lbl(d), x, y + h * (1 - pos(d))); g.restore(); }
-  function hscale(g, X, Y, L, dpr, labels = LABELS) { g.save(); g.font = `500 ${11 * dpr}px Barlow, Inter, system-ui, sans-serif`; g.fillStyle = 'rgba(143,163,160,.95)'; g.textAlign = 'center'; g.textBaseline = 'top'; for (const d of labels) g.fillText(lbl(d), X + L * pos(d), Y); g.restore(); }
-  function dashes(g, x1, x2, y, h, dpr) { g.save(); g.strokeStyle = 'rgba(232,249,241,.08)'; g.setLineDash([2 * dpr, 4 * dpr]); g.lineWidth = dpr; for (const d of LABELS) { const yy = Math.round(y + h * (1 - pos(d))) + .5; g.beginPath(); g.moveTo(x1, yy); g.lineTo(x2, yy); g.stroke(); } g.restore(); }
   function fit(cv) { const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr); if (!w || !h) return 0; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } return dpr; }
 
   // ---------- medidores que já existem na mesa: viram cápsulas líquidas ----------
@@ -194,7 +178,6 @@
     return tapOf(src);
   }
   function oldState(meter) { try { return vuStates.get(meter); } catch { return null; } }
-  const IDLE = { ch: [{ disp: -100, hold: -100, rms: -Infinity, pk: -Infinity, show: -Infinity }, { disp: -100, hold: -100, rms: -Infinity, pk: -Infinity, show: -Infinity }], clip: false, buf: null, mono: null, silent: () => true };
   function drawMeter(meter, m, frame, now, t) {
     const dpr = fit(m.cv); if (!dpr) return; const g = m.cv.getContext('2d'), W = m.cv.width, H = m.cv.height; g.clearRect(0, 0, W, H);
     const running = window.audioMixer?.context?.state === 'running';
@@ -216,93 +199,10 @@
     if (vertical) capsule(g, 0, 0, W, H, c, t, dpr, clip, W < 24 * dpr); else hcap(g, 0, 0, W, H, c, t, dpr, clip, true);
   }
 
-  // ---------- painel VU Studio Pro ----------
-  const make = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text != null) el.textContent = text; return el; };
-  const panel = make('section', 'vu-studio'); panel.setAttribute('aria-label', 'VU Meter Studio Pro');
-  panel.innerHTML = `<div class="vu-studio-head"><div class="vu-studio-brand"><b>SIGNAL</b><small class="vu-src-name">Master · saída do programa</small></div>
-    <div class="vu-studio-pills"><span class="vu-pill" data-k="state">SEM SINAL</span><span class="vu-pill" data-k="stereo">—</span><button type="button" class="vu-pill vu-clip-pill" data-k="clip" title="Toque para apagar o clip">CLIP</button></div></div>
-    <div class="vu-studio-tabs" role="tablist" aria-label="Modo do medidor">${[['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['compact', 'Compacto'], ['studio', 'Studio Pro']].map(([m, n]) => `<button type="button" role="tab" data-m="${m}">${n}</button>`).join('')}</div>
-    <canvas class="vu-studio-cv" id="vuStudioCanvas" aria-label="Medidor estéreo L e R"></canvas>
-    <div class="vu-studio-lr"><div><small>LEFT</small><output data-k="nL">−∞</output></div><div><small>RIGHT</small><output data-k="nR">−∞</output></div></div>
-    <div class="vu-studio-grid"><div><small>Pico L / R</small><output data-k="pk">−∞ / −∞</output></div><div><small>RMS L / R</small><output data-k="rms">−∞ / −∞</output></div><div><small>Retenção L / R</small><output data-k="hold">−∞ / −∞</output></div><div><small>Headroom</small><output data-k="head">—</output></div><div><small>Canal</small><output data-k="ch">—</output></div><div><small>Ponto</small><output data-k="tap">Saída master</output></div></div>
-    <details class="vu-studio-set"><summary>Configurações do medidor</summary><div class="vu-set-grid">
-      <label>Fonte monitorada<select data-s="src"></select></label>
-      <label>Medição<select data-s="meas"><option value="peak">Pico de amostra</option><option value="rms">RMS</option></select></label>
-      <label>Medidores dos canais<select data-s="stripTap"><option value="post">Pós-fader (com o volume do canal)</option><option value="pre">Pré-fader (o que chega)</option></select></label>
-      <label>Decaimento <span data-v="decay"></span><input type="range" data-s="decay" min="6" max="60" step="1"></label>
-      <label>Retenção de pico <span data-v="hold"></span><input type="range" data-s="hold" min="0.5" max="5" step="0.5"></label>
-      <label>Suavização da subida <span data-v="atk"></span><input type="range" data-s="atk" min="0" max="80" step="5"></label>
-      <label>Amarelo a partir de <span data-v="yel"></span><input type="range" data-s="yel" min="-24" max="-6" step="1"></label>
-      <label>Vermelho a partir de <span data-v="red"></span><input type="range" data-s="red" min="-12" max="-1" step="1"></label>
-      <label>Ondulação <span data-v="rip"></span><input type="range" data-s="rip" min="0" max="100" step="5"></label>
-      <label>Clip<select data-s="clipMode"><option value="latch">Fica aceso até apagar</option><option value="3">Apaga sozinho após 3 s</option></select></label>
-      <div class="vu-set-row"><label class="vu-chk"><input type="checkbox" data-s="bub"> Bolhas</label><label class="vu-chk"><input type="checkbox" data-s="refl"> Reflexos</label><label class="vu-chk"><input type="checkbox" data-s="wave"> Forma de onda</label><label class="vu-chk"><input type="checkbox" data-s="eco"> Economia (30 q/s)</label></div>
-      <div class="vu-set-row"><button type="button" data-a="peaks">Zerar picos</button><button type="button" data-a="clip">Apagar clip</button><button type="button" data-a="def">Restaurar padrão</button></div>
-    </div></details>`;
-  window.vuStudioPanel = panel;
-  const q = s => panel.querySelector(s), out = k => panel.querySelector(`[data-k="${k}"]`);
-  const cv = q('.vu-studio-cv'); io.observe(cv);
-  const FMT = { decay: v => v + ' dB/s', hold: v => String(Number(v).toFixed(1)).replace('.', ',') + ' s', atk: v => +v ? v + ' ms' : 'instantânea', yel: v => lbl(+v) + ' dBFS', red: v => lbl(+v) + ' dBFS', rip: v => v + '%' };
-  function fillSources() { const sel = q('[data-s="src"]'), list = sources(), sig = list.map(s => s.id + s.name).join('|'); if (sel.dataset.sig === sig) return; sel.dataset.sig = sig; sel.innerHTML = ''; for (const s of list) sel.append(new Option(s.name, s.id)); if (!list.some(s => s.id === S.src)) S.src = 'master'; sel.value = S.src; }
-  function sync() {
-    fillSources();
-    panel.querySelectorAll('[data-s]').forEach(el => { const k = el.dataset.s; if (el.type === 'checkbox') el.checked = !!S[k]; else if (String(el.value) !== String(S[k])) el.value = S[k]; });
-    panel.querySelectorAll('[data-v]').forEach(el => { el.textContent = FMT[el.dataset.v](S[el.dataset.v]); });
-    panel.querySelectorAll('.vu-studio-tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.m === S.mode)));
-    panel.dataset.mode = S.mode;
-  }
-  panel.addEventListener('click', e => {
-    const tab = e.target.closest('.vu-studio-tabs button'); if (tab) { S.mode = tab.dataset.m; save(); sync(); return; }
-    const a = e.target.closest('[data-a]')?.dataset.a;
-    if (a === 'peaks') for (const t of taps.values()) t.ch.forEach(c => { c.hold = -100; c.holdAt = 0; });
-    if (a === 'clip' || e.target.closest('.vu-clip-pill')) clearClips();
-    if (a === 'def') { S = { ...DEF, mode: S.mode, src: S.src }; save(); sync(); }
-  });
-  panel.addEventListener('input', e => { const el = e.target.closest('[data-s]'); if (!el) return; const k = el.dataset.s; S[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? Number(el.value) : el.value; if (k === 'yel' && S.yel >= S.red) S.red = Math.min(-1, S.yel + 1); if (k === 'red' && S.red <= S.yel) S.yel = Math.max(-24, S.red - 1); sane(); save(); sync(); });
-  panel.addEventListener('keydown', e => e.stopPropagation());
+  // 0.58.1 (a pedido do dono): o painel VU Studio Pro saiu da mesa. Era só a referência do formato de modulação: as cápsulas
+  // líquidas continuam em todos os medidores (canais do Mixer, Áudio master, PGM, envio, microfone), com as mesmas configurações.
   function clearClips() { for (const t of taps.values()) t.clip = false; }
-  sync();
-
-  function tile(g, x, y, w, h, name, dpr) { g.save(); g.beginPath(); g.roundRect(x, y, w, h, 8 * dpr); const gr = g.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, '#1b2731'); gr.addColorStop(1, '#0b1116'); g.fillStyle = gr; g.fill(); g.strokeStyle = 'rgba(232,249,241,.12)'; g.lineWidth = dpr; g.stroke(); g.font = `600 ${12 * dpr}px Barlow, Inter, system-ui, sans-serif`; g.fillStyle = 'rgba(232,249,241,.7)'; g.fillText(name, x + 10 * dpr, y + 20 * dpr); g.restore(); }
-  function wave(g, x, y, w, h, tp, dpr) {
-    g.save(); g.beginPath(); g.roundRect(x, y, w, h, 12 * dpr); g.fillStyle = 'rgba(232,249,241,.03)'; g.fill(); g.strokeStyle = 'rgba(232,249,241,.10)'; g.lineWidth = dpr; g.stroke(); g.clip();
-    g.font = `600 ${11 * dpr}px Barlow, Inter, system-ui, sans-serif`; g.fillStyle = 'rgba(143,163,160,.9)'; g.fillText('FORMA DE ONDA · L', x + 10 * dpr, y + 18 * dpr); g.fillText('R', x + 10 * dpr, y + h / 2 + 18 * dpr);
-    if (S.wave && tp?.buf) tp.buf.forEach((b, i) => { const cy = y + h * (i ? .75 : .25), amp = h * .22; g.strokeStyle = i ? 'rgba(120,255,190,.9)' : 'rgba(0,230,118,.95)'; g.lineWidth = 1.3 * dpr; g.beginPath(); const n = b.length; for (let px = 0; px < w; px += dpr) { const v = b[Math.min(n - 1, Math.floor(px / w * n))]; px ? g.lineTo(x + px, cy - v * amp) : g.moveTo(x + px, cy - v * amp); } g.stroke(); });
-    else if (!S.wave) g.fillText('forma de onda desligada', x + 10 * dpr, y + h / 2);
-    g.restore();
-  }
-  let lastSrcName = '';
-  function drawPanel(frame, now, t) {
-    const dpr = fit(cv); if (!dpr) return; const g = cv.getContext('2d'), W = cv.width, H = cv.height; g.clearRect(0, 0, W, H);
-    const running = window.audioMixer?.context?.state === 'running', r = resolve(S.src), tp = running && r.node ? tapOf(r.node) : null; if (tp) tp.update(frame, now);
-    const P = tp || IDLE, [cl, cr] = P.ch, clip = !!P.clip, m = S.mode;
-    if (m === 'vertical') {
-      const top = 12 * dpr, h = H - 24 * dpr, bw = Math.min(110 * dpr, W * .26), gap = Math.min(80 * dpr, W * .2), x1 = W / 2 - gap / 2 - bw, x2 = W / 2 + gap / 2;
-      dashes(g, x1 - 20 * dpr, x2 + bw + 20 * dpr, top, h, dpr); capsule(g, x1, top, bw, h, cl, t, dpr, clip); capsule(g, x2, top, bw, h, cr, t + .7, dpr, clip); vscale(g, W / 2, top, h, dpr, 'center');
-    } else if (m === 'horizontal') {
-      const X = 18 * dpr, L = W - 30 * dpr, T = Math.max(10 * dpr, Math.min(40 * dpr, (H - 60 * dpr) / 2)), y1 = 8 * dpr, y2 = y1 + T + 12 * dpr;
-      g.save(); g.font = `600 ${12 * dpr}px Barlow, Inter, sans-serif`; g.fillStyle = 'rgba(143,163,160,.95)'; g.textBaseline = 'middle'; g.fillText('L', 2 * dpr, y1 + T / 2); g.fillText('R', 2 * dpr, y2 + T / 2); g.restore();
-      hcap(g, X, y1, L, T, cl, t, dpr, clip); hcap(g, X, y2, L, T, cr, t + .7, dpr, clip); hscale(g, X, y2 + T + 8 * dpr, L, dpr);
-    } else if (m === 'compact') {
-      const mw = Math.min(W * .6, 360 * dpr), mh = Math.min(mw * 9 / 16, H - 20 * dpr), mx = 8 * dpr, my = 8 * dpr;
-      tile(g, mx, my, mw, mh, 'PGM', dpr); capsule(g, mx + mw + 8 * dpr, my, 9 * dpr, mh, cl, t, dpr, clip, true); capsule(g, mx + mw + 20 * dpr, my, 9 * dpr, mh, cr, t, dpr, clip, true); vscale(g, mx + mw + 34 * dpr, my, mh, dpr, 'left', [0, -6, -12, -24, -48]);
-      const sw = Math.min(W * .35, 200 * dpr), sh = sw * 9 / 16, sx = mx + mw + 80 * dpr; if (sx + sw < W) { tile(g, sx, my, sw, sh, 'Fonte', dpr); hcap(g, sx, my + sh + 6 * dpr, sw, 6 * dpr, cl, t, dpr, clip, true); hcap(g, sx, my + sh + 15 * dpr, sw, 6 * dpr, cr, t, dpr, clip, true); }
-    } else {
-      const top = 12 * dpr, h = H - 24 * dpr, bw = Math.min(54 * dpr, W * .12), x1 = 32 * dpr, x2 = x1 + bw + 8 * dpr;
-      vscale(g, 26 * dpr, top, h, dpr, 'right'); capsule(g, x1, top, bw, h, cl, t, dpr, clip); capsule(g, x2, top, bw, h, cr, t + .7, dpr, clip);
-      const wx = x2 + bw + 18 * dpr, ww = W - wx - 6 * dpr; if (ww > 60 * dpr) wave(g, wx, top, ww, h, tp, dpr);
-    }
-    if (now - (drawPanel.textAt || 0) > 125) {
-      drawPanel.textAt = now; const sil = !tp || tp.silent(now), set = (k, v) => { const el = out(k); if (el && el.textContent !== v) el.textContent = v; };
-      set('nL', fmt(cl.show)); set('nR', fmt(cr.show));
-      const st = out('state'); set('state', !running ? 'ÁUDIO DESLIGADO' : !r.node ? 'SEM FONTE' : sil ? 'SEM SINAL' : 'SINAL'); st.dataset.on = String(!!tp && !sil);
-      set('stereo', sil || P.mono === null ? '—' : P.mono ? 'MONO' : 'ESTÉREO'); out('clip').dataset.on = String(clip);
-      const hd = Math.max(cl.hold, cr.hold); set('pk', fmt(cl.pk) + ' / ' + fmt(cr.pk)); set('rms', fmt(cl.rms) + ' / ' + fmt(cr.rms)); set('hold', fmt(cl.hold) + ' / ' + fmt(cr.hold)); set('head', hd > -60 ? (-hd).toFixed(1).replace('-0.0', '0.0') + ' dB' : '—');
-      set('ch', out('stereo').textContent); set('tap', r.real === 'pre' ? 'Pré-fader' : r.real === 'post' ? 'Pós-fader' : 'Saída master');
-      if (r.name !== lastSrcName) { lastSrcName = r.name; q('.vu-src-name').textContent = r.name + (S.src.startsWith('pre') && r.real !== 'pre' ? ' (sem ponto pré-fader: medindo pós-fader)' : ''); }
-    }
-  }
-  setInterval(() => { if (panel.isConnected && panel.offsetParent) fillSources(); }, 2000);
+  function sync() { /* sem painel: nada a repintar */ }
 
   // ---------- laço de desenho ----------
   let frame = 0, last = 0;
@@ -313,7 +213,6 @@
     const fps = S.eco || count > 8 ? 30 : 60; if (now - last < 1000 / fps - 2) return; last = now; frame++;
     const t = now / 1000;
     for (const [meter, m] of meters) { if (!meter.isConnected) { meters.delete(meter); io.unobserve(m.cv); continue; } if (vis.has(m.cv) && m.cv.offsetParent) drawMeter(meter, m, frame, now, t); }
-    if (vis.has(cv) && cv.offsetParent) drawPanel(frame, now, t);
   }
   requestAnimationFrame(loop);
   window.andromedaVu = { settings: () => ({ ...S }), set: (k, v) => { if (k in DEF) { S[k] = v; sane(); save(); sync(); } }, resolve: id => { const r = resolve(id); return { real: r.real, name: r.name, ok: !!r.node }; }, taps: () => taps.size, clearClips, pos,
