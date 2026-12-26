@@ -108,7 +108,7 @@ body .tc-nav[aria-pressed="true"] { color: #fff; background: #1d4ed8; border-col
 @media (max-width: 1900px) { body .tc-nav span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } body .tc-nav { padding-left: 10px; padding-right: 10px; } body .tc-nav svg { width: 17px; height: 17px; } }
 /* Topo em notebook (até 1700 px): abas mais justas para o relógio, o REC e os estados caberem inteiros. */
 @media (max-width: 2100px) { .topbar nav.workspace-tabs > button { padding-left: 10px !important; padding-right: 10px !important; } .topbar .tb-stat { padding: 0 9px; } }
-@media (max-width: 1700px) { .topbar nav.workspace-tabs > button { padding-left: 8px !important; padding-right: 8px !important; } }
+@media (max-width: 1700px) { .topbar nav.workspace-tabs > button { padding-left: 7px !important; padding-right: 7px !important; } .topbar .tb-stat { padding: 0 7px; } }
 @media (max-width: 1440px) { .topbar nav.workspace-tabs > button { padding-left: 7px !important; padding-right: 7px !important; font-size: 11.5px; letter-spacing: 0; } .topbar .tb-stat { padding: 0 7px; gap: 4px; } }
 /* Topo: NO AR e REC nunca podem ser cortados. Até 1440 px sai DESTINOS (está na Transmissão); até 1300 px sai também SAÍDA. */
 @media (max-width: 1440px) { .topbar .topbar-center > :nth-last-child(1), .topbar .topbar-center > :nth-last-child(2) { display: none !important; } }
