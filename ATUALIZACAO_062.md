@@ -37,13 +37,13 @@ nesta ordem de proteção:
 
 ## 1. Emenda sem queda
 - Se o processo que repassa a imagem precisar ser refeito no meio da live, **as plataformas não reconectam mais**. O
-  processo novo continua a mesma linha do tempo, e o Distribuidor emenda no próximo quadro-chave, na mesma conexão.
-- O trecho perdido vira um salto para frente de alguns segundos. Antes eram vários segundos de tela preta e reconexão em
-  todas as plataformas.
-- Se a linha do tempo não puder continuar (por exemplo, numa troca de motor), os destinos reabrem do zero, como antes, e a
-  auditoria registra "emenda-recusada".
-- Testado com FFmpeg de verdade: dois trechos com 3 s perdidos no meio chegam ao destino numa conexão só, com os tempos
-  sempre em frente, e o resultado decodifica sem erro. Sem a correção, o mesmo teste falha.
+  processo novo recomeça os tempos do zero, e o distribuidor reescreve esses tempos para continuar de onde o antigo parou,
+  mais o tempo de relógio que passou. A emenda entra no próximo quadro-chave, na mesma conexão.
+- O tempo em que o computador travou vira um salto para frente de alguns segundos. Antes eram vários segundos de tela preta
+  e reconexão em todas as plataformas.
+- Funciona com qualquer versão do FFmpeg, no Windows e no servidor.
+- Testado com FFmpeg de verdade: dois trechos com 1,5 s de "travamento" no meio chegam ao destino numa conexão só, com os
+  tempos sempre em frente, e o resultado decodifica sem erro. Sem a correção, o mesmo teste falha.
 
 ## 2. Prioridade acima do normal
 - A janela da mesa, o processo da placa de vídeo e o processo que repassa a imagem rodam **acima do normal** no Windows.

@@ -389,13 +389,13 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
 
   // Sobe um FFmpeg novo para o formato e espera o cabeçalho novo do navegador. A gravação continua numa parte nova (_p2…),
   // juntada às outras no fim.
-  // 0.61 (emenda sem queda): no motor próprio, o reinício deste processo não reinicia o relógio do navegador (só o empacotador
-  // recomeça) e o processo novo copia os mesmos instantes (-copyts). Então os destinos NÃO reconectam: pulam para o quadro-chave
-  // novo na mesma linha do tempo. Antes, cada reinício derrubava todas as plataformas por alguns segundos (auditoria de 26/12).
+  // 0.62 (emenda sem queda): no motor próprio, o reinício deste processo não troca o codificador do navegador (só o empacotador
+  // recomeça). Os destinos NÃO reconectam: o distribuidor continua a linha do tempo (reescreve os instantes do processo novo) e
+  // eles pulam para o quadro-chave novo. Antes, cada reinício derrubava todas as plataformas por alguns segundos (auditoria de 26/12).
   // Troca de motor e ressincronização pedida pela mesa mudam o relógio: continuam recomeçando do zero.
   function relaunch(r, { splice = false } = {}) {
     const group = { ...r.group };
-    outputs.resetGroup(group.id, { splice }); // sem emenda: tempos novos, os destinos ligados reabrem a conexão a partir do primeiro quadro-chave novo
+    outputs.resetGroup(group.id, { splice, rebase: splice }); // sem emenda: tempos novos, os destinos ligados reabrem a conexão a partir do primeiro quadro-chave novo
     if (splice) audit.info('transmissao', 'emenda', 'Codificador ' + group.aspect + ' refeito sem derrubar as plataformas (emenda no próximo quadro-chave)', { formato: group.aspect });
     launch(group, argsForGroup(broadcast, group), true);
     runners.get(group.id).awaitHeader = true; // descarta o que o gravador antigo ainda mandar até chegar o cabeçalho novo
