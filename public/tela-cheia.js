@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Modo tela cheia da mesa (0.60, a pedido do dono): botão no topo, ao lado de PERSONALIZAR, que põe a mesa na tela inteira
+ * Modo tela cheia da mesa (0.60, a pedido do dono): botão no canto direito do topo, que põe a mesa na tela inteira
  * (sem a barra do Windows nem a moldura da janela) e volta. F11 continua fazendo o mesmo quando não tem comando atribuído;
  * Esc também sai da tela cheia (regra do próprio sistema). O botão mostra o estado atual e acompanha F11 e Esc.
  */
@@ -21,9 +21,9 @@
     paint();
   };
   document.addEventListener('fullscreenchange', paint);
-  // Depois de PERSONALIZAR, a ponta direita do menu (AULA e AJUDA continuam antes dele).
-  const pers = document.getElementById('layoutNavButton');
-  if (pers?.parentNode) pers.after(btn); else nav.append(btn);
+  // No canto direito do topo, depois dos indicadores (o menu continua terminando em AJUDA · PERSONALIZAR).
+  const right = document.querySelector('.topbar-right'), bar = document.querySelector('.topbar');
+  if (right) right.append(btn); else if (bar) bar.append(btn); else nav.append(btn);
   paint();
   window.andromedaTelaCheia = { toggle: () => btn.click(), isOn: on };
 })();

@@ -96,8 +96,8 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
       const p = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
       p.on('pageerror', e => errors.push(e.message));
       await p.goto(base); await p.waitForTimeout(1500);
-      // 0.60: botão TELA CHEIA no topo, depois de PERSONALIZAR: entra e sai da tela cheia e mostra o estado.
-      assert.equal(await p.evaluate(() => document.querySelector('#layoutNavButton').nextElementSibling?.id), 'telaCheiaNav', 'TELA CHEIA logo depois de PERSONALIZAR');
+      // 0.60: botão TELA CHEIA no canto direito do topo: entra e sai da tela cheia e mostra o estado.
+      assert.equal(await p.evaluate(() => { const b = document.querySelector('#telaCheiaNav'), r = b.getBoundingClientRect(); return !!b.closest('.topbar') && r.right <= innerWidth && r.right > innerWidth - 120 && r.width > 0; }), true, 'TELA CHEIA no canto direito do topo');
       await p.click('#telaCheiaNav'); await until(() => p.evaluate(() => !!document.fullscreenElement), 3000, 'entrar na tela cheia');
       assert.equal(await p.getAttribute('#telaCheiaNav', 'aria-pressed'), 'true'); assert.match(await p.textContent('#telaCheiaNav'), /SAIR DA TELA CHEIA/);
       await p.click('#telaCheiaNav'); await until(() => p.evaluate(() => !document.fullscreenElement), 3000, 'sair da tela cheia');
