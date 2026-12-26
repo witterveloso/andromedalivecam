@@ -95,7 +95,7 @@
     } catch { return {}; } // se o pré-voo falhar, não impede a transmissão
   };
   // Modo leve: ativado por aviso de sobrecarga; desligado ao iniciar outra transmissão.
-  window.andromedaLight = false;
+  window.andromedaLight = false; window.andromedaReserve = false;
   paint();
   window.andromedaPreflightUI = { run, card, paint };
 })();

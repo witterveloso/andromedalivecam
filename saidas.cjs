@@ -39,7 +39,10 @@ function createFeed() {
 
 // Recebe um pedaço do codificador e devolve { data (etiquetas inteiras), firstKey } atualizando cabeçalhos e cache.
 // Instante (ms) de uma etiqueta FLV: 24 bits + 8 bits de extensão.
+// Emenda: quadro-chave mais de 10 s ANTES do último instante enviado = o relógio da fonte recomeçou (não é a mesma linha do tempo).
+const REWIND_MS = 10000;
 const tsOf = (b, p) => ((b[p + 7] << 24) | (b[p + 4] << 16) | (b[p + 5] << 8) | b[p + 6]) >>> 0;
+const setTs = (b, p, ts) => { b[p + 4] = (ts >>> 16) & 255; b[p + 5] = (ts >>> 8) & 255; b[p + 6] = ts & 255; b[p + 7] = (ts >>> 24) & 255; };
 
 function scan(feed, chunk) {
   let buf = feed.rest ? Buffer.concat([feed.rest, chunk]) : chunk, pos = 0;
@@ -50,6 +53,10 @@ function scan(feed, chunk) {
     // Emenda: um processo novo continuou a mesma linha do tempo (ex.: 9:16 com enquadramento novo). A assinatura dele é
     // pulada; a configuração nova (SPS/PPS) é guardada e vai aos destinos antes do primeiro quadro-chave do processo novo.
     if (feed.splice) { feed.splice = false; feed.spliced = true; feed.after = feed.lastTs ?? -1; feed.avc = null; feed.aac = null; feed.cache = []; feed.cacheBytes = 0; feed.cacheOk = false; }
+    // 0.62 (emenda sem queda): o processo novo recomeça os tempos do zero. Em vez de depender do FFmpeg (-copyts muda de
+    // comportamento entre versões), o próprio distribuidor reescreve os instantes: o trecho novo continua de onde o antigo
+    // parou, mais o tempo de relógio que passou entre os dois (como os distribuidores de nuvem fazem quando a fonte reconecta).
+    if (feed.rebaseNext) { feed.rebaseNext = false; feed.rebasing = true; feed.offset = null; feed.after = -1; }
     pos = FLV_HEAD;
   }
   const from = pos; let firstKey = -1, lastKey = -1, media = false;
@@ -57,10 +64,17 @@ function scan(feed, chunk) {
     const type = buf[pos] & 0x1f, size = (buf[pos + 1] << 16) | (buf[pos + 2] << 8) | buf[pos + 3], total = 11 + size + 4;
     if (pos + total > buf.length) break;
     const d = pos + 11, tag = () => Buffer.from(buf.subarray(pos, pos + total));
+    if (feed.rebasing && (type === 8 || type === 9)) {
+      if (feed.offset == null) feed.offset = (feed.lastTs ?? 0) + Math.max(34, Math.min(60000, Date.now() - (feed.lastWall || Date.now()))) - tsOf(buf, pos);
+      setTs(buf, pos, Math.max(0, tsOf(buf, pos) + feed.offset));
+    }
     if (type === 18 && !media && !feed.avc) feed.meta = tag();
     else if (type === 9 && size >= 2) {
       const frame = buf[d] >> 4, codec = buf[d] & 0x0f, packet = buf[d + 1];
       if (codec === 7 && packet === 0) feed.avc = tag();
+      // 0.61: emenda cuja linha do tempo voltou (relógio recomeçado): esperar o instante antigo deixaria os destinos sem imagem.
+      // Desiste da emenda; feed() reabre os destinos do zero com a configuração nova.
+      else if (codec === 7 && packet === 1 && frame === 1 && feed.after >= 0 && tsOf(buf, pos) + REWIND_MS < feed.after) { feed.after = -1; feed.rewound = true; if (firstKey < 0) firstKey = pos - from; lastKey = pos - from; media = true; }
       else if (codec === 7 && packet === 1 && frame === 1 && !(feed.after >= 0 && tsOf(buf, pos) <= feed.after)) { if (firstKey < 0) firstKey = pos - from; lastKey = pos - from; media = true; feed.after = -1; }
       else media = true;
       // Borda ao vivo (0.51): instante do último quadro codificado que chegou. O atraso de cada saída é medido contra ela.
@@ -68,7 +82,7 @@ function scan(feed, chunk) {
     } else if (type === 8 && size >= 2) {
       if (buf[d] >> 4 === 10 && buf[d + 1] === 0) feed.aac = tag(); else media = true;
     }
-    if (type === 9 && !(feed.after >= 0)) feed.lastTs = tsOf(buf, pos);
+    if (type === 9 && !(feed.after >= 0)) { feed.lastTs = tsOf(buf, pos); feed.lastWall = Date.now(); }
     pos += total;
   }
   const data = buf.subarray(from, pos);
@@ -173,6 +187,12 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
     const wasSplice = f.spliced; const { data, firstKey } = scan(f, chunk); if (!data.length) return;
     if (f.spliced && !wasSplice) for (const o of outputs.values()) if (o.groupId === groupId && o.child && !o.ending) { o.mode = 'key'; o.splice = true; }
     if (f.spliced && firstKey >= 0) f.spliced = false;
+    if (f.rewound) {
+      f.rewound = false; f.spliced = false;
+      audit.warn('saidas', 'emenda-recusada', 'A imagem recomeçou com tempos anteriores: os destinos reabrem a conexão do zero.');
+      for (const o of outputs.values()) if (o.groupId === groupId && o.child && o.want && !o.ending) { o.dest.onReset?.(); o.restartNow = true; end(o, 2000); }
+      return;
+    }
     for (const o of outputs.values()) {
       if (o.groupId !== groupId || !o.child || o.ending) continue;
       const queued = o.child.stdin.writableLength, limit = o.dest.limit || f.limit;
@@ -331,10 +351,11 @@ function createOutputs({ ffmpeg, spawnProcess, send = () => {}, audit = { info()
       return true;
     },
     // O codificador do formato foi reiniciado: começa do zero (tabelas novas, tempos novos) e os destinos ligados reabrem a conexão.
-    resetGroup(groupId, { splice = false } = {}) {
+    resetGroup(groupId, { splice = false, rebase = false } = {}) {
       const f = feeds.get(groupId); if (!f) return;
-      // Emenda (mesma linha do tempo, processo novo): os destinos continuam conectados e só pulam para o quadro-chave novo.
-      if (splice && f.head) { Object.assign(f, { rest: null, splice: true, ended: false }); return; }
+      // Emenda (processo novo): os destinos continuam conectados e só pulam para o quadro-chave novo. rebase: o processo novo
+      // recomeça os tempos do zero e o distribuidor os continua (0.62); sem rebase, ele já continua a mesma linha do tempo (9:16).
+      if (splice && f.head) { Object.assign(f, { rest: null, splice: true, rebaseNext: rebase, ended: false }); return; }
       Object.assign(f, createFeed(), { ended: false });
       // Quem cria outra imagem a partir desta (o 9:16) fica sabendo: a próxima abertura dele começa do zero (tempos novos), sem emenda.
       for (const o of outputs.values()) if (o.groupId === groupId) { o.dest.onReset?.(); if (o.child && o.want) { o.restartNow = true; end(o, 2000); } }

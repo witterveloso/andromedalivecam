@@ -5,7 +5,7 @@
  * - A janela não reduz quadros quando fica atrás de outra ou minimizada.
  * - Logs e licença ficam na pasta de dados do usuário (a instalação é só leitura).
  */
-const { app, BrowserWindow, Menu, dialog, powerSaveBlocker, session, shell, screen, desktopCapturer, globalShortcut } = require('electron');
+const { app, BrowserWindow, Menu, dialog, powerSaveBlocker, powerMonitor, session, shell, screen, desktopCapturer, globalShortcut } = require('electron');
 const fs = require('node:fs'), path = require('node:path');
 // Gravar aula (0.55): clique, rodinha e teclas de slide da mesa chegam à janela capturada (só no Windows).
 const screenControl = require('../controle-tela.cjs').createScreenControl();
@@ -282,6 +282,12 @@ app.on('before-quit', event => { closeGuard.handleBeforeQuit(event); if (!event.
 app.on('window-all-closed', () => { screenControl.close(); bridge?.shutdown(); app.quit(); });
 if (smoke) setTimeout(() => report({ ok: false, error: 'tempo esgotado' }), 90000).unref();
 
+// 0.61: prioridade acima do normal e raio-X do computador durante a live (desktop/carga.cjs).
+function watchLoad() {
+  const monitor = require('./carga.cjs').createLoadMonitor({ metrics: () => app.getAppMetrics(), onBattery: () => powerMonitor.isOnBatteryPower(), isLive: () => !!bridge?.isLive?.(), audit: bridge.audit, notify: m => bridge?.notify?.(m) });
+  monitor.tick(); setInterval(() => monitor.tick(), 15000).unref?.();
+}
+
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   allowMedia();
@@ -291,4 +297,5 @@ app.whenReady().then(async () => {
   if (!smoke) powerSaveBlocker.start('prevent-display-sleep');
   createWindow();
   if (!smoke) watchLessonKeys();
+  watchLoad();
 }).catch(e => fatal('Não foi possível abrir o Andrômeda Live', e.message));
