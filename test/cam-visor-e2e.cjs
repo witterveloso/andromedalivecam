@@ -10,6 +10,8 @@ const srv = http.createServer((q, r) => { const u = q.url.split('?')[0], f = pat
 const SCREENS = [
   ['deitado 844×390', { width: 844, height: 390 }], ['deitado 640×360', { width: 640, height: 360 }], ['deitado 915×412', { width: 915, height: 412 }],
   ['em pé 390×844', { width: 390, height: 844 }], ['em pé 360×740', { width: 360, height: 740 }],
+  // 0.63: Safari com as barras à vista (link aberto pelo navegador) e iPhone SE
+  ['deitado Safari 844×340', { width: 844, height: 340 }], ['deitado iPhone SE 667×375', { width: 667, height: 375 }], ['em pé Safari 390×664', { width: 390, height: 664 }],
 ];
 
 // Mede, dentro da página: o retângulo da imagem de verdade (preencher ou imagem inteira), as barras e os comandos.
@@ -39,11 +41,23 @@ const overlap = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.x, b.x)) *
       for (const [sel, c] of Object.entries(m.controls)) assert(c.x >= -1 && c.y >= -1 && c.r <= m.W + 1 && c.b <= m.H + 1, name + ': ' + sel + ' fora da tela ' + JSON.stringify(c));
       for (const sel of ['#start', '#mute', '#ptt', '#settings']) assert(m.controls[sel], name + ': comando ' + sel + ' à vista');
       if (m.landscape) {
-        for (const [sel, b] of Object.entries(m.bars)) assert(overlap(m.pic, b) < 1, name + ': ' + sel + ' cobre a imagem');
-        assert(m.pic.w * m.pic.h > 0.45 * m.W * m.H, name + ': a imagem ocupa a maior parte da tela (' + Math.round(100 * m.pic.w * m.pic.h / (m.W * m.H)) + '%)');
+        // 0.63 (como o app da Blackmagic Camera): a imagem ocupa a ALTURA TODA; os trilhos ficam nas sobras laterais (nunca sobre a
+        // imagem); os ajustes, numa faixa fina e translúcida em cima, e o áudio, numa linha embaixo. O centro fica livre.
+        for (const sel of ['.rail-l', '.rail-r']) if (m.bars[sel]) assert(overlap(m.pic, m.bars[sel]) < 1, name + ': ' + sel + ' cobre a imagem');
+        assert(m.pic.h >= m.H - 1, name + ': a imagem usa a altura toda da tela (' + Math.round(m.pic.h) + ' de ' + m.H + ')');
+        assert(m.pic.w * m.pic.h > 0.75 * m.W * m.H, name + ': a imagem ocupa quase a tela toda (' + Math.round(100 * m.pic.w * m.pic.h / (m.W * m.H)) + '%)');
+        const free = { x: m.pic.x, y: m.H * 0.2, r: m.pic.r, b: m.H * 0.8 };
+        for (const [sel, b] of Object.entries(m.bars)) assert(overlap(free, b) < 1, name + ': ' + sel + ' invade o centro do enquadramento');
+        const top = m.bars['.top'], strip = m.bars['.strip'];
+        assert(top && top.h <= m.H * 0.2, name + ': faixa de ajustes fina em cima (' + Math.round(top?.h) + ' px)');
+        assert(strip && strip.h <= m.H * 0.15, name + ': linha de áudio fina embaixo (' + Math.round(strip?.h) + ' px)');
+        const fit = await p.evaluate(() => { const row = document.querySelector('.params-row'), t = document.querySelector('.tally'); return { params: row ? row.scrollWidth - row.clientWidth : 0, tally: t.scrollWidth - t.clientWidth }; });
+        assert(fit.params <= 1 && fit.tally <= 1, name + ': os ajustes cabem inteiros na faixa de cima, sem rolar ' + JSON.stringify(fit));
       } else {
-        const free = { x: 0, y: m.H * 0.3, r: m.W, b: m.H * 0.6 };
+        const free = { x: 0, y: m.H * 0.25, r: m.W, b: m.H * 0.7 };
         for (const [sel, b] of Object.entries(m.bars)) assert(overlap(free, b) < 1, name + ': ' + sel + ' invade a faixa central da imagem');
+        const fit = await p.evaluate(() => { const row = document.querySelector('.params-row'); return row ? row.scrollWidth - row.clientWidth : 0; });
+        assert(fit <= 1, name + ': em pé os ajustes cabem inteiros na faixa de cima (' + fit + ' px a mais)');
         assert(m.pic.w >= m.W - 2, name + ': em pé a imagem usa a largura toda');
         // 0.59: imagem deitada com o celular em pé: preencher cortaria demais, então a imagem fica inteira (trava de 30%).
         const r = await p.evaluate(() => { const v = document.querySelector('#viewProc:not([hidden])') || document.querySelector('#view'); return { block: document.body.dataset.fillBlock, ratio: (v.videoWidth || v.width) / (v.videoHeight || v.height) }; });

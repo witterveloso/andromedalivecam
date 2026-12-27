@@ -115,7 +115,7 @@ function setStartLabel(text) { q('#startLabel').textContent = text; }
 const TALLY = { program: 'NO AR', preview: 'PREVIEW', standby: 'EM ESPERA' };
 function tally(state) {
   const el = q('#tally');
-  if (localTest) { el.dataset.state = 'offline'; root.dataset.tally = 'offline'; el.textContent = 'TESTE LOCAL · FORA DO AR'; return; }
+  if (localTest) { el.dataset.state = 'offline'; root.dataset.tally = 'offline'; el.textContent = 'TESTE LOCAL'; return; } // 0.63: curto, cabe inteiro na faixa de cima (teste local nunca vai ao ar)
   el.dataset.state = state; root.dataset.tally = state;
   el.textContent = TALLY[state] || (cam.running ? 'SEM RETORNO DA MESA' : 'DESCONECTADO');
   if (state === 'program' && cam.shownTally !== 'program') { try { navigator.vibrate?.([70, 40, 70]); } catch { /* sem vibração */ } }
