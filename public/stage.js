@@ -51,14 +51,16 @@
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   }
 
-  // Fundo de fontes verticais: a própria imagem, reduzida a 64 px e ampliada (desfoque barato).
+  // Fundo de fontes de outro formato (ex.: 4:3): a própria imagem, reduzida a 64 px e ampliada (desfoque barato). Em pé: preto.
   const blur = document.createElement('canvas'); blur.width = 64; blur.height = 36; const blurCtx = blur.getContext('2d');
   function drawFit(ctx, el, x, y, w, h, mode) {
     const [ew, eh] = dims(el), sourceRatio = ew / eh, boxRatio = w / h;
     // Quadro em pé (produção vertical 9:16): a imagem sempre preenche, sem bordas laterais.
     const fit = boxRatio < 1 ? 'cover' : mode === 'cover' || mode === 'contain' ? mode : Math.abs(sourceRatio / boxRatio - 1) < .14 ? 'cover' : 'contain';
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-    if (fit === 'contain') {
+    // Imagem em pé (celular na vertical) num quadro deitado: bordas pretas nas laterais, como na TV (pedido do operador).
+    if (fit === 'contain' && sourceRatio < 1) { ctx.fillStyle = '#000'; ctx.fillRect(x, y, w, h); }
+    else if (fit === 'contain') {
       const s = Math.max(blur.width / ew, blur.height / eh);
       blurCtx.drawImage(el, (blur.width - ew * s) / 2, (blur.height - eh * s) / 2, ew * s, eh * s);
       ctx.drawImage(blur, x, y, w, h); ctx.fillStyle = 'rgba(5,6,15,.58)'; ctx.fillRect(x, y, w, h);

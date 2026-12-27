@@ -46,9 +46,10 @@
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
+html { height: var(--app-h, 100%); overflow: hidden; background: var(--bg); }
 
 body {
-  margin: 0; height: 100dvh; overflow: hidden;
+  margin: 0; height: var(--app-h, 100dvh); overflow: hidden; position: fixed; inset: 0 0 auto; /* --app-h: altura real da tela no iPhone (cam.js); fixa: a página nunca rola */
   display: grid;
   grid-template-columns: calc(var(--rail-l) + var(--safe-l)) minmax(0, 1fr) calc(var(--rail-r) + var(--safe-r));
   grid-template-rows: calc(var(--bar) + var(--safe-t)) minmax(0, 1fr) calc(var(--strip) + var(--safe-b));
@@ -93,7 +94,7 @@ body[data-grid="on"][data-run="live"] .grid, body[data-grid="on"][data-run="test
 /* Tally como luz de câmera: moldura sólida na tela toda (vermelho = NO AR, verde = PREVIEW). Não recebe toque.
  * 0.52.1: a moldura fica dentro da área segura (ilha da câmera, indicador de início) e tem cantos arredondados: colada na borda,
  * os cantos curvos da tela do celular cortavam a moldura (no iPhone deitado, os dois cantos de baixo). */
-.frame { position: fixed; inset: max(var(--safe-t), 3px) max(var(--safe-r), 3px) max(var(--safe-b), 3px) max(var(--safe-l), 3px);
+.frame { position: absolute; inset: max(var(--safe-t), 3px) max(var(--safe-r), 3px) max(var(--safe-b), 3px) max(var(--safe-l), 3px);
   border-radius: 26px; z-index: 20; pointer-events: none; transition: box-shadow .2s; }
 body[data-tally="program"] .frame { box-shadow: inset 0 0 0 4px var(--pgm); }
 body[data-tally="preview"] .frame { box-shadow: inset 0 0 0 3px var(--pvw); }
@@ -196,6 +197,8 @@ body[data-run="idle"] #elapsed, body[data-run="starting"] #elapsed { visibility:
   font: 800 12px/1 var(--mono); letter-spacing: -.01em; white-space: nowrap;
 }
 .lens[aria-checked="true"] { background: #fff; border-color: #fff; color: #000; }
+/* 0.62.1: deitado, a lente mais longa (Frontal) cabe no trilho, sem passar da borda. */
+@media (orientation: landscape) { .rail-l .lens { max-width: calc(var(--rail-l) - 8px); padding: 0 4px; font-size: 11px; letter-spacing: -.03em; overflow: hidden; text-overflow: ellipsis; } }
 body[data-run="idle"] .lenses, body[data-run="starting"] .lenses { display: none; }
 
 /* MIC e FALAR: botões com ícone e rótulo curto. */
@@ -346,7 +349,7 @@ body[data-tips="off"] .steps, body[data-tips="off"] #notice, body[data-tips="off
   position: fixed; z-index: 15;
   left: calc(var(--rail-l) + var(--safe-l) + 12px); right: calc(var(--rail-r) + var(--safe-r) + 12px);
   bottom: calc(var(--strip) + var(--safe-b) + 10px); margin: 0 auto; max-width: 560px;
-  max-height: calc(100dvh - var(--bar) - var(--strip) - var(--safe-t) - var(--safe-b) - 24px); overflow: auto; overscroll-behavior: contain;
+  max-height: calc(var(--app-h, 100dvh) - var(--bar) - var(--strip) - var(--safe-t) - var(--safe-b) - 24px); overflow: auto; overscroll-behavior: contain;
   display: grid; gap: 10px; padding: 12px 14px; border-radius: 10px;
   background: rgba(8, 9, 12, .92); border: 1px solid var(--hair-2); box-shadow: 0 18px 50px rgba(0, 0, 0, .55);
   animation: rise .18s ease-out;
@@ -385,7 +388,7 @@ body[data-tips="off"] .steps, body[data-tips="off"] #notice, body[data-tips="off
 
 .sheet {
   position: fixed; inset: 0 0 0 auto; margin: 0; padding: 0;
-  width: min(440px, 92vw); max-width: none; height: 100dvh; max-height: none; overflow: hidden;
+  width: min(440px, 92vw); max-width: none; height: var(--app-h, 100dvh); max-height: none; overflow: hidden;
   background: var(--panel); color: var(--text); border: 0; border-left: 1px solid var(--hair-2);
   box-shadow: -20px 0 60px rgba(0, 0, 0, .6); -webkit-user-select: text; user-select: text;
 }
@@ -498,3 +501,65 @@ body[data-mode="test"] .group.invite { display: none; }
 .focus-ring[data-state="fail"] { border-color: #ff453a; }
 @keyframes focus-ring { from { transform: scale(1.45); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .focus-ring { animation: none; } }
+
+/* ---------- 0.63: celular deitado como o app da Blackmagic Camera ----------
+ * A imagem ocupa a ALTURA TODA da tela, entre os trilhos (lentes à esquerda; MIC, AR e FALAR à direita), nas sobras laterais
+ * que a tela comprida do celular deixa ao lado do 16:9. Os ajustes ficam numa faixa fina e translúcida em cima da imagem; o
+ * medidor de áudio e a conexão, numa linha discreta embaixo. O centro do enquadramento fica sempre limpo. */
+@media (orientation: landscape) {
+  body { grid-template-rows: minmax(0, 1fr); grid-template-areas: "lrail view rrail"; }
+  .top { grid-area: view; align-self: start; min-height: calc(var(--bar) + var(--safe-t)); padding: var(--safe-t) 8px 2px 10px; border-bottom: 0;
+    background: linear-gradient(to bottom, rgba(0, 0, 0, .78), rgba(0, 0, 0, .5)); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .strip { grid-area: view; align-self: end; height: auto; min-height: var(--strip); padding: 3px 12px calc(3px + var(--safe-b)); border-top: 0;
+    background: linear-gradient(to top, rgba(0, 0, 0, .66), rgba(0, 0, 0, 0)); }
+  body[data-run="idle"] .top, body[data-run="starting"] .top { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body[data-run="idle"] .strip, body[data-run="starting"] .strip { background: none; }
+  /* Avisos e gaveta de ajuste abaixo da faixa de cima, sem cobrir o centro. */
+  .status { margin-top: calc(var(--bar) + var(--safe-t) + 8px); }
+  body[data-run="idle"] .status, body[data-run="starting"] .status { margin-top: 0; }
+  .drawer { top: calc(var(--bar) + var(--safe-t) + 8px); bottom: auto; max-height: calc(var(--app-h, 100dvh) - var(--bar) - var(--safe-t) - var(--strip) - var(--safe-b) - 24px); }
+  .hero { padding-top: calc(var(--bar) + 8px); }
+}
+/* Faixa de cima compacta (deitado): tudo à vista sem rolar — estado, nome, LENTE · FORMATO · ZOOM · WB · EXP · ESTAB e timecode. */
+@media (orientation: landscape) {
+  .top { gap: 8px; }
+  .tally { max-width: 150px; height: 24px; padding: 0 8px; font-size: 9.5px; letter-spacing: .08em; }
+  .ident { max-width: 140px; margin-right: 0; }
+  .param { padding: 2px 6px; min-height: 34px; gap: 2px; }
+  .param-label { font-size: 8px; letter-spacing: .1em; }
+  .param-value { font-size: 12px; }
+  #elapsed { height: 24px; padding: 0 7px; font-size: 11.5px; }
+  .start span { letter-spacing: .04em; }
+}
+@media (orientation: landscape) and (max-width: 900px) {
+  .brand { display: none; }
+  .ident { max-width: 112px; }
+  #cameraName { font-size: 12px; }
+  .param { padding: 2px 5px; }
+}
+/* Celular deitado bem pequeno (iPhone SE, Android compacto): o nome sai da faixa (fica nos Ajustes) para os ajustes caberem inteiros. */
+@media (orientation: landscape) and (max-width: 780px) { .ident { display: none; } }
+/* 0.63 em pé: imagem na tela toda com o mínimo por cima. Ajustes em cima numa faixa; embaixo, uma linha fina de áudio/conexão
+ * e os três comandos de operação (MIC, AR, FALAR) mais baixos, sobre um degradê — o enquadramento fica quase todo livre. */
+@media (orientation: portrait) {
+  .top { background: linear-gradient(to bottom, rgba(0, 0, 0, .78), rgba(0, 0, 0, .5)); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); padding-bottom: 5px; row-gap: 5px; }
+  .param { padding: 2px 4px; min-height: 34px; gap: 2px; }
+  .param-label { font-size: 8px; letter-spacing: .08em; }
+  .param-value { font-size: 12px; }
+  .strip, .rail-r { background: none; }
+  .strip { flex-wrap: wrap; row-gap: 3px; min-height: 26px; padding: 2px 14px; background: linear-gradient(to top, rgba(0, 0, 0, .55), rgba(0, 0, 0, .25)); }
+  .meter-row { flex: 1 1 40%; min-width: 90px; }
+  .strip .telemetry { flex: 0 1 auto; }
+  #hear { order: 9; }
+  .rail-r { gap: 22px; padding: 4px 16px calc(8px + var(--safe-b)); background: linear-gradient(to top, rgba(0, 0, 0, .7), rgba(0, 0, 0, .55)); }
+  .rail-r .pad { width: 58px; height: 50px; }
+  .rail-r .start-disc { width: 60px; height: 60px; }
+  .rail-r .start { gap: 3px; }
+}
+@media (orientation: landscape) and (max-width: 700px) {
+  .top { gap: 5px; padding-left: 6px; padding-right: 6px; }
+  .param { padding: 2px 3px; }
+  .param-value { font-size: 11.5px; }
+  .param-label { font-size: 7.5px; letter-spacing: .06em; }
+  #elapsed { padding: 0 5px; font-size: 10.5px; }
+}

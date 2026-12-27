@@ -62,6 +62,19 @@ const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, what + ': ' 
     // MUTE antigo some (a tecla acesa mostra o estado); a lista OFF/AFV/ON continua na página, escondida
     assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.source-mixer > .source-strip:not(.aux-strip) select')).opacity), '0', 'seletor antigo escondido');
 
+    // ---- 0.62.1: câmera em pé num PGM deitado: imagem inteira no centro e bordas PRETAS nas laterais (sem fundo desfocado) ----
+    const bars = await p.evaluate(async () => {
+      const make = (w, h) => new Promise(r => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#e0c040'; g.fillRect(0, 0, w, h); const im = new Image(); im.onload = () => r(im); im.src = c.toDataURL(); });
+      const probe = async (w, h) => { const keep = { conn: cams[0].conn, el: media[0].element }; cams[0].conn = true; media[0].element = await make(w, h);
+        const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const g = c.getContext('2d'); source(g, 0, 0, true);
+        const px = (x, y) => [...g.getImageData(x, y, 1, 1).data].slice(0, 3); cams[0].conn = keep.conn; media[0].element = keep.el;
+        return { side: [px(40, 360), px(1240, 360), px(40, 40), px(1240, 700)], center: px(640, 360) }; };
+      return { portrait: await probe(360, 640), wide43: await probe(640, 480) };
+    });
+    for (const p of bars.portrait.side) assert.deepEqual(p, [0, 0, 0], 'laterais pretas com a câmera em pé: ' + JSON.stringify(bars.portrait.side));
+    assert.ok(bars.portrait.center[0] > 200 && bars.portrait.center[2] < 100, 'a imagem em pé aparece inteira no centro');
+    assert.ok(bars.wide43.side.some(p => p.some(v => v > 0)), 'imagem 4:3 continua com o fundo da própria imagem');
+
     // ---- 0.58.1: o Mixer cabe inteiro na barra de baixo (notebook 1366×768 e 1600×900) ----
     for (const [w, h] of [[1366, 768], [1600, 900]]) {
       const q = await (await browser.newContext({ viewport: { width: w, height: h } })).newPage(); q.on('pageerror', e => errors.push(e.message));
@@ -76,11 +89,22 @@ const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, what + ': ' 
         return { caps: [...new Set(caps)], n: caps.length, text: lum(getComputedStyle(on.querySelector('b') || on).color), bg: Math.max(...bg.map(lum)) }; });
       assert.ok(look.n >= 8 && look.caps.length === 1 && look.caps[0] === '#d6d8e2', 'teclas paradas (menos BLACK e BARRAS) na cor do INTERCOM: ' + look.caps.join(','));
       assert.ok(look.text - look.bg > .5, 'ÁUDIO HABILITADO legível: texto ' + look.text.toFixed(2) + ' sobre fundo ' + look.bg.toFixed(2));
+      // O ponto de luz não encosta no texto (ÁUDIO HABILITADO / FONES), em nenhum estilo de botão.
+      const gaps = await q.evaluate(async () => { const out = [];
+        for (const style of ['vidro', 'neon', 'console', 'solido', 'classico', 'corte']) { andromedaCommands.setStyle(style); await new Promise(r => setTimeout(r, 120));
+          for (const sw of document.querySelectorAll('.master-panel .master-switch')) { const led = sw.querySelector('.ms-led').getBoundingClientRect();
+            const texts = [...sw.querySelectorAll('b, small')].filter(t => t.offsetParent).map(t => { const r = document.createRange(); r.selectNodeContents(t); return [...r.getClientRects()]; }).flat();
+            const near = texts.filter(t => t.bottom > led.top - 2 && t.top < led.bottom + 2);
+            const cut = [...sw.querySelectorAll('b')].some(t => t.scrollWidth > t.clientWidth + 1 || t.getBoundingClientRect().right > sw.getBoundingClientRect().right);
+            out.push({ style, id: sw.id, cut, gap: near.length ? Math.round(Math.min(...near.map(t => led.left - t.right))) : 99 }); } }
+        return out; });
+      const tight = gaps.filter(g => g.gap < 6 || g.cut);
+      assert.deepEqual(tight, [], `ponto de luz a 6 px ou mais do texto, e o texto inteiro, em ${w}×${h}`);
       await q.close();
     }
 
     assert.deepEqual(errors, [], 'sem erros na página');
-    console.log('PASS: medidores líquidos (sem o painel VU Studio Pro) — pico pós/pré-fader exato nos canais, mono, clip que fica aceso; teclas ON/AFV/MUTE; Mixer inteiro na barra; Comandos na cor do INTERCOM; master legível');
+    console.log('PASS: medidores líquidos (sem o painel VU Studio Pro) — pico pós/pré-fader exato nos canais, mono, clip que fica aceso; teclas ON/AFV/MUTE; Mixer inteiro na barra; Comandos na cor do INTERCOM; master legível; ponto de luz longe do texto; câmera em pé com bordas pretas no PGM');
   } finally { await browser.close(); bridge.close?.(); }
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

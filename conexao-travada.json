@@ -9,8 +9,8 @@
     "andromeda-rede.cjs": "84bec24239ead8a3bd2f9d9ba71cb9981391456d23cbb5070b96404005173e37",
     "public/cam/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */": "8f09ecbcc555c551982f458fb994754306c6ac5683cc2eebc725d28a8e80b121",
     "docs/cam.js :: /* ---------- WebRTC ---------- */ … /* ---------- iniciar e parar ---------- */": "8f09ecbcc555c551982f458fb994754306c6ac5683cc2eebc725d28a8e80b121",
-    "public/cam/cam.js :: // Fluidez acima de tudo … const MAX_MBPS = 25;": "56d5d60c296bb1cfe763ca77d620c89d123b4f79794b6f024bd330ea0b1e2d87",
-    "public/cam-desk.js :: function opusBroadcast(sdp){ … const camSync=sync;": "1b51cd59b4b1ce48745eb0cd01b8a2f7f76e264d546a7ef7ca7d1c967d163560"
+    "public/cam/cam.js :: // Fluidez acima de tudo … const MAX_MBPS = 25;": "892fb5af0d22be21f46ebdfbb6251d859968adbb30046ff1f41308802b403d11",
+    "public/cam-desk.js :: function opusBroadcast(sdp){ … const camSync=sync;": "2f3230ab8fa3688031e9417e03aec3e70e59471c15117bab3f10b9565920845e"
   },
   "historico": [
     {
@@ -59,6 +59,14 @@
       "autorizado": "Dono do produto · 2026-12-06 · 0.47: mesa entrega a página guardada da câmera (sw.js, sw-boot.js), parte do ajuste da conexão 5G autorizado",
       "trechos": [
         "camera-hub.cjs"
+      ]
+    },
+    {
+      "em": "2026-12-27",
+      "autorizado": "Dono do produto · 2026-12-27 · \"AUTORIZO A MEXER NO SISTEMA DE VÍDEO PARA QUE O VÍDEO DO ANDROMEDA CAM CHEGUE FLUIDO E EM TEMPO REAL, SEM DELAY E NEM LAG\": mesa sem buffer fixo de 150 ms (jitterBufferTarget 0) e celular reage a fila de rede acima de 0,4 s",
+      "trechos": [
+        "public/cam/cam.js :: // Fluidez acima de tudo … const MAX_MBPS = 25;",
+        "public/cam-desk.js :: function opusBroadcast(sdp){ … const camSync=sync;"
       ]
     }
   ]

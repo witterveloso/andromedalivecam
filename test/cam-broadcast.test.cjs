@@ -48,7 +48,7 @@ test('visor broadcast (0.50): imagem livre entre as barras, tally como moldura e
   assert.match(css, /^\.ident \{ flex: 0 0 auto;[^}]*margin-right: 6px;/m, 'ANDRÔMEDA CAM não encosta em LENTE');
   assert.match(css, /body\[data-tally="program"\] \.frame \{ box-shadow: inset 0 0 0 4px var\(--pgm\); \}/, 'tally só como borda sólida, sem véu vermelho por cima da imagem');
   // 0.52.1: a moldura do tally fica dentro da área segura e com cantos arredondados (os cantos curvos da tela cortavam a borda).
-  assert.match(css, /\.frame \{ position: fixed; inset: max\(var\(--safe-t\), 3px\) max\(var\(--safe-r\), 3px\) max\(var\(--safe-b\), 3px\) max\(var\(--safe-l\), 3px\);\s*border-radius: 26px;/, 'tally inteiro à vista: dentro da área segura e com cantos arredondados');
+  assert.match(css, /\.frame \{ position: absolute; inset: max\(var\(--safe-t\), 3px\) max\(var\(--safe-r\), 3px\) max\(var\(--safe-b\), 3px\) max\(var\(--safe-l\), 3px\);\s*border-radius: 26px;/, 'tally inteiro à vista: dentro da área segura e com cantos arredondados (0.63: dentro do corpo, que tem a altura real da tela)');
   assert.match(css, /body\[data-clean="on"\] \.chip-btn \{ display: none; \}/, 'botão escondido não ocupa lugar');
   assert.match(css, /body:not\(\[data-info="on"\]\) #qualityActual/, 'números técnicos só quando o operador pede');
   const html = read('../docs/index.html');
