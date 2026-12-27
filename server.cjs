@@ -10,6 +10,9 @@ function camPageFor(env=process.env){if(env.ANDROMEDA_CAM_PAGE)return env.ANDROM
 const CAM_PAGE=camPageFor();const {createAudit}=require('./audit.cjs');const {createLicense}=require('./license.cjs');const {version}=require('./package.json');
 const {createCameraHub}=require('./camera-hub.cjs');const {createPontoHub}=require('./ponto-hub.cjs');const {createSlidesConverter}=require('./slides-convert.cjs');const {createAudioProxy}=require('./trilha-proxy.cjs');
 const {streamPreset}=require('./network.cjs');
+// 0.63: link curto da Andrômeda Cam (pedido do dono). Quando a página da câmera e o ponto de encontro são o mesmo servidor da empresa
+// (https://X/ e wss://X/mqtt), o convite vira https://X/#<chave em base64url>: sem "r=" e sem "&p=". A chave é a mesma (24 bytes).
+function shortInvite(camPage,page,key,point){try{const c=new URL(camPage),p=new URL(point);if(page||c.protocol!=='https:'||/github\.io$/.test(c.hostname)||p.protocol!=='wss:'||p.host!==c.host||p.pathname!=='/mqtt'||!/^[a-f0-9]{48}$/.test(key))return null;return c.origin+c.pathname+'#'+Buffer.from(key,'hex').toString('base64url')}catch{return null}}
 const {createReceiverPool}=require('./receiver-pool.cjs');const {createPtz}=require('./ptz.cjs');const {createTurn}=require('./turn.cjs');const preflight=require('./preflight.cjs');
 // Arquivo JSON pequeno na pasta de dados (convites). Grava inteiro e com permissão só do usuário.
 const jsonStore=file=>({load:()=>{try{return JSON.parse(fs.readFileSync(file,'utf8'))}catch{return []}},save:list=>{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(list),{mode:0o600});fs.renameSync(file+'.tmp',file)}});
@@ -42,7 +45,7 @@ function createBridge({dataDir=process.env.ANDROMEDA_DATA_DIR||path.join(__dirna
  function inviteFor(key,page){if(publicRelay&&link.mode==='lan'){routes.set(key,{route:'link',lanUrl:''});return camPageNow+page+'#r='+key}if(link.mode!=='internet')return link.mode==='lan'&&lanServer?lanServer.entry+'/cam/'+page+'#'+(page?'r=':'')+key:null;
   // Link da Andrômeda Cam no GitHub (0.45.1): abre direto em qualquer celular e qualquer rede, sem aviso e sem instalar nada.
   if(publicRelay){routes.set(key,{route:'link',lanUrl:''});return camPageNow+page+'#r='+key}const pub=turn.publicAddress?.()||'',lanIp=lanIps()[0]||'',lanUrl=lanServer&&lanIp?entryOrigin(lanIp)+'/cam/'+page+'#'+(page?'r=':'')+key:'';
-  const viaCompany=()=>{routes.set(key,{route:'empresa',lanUrl});return camPageNow+page+'#r='+key+'&p='+encodeURIComponent(company)};
+  const viaCompany=()=>{routes.set(key,{route:'empresa',lanUrl});return shortInvite(camPageNow,page,key,company)||camPageNow+page+'#r='+key+'&p='+encodeURIComponent(company)};
   // Conexão direta Andrômeda, sem servidor (0.44): 1) direto confirmado (porta aberta no roteador / IP público / IPv6 liberado):
   // o celular no Wi-Fi, 4G ou 5G chega direto na mesa; 2) direto pelo IPv4 informado à mão; 3) Wi-Fi/rede da mesa.
   // IPv6 sem confirmação do roteador não passa na frente do Wi-Fi (celular sem IPv6 não abriria o link).
@@ -171,4 +174,4 @@ function createBridge({dataDir=process.env.ANDROMEDA_DATA_DIR||path.join(__dirna
  return {server,wss,cameraHub,pontoHub,ptz,turn,audit,port,shutdown,isLive:()=>!!shared.active,notify:m=>{try{if(shared.active?.readyState===1)shared.active.send(JSON.stringify({type:'notice',message:String(m)}))}catch{}},setLink,setScreenControl:c=>{screenControl=c||null},ready:()=>link.mode==='lan'?setLink(link).catch(e=>{audit.warn('cameras','rede-local-falhou',e.message);return setLink({mode:'internet'})}):link.mode==='internet'?startDirect().then(()=>linkState()):Promise.resolve(linkState()),listen:()=>{if(camPort!==null)cameraHub.gateway.listen(camPort,'127.0.0.1');return server.listen(port,'127.0.0.1',()=>{console.log('Andromeda Live — saída real YouTube');console.log('Abra http://localhost:'+port);console.log(ffmpeg?'FFmpeg pronto. Inicie o envio pela mesa.':'FFmpeg ausente. Execute INSTALAR.bat ou configure FFMPEG_PATH.');console.log('Mantenha esta janela aberta. Ctrl+C para encerrar.');if(process.env.ANDROMEDA_OPEN_BROWSER==='1'&&process.platform==='win32'){const browser=spawn('cmd.exe',['/c','start','','http://localhost:'+port],{windowsHide:true,stdio:'ignore'});browser.on('error',()=>{})}})}};
 }
 if(require.main===module){const bridge=createBridge({camPort:3185});bridge.listen();bridge.ready();process.on('SIGINT',()=>{bridge.shutdown();setTimeout(()=>process.exit(),4000).unref()});process.on('SIGTERM',()=>{bridge.shutdown();setTimeout(()=>process.exit(),4000).unref()})}
-module.exports={createBridge};
+module.exports={createBridge,shortInvite};

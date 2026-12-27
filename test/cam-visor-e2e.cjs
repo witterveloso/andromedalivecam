@@ -85,6 +85,24 @@ const overlap = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.x, b.x)) *
       await p.reload(); await p.waitForTimeout(500); assert.equal(await steps(), false, 'continuam escondidas na próxima abertura');
       await p.click('#settings'); await p.check('#tipsPref'); assert.equal(await steps(), true, 'voltam pelos Ajustes');
       await ctx.close(); console.log('instruções da tela inicial: Não mostrar mais / voltar pelos Ajustes · ok'); }
-    console.log('PASS: Andrômeda Cam — visor broadcast: nada cobre a imagem e todos os comandos cabem na tela; instruções dispensáveis');
+    // 0.62.1: iPhone aberto pela Tela de Início informando altura menor que a tela (iOS): o app ocupa a tela INTEIRA, sem faixa
+    // preta embaixo, em pé e deitado; e deitado a lente mais longa (Frontal) cabe dentro do trilho.
+    for (const [name, viewport, screen] of [['iPhone em pé (Tela de Início)', { width: 430, height: 870 }, { width: 430, height: 932 }], ['iPhone deitado (Tela de Início)', { width: 932, height: 376 }, { width: 430, height: 932 }]]) {
+      const ctx = await browser.newContext({ viewport, screen, isMobile: true, hasTouch: true, permissions: ['camera', 'microphone'], userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+      await ctx.addInitScript(() => { Object.defineProperty(navigator, 'standalone', { get: () => true }); });
+      const p = await ctx.newPage(), errors = []; p.on('pageerror', e => errors.push(e.message));
+      await p.goto('http://localhost:3304/'); await p.waitForTimeout(600); await p.click('#heroTest'); await p.waitForTimeout(600); await p.click('#start'); await p.waitForTimeout(2500);
+      const full = viewport.width > viewport.height ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+      const r = await p.evaluate(() => { document.body.dataset.tally = 'preview'; const b = el => el.getBoundingClientRect();
+        const rail = document.querySelector('.rail-l'), host = document.querySelector('.lenses'); host.innerHTML = ''; for (const n of ['0,5×', '1×', 'Tele', 'Frontal']) { const x = document.createElement('button'); x.className = 'lens'; x.textContent = n; host.append(x); } const lens = host.lastChild;
+        return { body: b(document.body).bottom, frame: b(document.querySelector('.frame')).bottom, strip: b(document.querySelector('.strip')).bottom, rrail: b(document.querySelector('.rail-r')).bottom,
+          lens: lens && getComputedStyle(lens).display !== 'none' ? { r: b(lens).right, w: lens.scrollWidth, cw: lens.clientWidth, rail: b(rail).right } : null }; });
+      assert(Math.abs(r.body - full) <= 1, name + ': o app vai até o fim da tela (' + Math.round(r.body) + ' de ' + full + ')');
+      assert(r.frame > full - 40, name + ': a moldura do tally desce até embaixo (' + Math.round(r.frame) + ')');
+      assert(Math.max(r.strip, r.rrail) > full - 60, name + ': os comandos de baixo ficam embaixo, sem faixa preta');
+      if (viewport.width > viewport.height) assert(r.lens && r.lens.r <= r.lens.rail + 1 && r.lens.w <= r.lens.cw + 1, name + ': "Frontal" cabe no trilho ' + JSON.stringify(r.lens));
+      assert.deepEqual(errors, [], name + ': sem erros'); console.log(name + ': tela inteira (' + full + ' px) · ok'); await ctx.close();
+    }
+    console.log('PASS: Andrômeda Cam — visor broadcast: nada cobre a imagem e todos os comandos cabem na tela; instruções dispensáveis; iPhone sem faixa preta');
   } finally { await browser.close(); srv.close(); }
 })().then(() => process.exit(0), e => { console.error(e); process.exit(1); });

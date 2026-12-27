@@ -73,11 +73,11 @@ test('parâmetros sempre à vista (0.50): ficam na barra de status, fora da imag
   for (const f of ['optics.js', 'cam.css', 'index.html', 'cam.js']) assert.equal(read('docs/' + f), read('public/cam/' + f), 'cópia da mesa igual à publicada: ' + f);
 });
 
-test('fluidez do Andrômeda Cam (0.37.5): estabilização digital começa desligada (imagem direto da câmera ao codificador), guarda de 25 q/s e buffer curto na mesa', () => {
+test('fluidez do Andrômeda Cam (0.37.5): estabilização digital começa desligada (imagem direto da câmera ao codificador), guarda de 25 q/s e mesa sem buffer fixo (0.63)', () => {
   const optics = read('docs/optics.js'), desk = read('public/cam-desk.js');
   assert.match(optics, /stab: saved\.stabChosen === true && STAB\[saved\.stab\] \? saved\.stab : 'off'/, 'só vale a estabilização que o operador escolheu');
   assert.match(optics, /st\.stab = v; st\.stabChosen = true; changed\(\)/);
   assert.match(optics, /slowSecs >= 4 && st\.stab !== 'off' && digitalStab\(\)/, 'desliga sozinha se o processamento não segura 25 q/s por 4 s'); assert.match(optics, /clearInterval\(guard\)/, 'a guarda só vive enquanto há processamento');
-  assert.match(desk, /receiver\.jitterBufferTarget=150/, 'a mesa recebe com buffer curto e estável');
+  assert.match(desk, /receiver\.jitterBufferTarget=0/, '0.63: a mesa recebe sem buffer fixo (tempo real; o WebRTC só cresce o buffer se a rede oscilar)');
   assert.equal(read('docs/optics.js'), read('public/cam/optics.js'));
 });

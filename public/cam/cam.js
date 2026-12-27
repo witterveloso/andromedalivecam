@@ -7,6 +7,7 @@
 const localTest = new URLSearchParams(location.search).get('teste') === '1';
 const gateway = String(window.ANDROMEDA_GATEWAY || '').replace(/\/+$/, '');
 const KEY = /^[a-f0-9]{48}$/;
+const SHORT = /^[A-Za-z0-9_-]{32}$/; // 0.63: link curto = a mesma chave de 24 bytes em base64url
 // Convite pela internet: #r=CHAVE (ponto de encontro + WebRTC direto). Convite por gateway ou rede local: #CHAVE.
 // #r=CHAVE&p=wss://…/mqtt: ponto de encontro do servidor da Rede Andrômeda da empresa. Convite direto (#CHAVE, aberto no endereço
 // público da própria mesa): conexão direta Andrômeda. Nenhum servidor de terceiros.
@@ -14,6 +15,12 @@ const parseHash = hash => {
   const [h, ...rest] = String(hash || '').replace(/^#/, '').split('&'), extra = new URLSearchParams(rest.join('&'));
   let point = null; try { const u = new URL(extra.get('p') || ''); if (u.protocol === 'wss:' && !u.username && !u.password) point = u.toString(); } catch { /* sem ponto próprio */ }
   if (h.startsWith('r=') && KEY.test(h.slice(2))) return { key: h.slice(2), relay: true, point };
+  // 0.63: link curto (pedido do dono): #<chave em base64url, 32 letras>, sem "r=" e sem "&p=". Vale só na página do servidor da
+  // empresa (HTTPS próprio): o ponto de encontro é o desse mesmo servidor. A chave continua inteira (cifra de ponta a ponta).
+  if (SHORT.test(h) && globalThis.location?.protocol === 'https:' && !/github\.io$/.test(location.hostname)) {
+    try { const b = atob(h.replace(/-/g, '+').replace(/_/g, '/')); const key = Array.from(b, c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+      if (KEY.test(key)) return { key, relay: true, point: 'wss://' + location.host + '/mqtt' }; } catch { /* não é um link curto */ }
+  }
   return KEY.test(h) ? { key: h, relay: false } : null;
 };
 const firstInvite = parseHash(location.hash);
@@ -72,6 +79,19 @@ function paintFullscreen() {
 }
 document.addEventListener('fullscreenchange', paintFullscreen);
 document.addEventListener('webkitfullscreenchange', paintFullscreen);
+
+// 0.62.1: iPhone aberto pela Tela de Início: o iOS às vezes informa uma altura menor que a tela (sobra uma faixa preta
+// embaixo, em pé e deitado). Em tela cheia o app ocupa a tela inteira, então a altura vem da própria tela do aparelho.
+function fitScreen() {
+  const root = document.documentElement; if (!root?.style) return;
+  const w = globalThis.innerWidth || 0, h = globalThis.innerHeight || 0, sw = globalThis.screen?.width || 0, sh = globalThis.screen?.height || 0;
+  const full = w > h ? Math.min(sw, sh) : Math.max(sw, sh);
+  if (iOS && standalone() && full && h && h < full - 2 && full - h < 160) root.style.setProperty('--app-h', full + 'px');
+  else root.style.removeProperty('--app-h');
+}
+fitScreen();
+globalThis.addEventListener?.('resize', fitScreen);
+globalThis.addEventListener?.('orientationchange', () => { fitScreen(); setTimeout(fitScreen, 250); setTimeout(fitScreen, 700); });
 
 if (standalone() && !localTest) {
   if (firstInvite) prefs.set('invite', (firstInvite.relay ? 'r=' : '') + firstInvite.key + (firstInvite.point ? '&p=' + encodeURIComponent(firstInvite.point) : ''));
@@ -364,7 +384,9 @@ async function watchPath() {
     if (!prev || prev.pc !== p.pc) return;
     const fps = ((out.framesSent || 0) - prev.sent) * 1000 / Math.max(1, now - prev.at), camFps = Math.min(30, src?.framesPerSecond || 30);
     const silent = cam.relay && cam.pongAt > 0 && now - cam.pongAt > 8000;
-    const tight = silent || rtt > 1 || fps < camFps * 0.7;
+    // 0.63 tempo real (autorizado pelo dono): ida e volta acima de 0,4 s já é fila na rede (a imagem chega atrasada);
+    // antes só reagia acima de 1 s. Com fila, passa para a imagem fluida e a fila esvazia.
+    const tight = silent || rtt > 0.4 || fps < camFps * 0.7;
     if (tight) {
       pathGuard.good = 0; if (++pathGuard.bad < 2 && !silent) return;
       // Teto abaixo do que a rede está levando de fato; sem resposta da mesa, corta pela metade para o controle passar.

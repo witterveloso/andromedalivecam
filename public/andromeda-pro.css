@@ -110,7 +110,7 @@ select, input[type="text"], input[type="number"], input[type="url"], input[type=
 /* ---------- áudio master compacto ---------- */
 .master-panel { gap: 6px !important; padding: 8px 10px !important; }
 .master-top .master-label { display: none; }
-.master-switch { min-height: 34px !important; padding: 4px 8px !important; }
+.master-switch { min-height: 34px !important; padding: 4px 22px 4px 8px !important; } /* 22 px à direita: o ponto de luz não encosta no texto */
 .master-switch small { display: none; }
 .master-switch b { font-size: 10.5px; white-space: nowrap; letter-spacing: .04em; }
 .master-fade-row { gap: 6px; }
@@ -278,7 +278,7 @@ body.layout-editing .pro-collapsible.collapsed > :not(.dock-handle) { display: r
 .master-panel > .master-top #pgmAudioState { min-height: 22px; padding: 2px 8px; font-size: 10px; }
 .master-panel > .master-top .master-remote { min-height: 22px !important; padding: 0 8px !important; font-size: 10.5px; }
 .master-panel > .master-switches { grid-area: sw; display: grid !important; grid-template-columns: 1fr 1fr; gap: 6px; }
-.master-panel .master-switch { min-height: 30px !important; padding: 2px 8px !important; justify-content: flex-start; gap: 6px; }
+.master-panel .master-switch { min-height: 30px !important; padding: 2px 22px 2px 8px !important; justify-content: flex-start; gap: 6px; }
 .master-panel .master-switch svg { width: 15px; height: 15px; }
 .master-panel > .master-meters { grid-area: met; padding: 6px 8px !important; min-height: 0 !important; }
 .master-panel .master-meters .vu-scale { font-size: 9px; }
