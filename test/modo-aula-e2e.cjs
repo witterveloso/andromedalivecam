@@ -125,13 +125,19 @@ const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date
       for (let k = 0; k < 40; k++) { await p.waitForTimeout(100); const b = await p.locator('#camCtlJoy').boundingBox(); if (Math.abs(b.x - j.x) < .5 && Math.abs(b.y - j.y) < .5) { j = b; break; } j = b; }
       assert(j.y >= 0 && j.y + j.height <= 900, 'joystick inteiro na área visível antes de pegar: ' + JSON.stringify(j));
       await p.mouse.move(j.x + j.width / 2, j.y + j.height / 2); await p.mouse.down(); await p.mouse.move(j.x + j.width * .98, j.y + j.height / 2, { steps: 3 });
+      // 0.63: a página se mexe durante o arrasto (aviso que aparece acima do painel): com o dedo parado, a direção não muda.
+      await p.evaluate(() => { document.querySelector('#camCtlJoy').closest('.camctl-frame').style.setProperty('transform', 'translateY(60px)', 'important'); });
+      const moved = (await p.locator('#camCtlJoy').boundingBox()).y - j.y;
+      assert(Math.abs(moved) > 20, 'o teste desloca de fato o painel no meio do arrasto: ' + moved);
+      await p.mouse.move(j.x + j.width * .98 + 1, j.y + j.height / 2);
       await p.waitForTimeout(250); const mid = (await C()).pan.x;
       // Segurando parado, o recorte continua andando (velocidade, não posição). Espera até 2 s em vez de uma janela fixa:
       // numa máquina ocupada a animação entrega menos quadros em 350 ms (falhava 1 vez em 4).
       let c = await C(); const end = Date.now() + 2000;
       while (!(c.pan.x > mid + .1 && c.pan.x > .3) && Date.now() < end) { await p.waitForTimeout(50); c = await C(); }
       assert(c.pan.x > mid + .1 && c.pan.x > .3, 'segurando o joystick à direita, o recorte continua andando: ' + mid + ' → ' + c.pan.x);
-      assert(Math.abs(c.pan.y) < .05, 'sem subir nem descer: ' + c.pan.y);
+      assert(Math.abs(c.pan.y) < .05, 'sem subir nem descer (mesmo com o painel deslocado no meio do arrasto): ' + c.pan.y);
+      await p.evaluate(() => document.querySelector('#camCtlJoy').closest('.camctl-frame').style.removeProperty('transform'));
       assert(c.sent.some(m => m.pan && m.pan.x > .1), 'a posição do recorte vai para o celular');
       assert(c.sent.length < 20, 'no máximo ~15 envios por segundo: ' + c.sent.length);
       await p.mouse.up(); await p.waitForTimeout(300);

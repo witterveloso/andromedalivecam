@@ -200,14 +200,16 @@ function joySet(x, y) {
   if (x || y) { if (!was) cancelGlide(); if (!joyState.raf) { joyState.last = 0; joyState.raf = requestAnimationFrame(joyLoop); } }
   else { if (joyState.raf) cancelAnimationFrame(joyState.raf); joyState.raf = 0; const c = camCaps(); if (was && c && c.zoom.value > 1.001) camCtlSend({ pan: { x: c.pan.x, y: c.pan.y } }); camCtlPaint(); }
 }
+// A alavanca fica ancorada onde foi apertada: se a página se mexer durante o arrasto (aviso que aparece acima, rolagem),
+// a direção não muda sozinha com o dedo parado — como num joystick físico.
 function joyTo(e) {
-  const r = joy.getBoundingClientRect(); if (!r.width) return;
+  const r = joyState.rect || joy.getBoundingClientRect(); if (!r.width) return;
   let x = ((e.clientX - r.left) / r.width) * 2 - 1, y = ((e.clientY - r.top) / r.height) * 2 - 1; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
   joySet(Math.abs(x) < .06 ? 0 : x, Math.abs(y) < .06 ? 0 : y);
 }
-joy.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); joyState.drag = true; joy.setPointerCapture?.(e.pointerId); joy.focus({ preventScroll: true }); joyTo(e); });
+joy.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); joyState.drag = true; joyState.rect = joy.getBoundingClientRect(); joy.setPointerCapture?.(e.pointerId); joy.focus({ preventScroll: true }); joyTo(e); });
 joy.addEventListener('pointermove', e => { if (joyState.drag) joyTo(e); });
-for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) joy.addEventListener(t, () => { if (joyState.drag) { joyState.drag = false; joySet(0, 0); } });
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) joy.addEventListener(t, () => { if (joyState.drag) { joyState.drag = false; joyState.rect = null; joySet(0, 0); } });
 const joyKeys = () => { const k = joyState.keys, a = .55; joySet((k.has('ArrowRight') ? a : 0) - (k.has('ArrowLeft') ? a : 0), (k.has('ArrowDown') ? a : 0) - (k.has('ArrowUp') ? a : 0)); };
 joy.addEventListener('keydown', e => { if (!/^Arrow/.test(e.key)) return; e.preventDefault(); e.stopPropagation(); if (!e.repeat) { joyState.keys.add(e.key); joyKeys(); } });
 joy.addEventListener('keyup', e => { if (!/^Arrow/.test(e.key)) return; e.preventDefault(); joyState.keys.delete(e.key); joyKeys(); });
