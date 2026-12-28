@@ -1,0 +1,73 @@
+# Andrômeda Gamer
+
+Sala da squad no navegador: voz, tela a 60 quadros, câmera, chat, interações e live para Twitch, YouTube, Kick e Facebook. Sem instalar nada e sem criar conta: quem tem o link entra.
+
+## Experimentar no computador
+
+```sh
+npm ci
+npm run gamer        # abre em http://localhost:3190
+```
+
+Use Chrome ou Edge. Para testar com amigos em outros computadores é preciso HTTPS (o navegador só libera microfone e tela em `https://` ou `localhost`): veja "Publicar".
+
+## O que faz
+
+| Recurso | Referência | Como funciona aqui |
+| --- | --- | --- |
+| Voz da squad (até 8) | Discord, TeamSpeak | Direta entre os jogadores, com redução de ruído, abertura por voz ou por tecla, volume por pessoa |
+| Mostrar a tela | Discord Go Live | Até 1440p a 60 quadros, com o som do jogo. Só vai para quem toca em Assistir. Mostra quadros e atraso reais |
+| Janela flutuante | Overlay do Discord | A tela do amigo fica por cima do jogo (jogo em janela ou sem bordas) |
+| Ir ao vivo | Twitch Stream Together, OBS | Quatro cenas (jogo e câmeras, telas da squad, só câmeras, já volto) em 1080p60, para até 4 plataformas ao mesmo tempo |
+| Chat da Twitch na sala | Extensões de chat | Lê o chat do canal sem login e mostra na sala e na live |
+| Replay | Discord Clips, Steam | Guarda os últimos 30 a 60 s em memória; Salvar jogada baixa o vídeo |
+| Prontos?, fila, enquete, reações, sons | Lobby de jogos, Twitch | Confirmação de 30 s, fila para jogar, votação, seis sons próprios |
+| Moderação | Discord | O dono (quem criou a sala, naquele navegador) tranca a sala e tira jogadores |
+
+## O que veio do Andrômeda Live
+
+| Peça | Uso |
+| --- | --- |
+| `andromeda-turn.cjs` | Retransmissão própria para quem não consegue ligação direta (4G/5G, redes fechadas) |
+| `encoder.cjs` | Regras de destino e codificadores |
+| `saidas.cjs` | Uma conexão por plataforma, com reconexão própria e sem codificar de novo |
+| `public/fonts`, `public/brand` | Identidade visual |
+
+Nada do Live foi alterado. A conexão travada da câmera (`scripts/conexao-travada.cjs`) não é usada nem tocada.
+
+## Arquivos
+
+| Arquivo | Função |
+| --- | --- |
+| `server.cjs` | Página, `/ws` (salas) e `/aovivo` (live) |
+| `salas.cjs` | Jogadores, permissões, sinalização, chat e interações |
+| `aovivo.cjs` | Navegador → FFmpeg → plataformas |
+| `public/malha.js` | WebRTC entre os jogadores |
+| `public/audio.js`, `porta-voz.js` | Microfone, abertura por voz, sons, mixagens da live e do replay |
+| `public/estudio.js`, `estudio-worker.js` | Cena da live, montada fora da página para não parar com o jogo em tela cheia |
+| `public/replay.js`, `twitch-chat.js`, `app.js` | Replay, chat da Twitch, interface |
+
+Testes: `node --test test/gamer.test.cjs` e `node test/gamer-e2e.cjs` (precisa do Playwright).
+
+## Publicar no servidor da empresa
+
+1. Aponte um domínio (ex.: `gamer.SEUDOMINIO`) para o servidor.
+2. Crie `gamer/.env` com `GAMER_CODIGO`, `TURN_HOST` (o IP público) e `TURN_SECRET` (o mesmo de `cloud/.env`).
+3. `docker compose -f gamer/compose.yaml up -d --build`
+4. Acrescente ao `cloud/Caddyfile` e recarregue o Caddy:
+
+```
+gamer.SEUDOMINIO {
+  reverse_proxy host.docker.internal:3190
+}
+```
+
+`GAMER_CODIGO` é pedido só para criar sala; convidados entram pelo link. `GAMER_LIVES` limita as lives simultâneas do servidor. Se o navegador não codificar H.264, é o servidor que codifica 1080p60 (pesado: cerca de um processador inteiro ou mais por live).
+
+## Limites de hoje
+
+- **8 jogadores por sala.** Cada jogador envia direto aos outros. Quem mostra a tela envia uma cópia por pessoa assistindo (1080p60 usa até 9 Mbit/s por cópia, divididos pelo limite de envio escolhido em Ajustes). Público grande assiste pela Twitch, YouTube, Kick ou Facebook.
+- **A tecla de falar só funciona com a página em foco.** É limite do navegador. Um programa para Windows resolve.
+- **Mostrar a tela exige computador.** Celular entra com voz, câmera e chat, e assiste.
+- **Sem contas, amigos nem histórico.** O chat some quando a sala esvazia.
+- **Encerrar a aba encerra a live.**

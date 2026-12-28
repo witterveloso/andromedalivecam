@@ -1,0 +1,81 @@
+/* Andrômeda Gamer — identidade Andrômeda (azul, roxo, vermelho sobre a noite). A marca é o anel inclinado: ele gira na entrada e
+   acende em volta de quem fala. O vermelho só aparece quando algo está ao vivo. */
+@font-face { font-family: 'Exo 2'; src: url(/g/exo2-latin-ext.woff2) format('woff2'); font-weight: 400 900; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F; }
+@font-face { font-family: 'Exo 2'; src: url(/g/exo2-latin.woff2) format('woff2'); font-weight: 400 900; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F; }
+@font-face { font-family: 'Montserrat'; src: url(/g/montserrat-latin-ext.woff2) format('woff2'); font-weight: 400 900; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F; }
+@font-face { font-family: 'Montserrat'; src: url(/g/montserrat-latin.woff2) format('woff2'); font-weight: 400 900; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F; }
+:root { --noite: #0b0f2a; --fundo: #070a1e; --casco: #141a45; --casco2: #1f2762; --linha: #2b3475; --gelo: #e6e8f2; --nevoa: #a9b0d2; --azul: #00a3ff; --roxo: #8b00ff; --vivo: #ff0033; color-scheme: dark; }
+* { box-sizing: border-box; } [hidden] { display: none !important; }
+body { margin: 0; background: var(--noite); color: var(--gelo); font: 500 15px/1.5 'Montserrat', system-ui, sans-serif; }
+h1, h2, .marca { font-family: 'Exo 2', system-ui, sans-serif; margin: 0; line-height: 1.1; } h2 { font-size: 18px; font-weight: 700; } p { margin: 0; }
+svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; } .moldes { position: absolute; }
+button { font: 600 14px/1.2 'Montserrat', system-ui, sans-serif; color: var(--gelo); background: var(--casco); border: 1px solid var(--linha); border-radius: 10px; min-height: 40px; padding: 0 14px; cursor: pointer; }
+button:hover { background: var(--casco2); } button:disabled { opacity: .5; cursor: default; }
+button.cheio { background: var(--azul); border-color: var(--azul); color: #00121f; font-weight: 700; } button.cheio:hover { background: #45bcff; }
+button.vivo { background: #cf0a30; border-color: #cf0a30; color: #fff; } button.vivo:hover { background: #ec1741; }
+button.texto { background: none; border: 0; color: #6cc8ff; padding: 0 6px; min-height: 32px; font-size: 13px; }
+:focus-visible { outline: 3px solid var(--azul); outline-offset: 2px; }
+input:not([type=radio], [type=checkbox], [type=range]), select { width: 100%; min-height: 44px; padding: 0 12px; background: var(--fundo); border: 1px solid var(--linha); border-radius: 10px; color: var(--gelo); font: 500 16px 'Montserrat', system-ui, sans-serif; }
+input::placeholder { color: #8088b4; } input[type=range] { width: 100%; } input[type=radio], input[type=checkbox] { width: 18px; height: 18px; } input { accent-color: var(--azul); }
+label { display: grid; gap: 6px; font-weight: 600; font-size: 14px; } label.linha { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+.nota { font-size: 13px; color: var(--nevoa); } .erro { color: #ff8ca1; font-weight: 600; min-height: 1.5em; }
+
+/* entrada */
+.entrada { min-height: 100vh; display: grid; grid-template-columns: minmax(360px, 520px) 1fr; overflow: hidden; }
+.entrada-form { padding: 48px 0 48px clamp(20px, 6vw, 88px); align-self: center; display: grid; gap: 22px; z-index: 1; }
+.marca { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 700; }
+.entrada h1 { font-size: clamp(36px, 4.4vw, 60px); font-weight: 800; line-height: 1.02; text-wrap: balance; } .sub { color: var(--nevoa); font-size: 17px; max-width: 42ch; }
+.entrada form { display: grid; gap: 14px; } .entrada form .cheio { min-height: 50px; font-size: 16px; }
+.recentes ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; } .recentes a { display: block; padding: 9px 14px; border-radius: 10px; background: var(--casco); color: var(--gelo); text-decoration: none; font-weight: 600; } .recentes a:hover { background: var(--casco2); }
+.orbita { position: relative; align-self: center; justify-self: center; width: min(52vw, 760px); aspect-ratio: 1; transform: rotate(-18deg); }
+.anel { position: absolute; inset: 0; margin: auto; border-radius: 50%; border: 3px solid var(--azul); transform: scaleY(.34); } .anel b { position: absolute; inset: 0; animation: giro 14s linear infinite; }
+.anel b::after { content: ''; position: absolute; top: -13px; left: calc(50% - 12px); width: 24px; height: 24px; border-radius: 50%; background: var(--gelo); animation: contra 14s linear infinite; } /* desfaz o achatamento do anel: a lua fica redonda */
+.a1 { width: 50%; height: 50%; } .a2 { width: 74%; height: 74%; border-color: var(--roxo); } .a2 b, .a2 b::after { animation-duration: 23s; animation-direction: reverse; } .a3 { width: 98%; height: 98%; border-color: #3a46a0; border-width: 2px; } .a3 b, .a3 b::after { animation-duration: 37s; } .a2 b, .a2 b::after { animation-delay: -9s; } .a3 b, .a3 b::after { animation-delay: -21s; }
+.nucleo { position: absolute; inset: 0; margin: auto; width: 21%; height: 21%; border-radius: 50%; background: linear-gradient(135deg, var(--azul), var(--roxo) 75%); }
+@keyframes giro { to { transform: rotate(1turn); } } @keyframes contra { from { transform: rotate(0) scaleY(2.94); } to { transform: rotate(-1turn) scaleY(2.94); } }
+
+/* sala */
+.sala { height: 100vh; height: 100dvh; display: grid; grid-template: 60px minmax(0, 1fr) auto auto / minmax(0, 1fr) 350px; grid-template-areas: 'topo topo' 'palco lado' 'squad lado' 'controles lado'; }
+.topo { grid-area: topo; display: flex; align-items: center; gap: 12px; padding: 0 16px; } .topo h1 { font-size: 21px; font-weight: 700; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .topo button { display: flex; align-items: center; gap: 8px; } .topo button[aria-pressed=true] { background: #4a3300; border-color: #f5a623; }
+.selo-vivo { background: #cf0a30; color: #fff; font-weight: 700; font-size: 13px; padding: 6px 12px; border-radius: 8px; } .ligacao { color: #ffc36b; font-size: 13px; font-weight: 600; }
+.palco { grid-area: palco; position: relative; background: var(--fundo); overflow: hidden; border-radius: 0 16px 0 0; }
+.vazio { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; padding: 20px; } .vazio h2 { font-size: 26px; } .vazio p { color: var(--nevoa); } .orbita.mini { width: min(300px, 40vh); margin: -40px 0; } .mini .anel b::after { width: 14px; height: 14px; top: -8px; left: calc(50% - 7px); }
+.grade:empty { display: none; }
+.grade { position: absolute; inset: 0; padding: 12px; display: grid; gap: 12px; grid-template-columns: repeat(var(--col, 1), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+.grade.foco { grid-template-columns: 210px; justify-content: end; grid-auto-rows: 118px; align-content: start; overflow-y: auto; } .grade.foco .bloco { grid-column: 1; } /* fora da grade (grid-area: auto), senão a caixa absoluta fica presa à coluna das miniaturas */ .grade.foco .bloco.maior { grid-area: auto; position: absolute; inset: 12px 234px 12px 12px; }
+.bloco { position: relative; background: #000; border-radius: 12px; overflow: hidden; min-height: 0; display: grid; place-items: center; } .bloco video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; } .bloco.cam video { object-fit: cover; } .bloco.espelho video { transform: scaleX(-1); } .bloco.convite { background: var(--casco); } .bloco.convite .pe { display: none; }
+.bloco.fala { outline: 3px solid var(--azul); }
+.bloco .chama { display: grid; gap: 12px; justify-items: center; padding: 12px; text-align: center; font-weight: 600; z-index: 1; }
+.bloco .pe { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 8px; pointer-events: none; } .bloco .pe > * { pointer-events: auto; }
+.bloco .quem { background: rgba(7, 10, 30, .86); border-radius: 8px; padding: 6px 10px; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bloco .numeros { color: var(--nevoa); font-weight: 500; font-variant-numeric: tabular-nums; margin-left: 6px; } .bloco .espaco { margin-left: auto; }
+.bloco .pe button { padding: 0; width: 38px; min-height: 38px; display: grid; place-items: center; background: rgba(20, 26, 69, .9); opacity: 0; transition: opacity .15s; } .bloco:hover .pe button, .bloco:focus-within .pe button { opacity: 1; } @media (hover: none) { .bloco .pe button { opacity: 1; } }
+.chuva { position: absolute; inset: 0; pointer-events: none; overflow: hidden; } .chuva span { position: absolute; bottom: 10px; font: 800 38px 'Exo 2', sans-serif; animation: sobe 2.6s ease-out forwards; } @keyframes sobe { to { transform: translateY(-60vh) rotate(8deg); opacity: 0; } }
+
+.squad { grid-area: squad; list-style: none; margin: 0; padding: 12px 14px 4px; display: flex; gap: 6px; overflow-x: auto; }
+.squad li { flex: none; } .pessoa { display: grid; justify-items: center; gap: 2px; width: 92px; padding: 6px 4px; background: none; border-color: transparent; font-size: 13px; min-height: 0; } .pessoa .nome { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rosto { position: relative; width: 48px; height: 48px; display: grid; place-items: center; margin: 4px 0; border-radius: 50%; font: 800 20px 'Exo 2', sans-serif; color: #fff; background: hsl(var(--cor) 62% 38%); }
+.rosto::after { content: ''; position: absolute; width: 76px; height: 76px; border-radius: 50%; border: 3px solid var(--linha); transform: rotate(-18deg) scaleY(.36); clip-path: polygon(0 42%, 100% 42%, 100% 100%, 0 100%); transition: border-color .12s; }
+.fala .rosto::after { border-color: var(--azul); border-width: 6px; } .fora { opacity: .45; } .pessoa .detalhe { color: var(--nevoa); font-size: 12px; font-weight: 500; }
+.menu { position: fixed; z-index: 20; width: 250px; padding: 14px; background: var(--casco); border: 1px solid var(--linha); border-radius: 14px; display: grid; gap: 10px; }
+
+.controles { grid-area: controles; display: flex; gap: 6px; padding: 8px 14px 14px; flex-wrap: wrap; } .controles button { display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 84px; min-height: 60px; padding: 6px 10px; font-size: 12px; background: var(--casco); }
+.controles #btVivo { margin-left: auto; background: #cf0a30; } #btMic[aria-pressed=false], #btSurdo[aria-pressed=false] { background: #4a3300; border-color: #f5a623; color: #ffd18a; } #btTela[aria-pressed=true], #btCam[aria-pressed=true], #btReplay[aria-pressed=true], #btSons[aria-expanded=true] { background: #003a63; border-color: var(--azul); }
+.mesa-sons { position: fixed; bottom: 92px; left: 14px; z-index: 15; display: grid; grid-template-columns: repeat(3, 110px); gap: 8px; padding: 12px; background: var(--casco); border: 1px solid var(--linha); border-radius: 14px; } .mesa-sons button { min-height: 52px; background: var(--casco2); }
+
+.lado { grid-area: lado; display: flex; flex-direction: column; min-height: 0; padding: 0 16px 14px; } .jogo-botoes { display: flex; flex-wrap: wrap; gap: 6px; } .jogo-botoes button { min-height: 36px; padding: 0 9px; font-size: 13px; }
+#cartoes { display: grid; gap: 8px; margin-top: 8px; max-height: 42vh; overflow: auto; } .cartao { background: var(--casco); border-radius: 12px; padding: 12px; display: grid; gap: 8px; } .cartao h3 { margin: 0; font-size: 14px; } .cartao .linha2 { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 13px; color: var(--nevoa); }
+.opcao { position: relative; display: flex; justify-content: space-between; align-items: center; overflow: hidden; background: var(--fundo); text-align: left; min-height: 38px; width: 100%; } .opcao i { position: absolute; inset: 0 auto 0 0; background: #17408a; } .opcao span { position: relative; } .opcao[aria-pressed=true] { border-color: var(--azul); }
+.chat-topo { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
+.chat { flex: 1; min-height: 80px; list-style: none; margin: 8px 0; padding: 0; overflow-y: auto; overflow-wrap: anywhere; font-size: 14px; } .chat li { padding: 3px 0; } .chat b { color: hsl(var(--cor) 85% 74%); margin-right: 6px; } .chat .sistema { color: var(--nevoa); font-size: 13px; } .chat .twitch b::after { content: ' na Twitch'; font-weight: 500; color: var(--nevoa); }
+.reacoes { display: flex; gap: 4px; margin-bottom: 8px; } .reacoes button { flex: 1; padding: 0; font-size: 18px; min-height: 38px; background: none; border-color: transparent; } .reacoes button:hover { background: var(--casco); } #formChat { display: flex; gap: 8px; } #formChat input { font-size: 15px; } #formChat button { min-height: 44px; }
+
+dialog { background: var(--noite); color: var(--gelo); border: 1px solid var(--linha); border-radius: 18px; padding: 24px; width: min(460px, calc(100vw - 24px)); max-height: 92vh; } dialog::backdrop { background: rgba(4, 6, 18, .75); } dialog form { display: grid; gap: 16px; } dialog h2 { font-size: 24px; } fieldset { border: 0; padding: 0; margin: 0; } legend { font-weight: 600; font-size: 14px; padding: 0; } .acoes { display: flex; justify-content: flex-end; gap: 8px; }
+.estudio { position: fixed; inset: 0 0 0 auto; width: min(430px, 100vw); z-index: 18; background: var(--noite); border-left: 1px solid var(--linha); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; } .estudio header { display: flex; align-items: center; gap: 10px; } .estudio header h2 { font-size: 24px; } .estudio header span { margin-left: auto; color: var(--nevoa); font-size: 13px; font-variant-numeric: tabular-nums; }
+.estudio video { width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 12px; } .cenas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .cenas button[aria-pressed=true] { background: #003a63; border-color: var(--azul); } .estudio form { display: grid; gap: 14px; } #plataformas { display: grid; gap: 8px; } .plat { background: var(--casco); border-radius: 12px; padding: 8px 12px; display: grid; gap: 10px; } #destinos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } #destinos li { background: var(--casco); border-radius: 10px; padding: 10px 12px; font-size: 14px; } #destinos .ok { color: #5fe39c; }
+.avisos { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 40; display: grid; gap: 8px; width: min(520px, 92vw); pointer-events: none; } .avisos p { background: var(--gelo); color: #0b0f2a; font-weight: 600; font-size: 14px; border-radius: 12px; padding: 12px 16px; }
+
+@media (max-width: 900px) {
+  .entrada { grid-template-columns: 1fr; } .entrada-form { padding: 32px 20px; } .entrada .orbita { position: absolute; width: 130vw; top: 48%; opacity: .16; }
+  .sala { height: auto; min-height: 100dvh; grid-template: 56px minmax(240px, 92vw) auto auto 640px / minmax(0, 1fr); grid-template-areas: 'topo' 'palco' 'controles' 'squad' 'lado'; } .palco { border-radius: 0; min-height: 240px; } .controles { flex-wrap: nowrap; overflow-x: auto; } .controles button { flex: none; min-width: 72px; } .topo { padding: 0 10px; gap: 8px; } #btTranca span { display: none; } .bloco:not(.cam) { grid-column: 1 / -1; } .grade.foco { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-content: stretch; } .grade.foco .bloco.cam { grid-column: auto; } .grade.foco .bloco.maior { position: relative; inset: auto; grid-column: 1 / -1; grid-row: span 2; } .orbita.mini { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .anel b, .anel b::after { animation-play-state: paused; } .chuva span { animation-duration: .01s; animation-delay: 1.2s; } }

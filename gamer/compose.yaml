@@ -1,0 +1,21 @@
+# Andrômeda Gamer no servidor da empresa, ao lado dos serviços de cloud/ (não mexe neles). Passo a passo: gamer/README.md
+name: andromeda-gamer
+services:
+  gamer:
+    build:
+      context: ..
+      dockerfile: gamer/Dockerfile
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      GAMER_HOST: "0.0.0.0" # o Caddy chega pelo host-gateway; não abra a porta 3190 no firewall
+      GAMER_PROXY: "1"
+      GAMER_DADOS: /app/dados
+      GAMER_CODIGO: ${GAMER_CODIGO:?Defina GAMER_CODIGO (código para criar salas)}
+      GAMER_LIVES: ${GAMER_LIVES:-2}
+      TURN_HOST: ${TURN_HOST:?Defina TURN_HOST (IP ou domínio da Rede Andrômeda)}
+      TURN_SECRET: ${TURN_SECRET:?Defina TURN_SECRET (o mesmo de cloud/.env)}
+    volumes:
+      - gamer_dados:/app/dados
+volumes:
+  gamer_dados:
