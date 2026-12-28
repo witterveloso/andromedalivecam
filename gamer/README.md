@@ -51,16 +51,16 @@ Testes: `node --test test/gamer.test.cjs` e `node test/gamer-e2e.cjs` (precisa d
 
 ## Publicar no servidor da empresa
 
-1. Aponte um domínio (ex.: `gamer.SEUDOMINIO`) para o servidor.
-2. Crie `gamer/.env` com `GAMER_CODIGO`, `TURN_HOST` (o IP público) e `TURN_SECRET` (o mesmo de `cloud/.env`).
-3. `docker compose -f gamer/compose.yaml up -d --build`
-4. Acrescente ao `cloud/Caddyfile` e recarregue o Caddy:
+O endereço (ex.: `gamer.andromedalive.com.br`) precisa apontar para o servidor que já roda a Andrômeda Cam. No terminal dele, fora do horário de live:
 
+```sh
+sudo git -C /root/andromedalivecam pull --ff-only
+sudo bash /root/andromedalivecam/gamer/instalar.sh
 ```
-gamer.SEUDOMINIO {
-  reverse_proxy host.docker.internal:3190
-}
-```
+
+O instalador pergunta o endereço e o código para criar salas, aproveita as senhas de `cloud/.env`, sobe o Gamer e liga o HTTPS. Rode os mesmos dois comandos para atualizar (derruba salas e lives do Gamer por alguns segundos). Para tirar do ar: `instalar.sh --remover`.
+
+Nenhum arquivo de `cloud/` é alterado: o endereço entra por `cloud/compose.override.yaml`, criado no servidor e fora do git. Na primeira vez o HTTPS reinicia e as câmeras reconectam. Se a página da câmera não voltar, o instalador desfaz a mudança.
 
 `GAMER_CODIGO` é pedido só para criar sala; convidados entram pelo link. `GAMER_LIVES` limita as lives simultâneas do servidor. Se o navegador não codificar H.264, é o servidor que codifica 1080p60 (pesado: cerca de um processador inteiro ou mais por live).
 

@@ -1,4 +1,4 @@
-# Andrômeda Gamer no servidor da empresa, ao lado dos serviços de cloud/ (não mexe neles). Passo a passo: gamer/README.md
+# Andrômeda Gamer no servidor da empresa, ao lado dos serviços de cloud/ (não mexe neles). Instale com gamer/instalar.sh
 name: andromeda-gamer
 services:
   gamer:
@@ -7,8 +7,9 @@ services:
       dockerfile: gamer/Dockerfile
     restart: unless-stopped
     network_mode: host
+    cpu_shares: 512 # com o servidor cheio, as câmeras do Live têm prioridade
     environment:
-      GAMER_HOST: "0.0.0.0" # o Caddy chega pelo host-gateway; não abra a porta 3190 no firewall
+      GAMER_HOST: ${GAMER_HOST:?Rode gamer/instalar.sh} # endereço interno do Docker: só o Caddy chega, a internet não
       GAMER_PROXY: "1"
       GAMER_DADOS: /app/dados
       GAMER_CODIGO: ${GAMER_CODIGO:?Defina GAMER_CODIGO (código para criar salas)}

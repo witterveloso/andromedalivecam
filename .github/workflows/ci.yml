@@ -14,6 +14,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  gamer-instalador:
+    name: Instalador do Andrômeda Gamer (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar, desfazer, atualizar e remover com Docker e Caddy de verdade
+        run: sudo bash test/gamer-instalador.sh
   test:
     name: Testes (${{ matrix.os }})
     strategy:
