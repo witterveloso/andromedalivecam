@@ -8,7 +8,6 @@
   },
   "scripts": {
     "start": "node server.cjs",
-    "gamer": "node gamer/server.cjs",
     "desktop": "electron .",
     "check": "node check.cjs",
     "test": "node --test --test-concurrency=1 test/*.test.cjs",

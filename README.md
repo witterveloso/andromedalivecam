@@ -12,8 +12,6 @@ Versão atual: **0.21**. O que mudou está em [ATUALIZACAO_021.md](ATUALIZACAO_0
 | **Câmera** (`docs/`, `public/cam/`) | Página que o celular abre pelo convite: imagem, tally e intercom | Navegador do celular |
 | **Gateway** (`cloud/`, `cloud-server.cjs`, `camera-hub.cjs`) | Convites, sinalização e TURN num servidor próprio | VPS Linux com Docker (opcional) |
 
-**Andrômeda Gamer** (`gamer/`): produto separado que reaproveita a retransmissão e as saídas do Live. Sala da squad no navegador com voz, tela a 60 quadros, chat, replay e live para Twitch, YouTube, Kick e Facebook. Veja [gamer/README.md](gamer/README.md).
-
 ## Como os celulares chegam à mesa
 
 Em **Configurações → Convites**, passo 1, escolha o modo. Nenhum deles usa Tailscale.
