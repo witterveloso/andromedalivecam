@@ -14,14 +14,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  gamer-instalador:
-    name: Instalador do Andrômeda Gamer (Linux)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Instalar, desfazer, atualizar e remover com Docker e Caddy de verdade
-        run: sudo bash test/gamer-instalador.sh
   test:
     name: Testes (${{ matrix.os }})
     strategy:
@@ -97,8 +89,6 @@ jobs:
           FF=$(node -p "require('ffmpeg-static')")
           "$FF" -loglevel error -y -f lavfi -i "color=c=0x303040:s=1080x1920:r=30" -vf "drawbox=x=140:y=560:w=800:h=800:color=red@1:t=fill,drawbox=x='mod(t*400,900)':y=1500:w=150:h=150:color=white@1:t=fill" -t 3 -pix_fmt yuv420p "$RUNNER_TEMP/retrato.y4m"
           node test/cam-hd-e2e.cjs
-          # Andrômeda Gamer: três jogadores com voz, tela, câmera, replay e live até o RTMP.
-          node test/gamer-e2e.cjs
           # 0.63: atraso real câmera → mesa (relógio na imagem), mediana até 120 ms
           node test/cam-tempo-real-e2e.cjs
           node test/cam-link-curto-e2e.cjs

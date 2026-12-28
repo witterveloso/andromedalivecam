@@ -1,6 +1,0 @@
-# Usado por gamer/instalar.sh: a configuração das câmeras (cloud/Caddyfile, sem alteração) mais o endereço do Gamer.
-import /etc/caddy/cam.caddyfile
-
-{$GAMER_DOMAIN} {
-	reverse_proxy host.docker.internal:3190
-}
