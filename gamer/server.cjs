@@ -4,7 +4,7 @@
  *
  * Variáveis (todas opcionais no computador; veja gamer/README.md para o servidor):
  *  GAMER_PORT (3190) · GAMER_HOST (127.0.0.1) · GAMER_DADOS (pasta das salas) · GAMER_CODIGO (código exigido para criar sala)
- *  GAMER_PROXY=1 (atrás do Caddy: usa o X-Forwarded-For) · GAMER_LIVES (2)
+ *  GAMER_PROXY=1 (atrás do Caddy: usa o X-Forwarded-For) · GAMER_LIVES (2) · GAMER_CONVERTER=1 (codifica no servidor a live de navegador sem H.264; pesado)
  *  TURN_HOST + TURN_SECRET: usa a retransmissão da Rede Andrômeda que já existe · PUBLIC_IP + TURN_SECRET sem TURN_HOST: liga uma aqui
  */
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
@@ -24,7 +24,7 @@ function arquivos() {
 }
 const CSP = "default-src 'self'; connect-src 'self' wss://irc-ws.chat.twitch.tv; media-src 'self' blob:; img-src 'self' data:; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
-async function startGamer({ port = 3190, host = '127.0.0.1', dados = null, codigo = '', proxy = false, maxLives = 2, turnHost = '', turnSecret = '', turnPort = 3478, publicIp = '', ffmpeg = findFFmpeg(), livre = false, log = console.log, salasOpts = {} } = {}) {
+async function startGamer({ port = 3190, host = '127.0.0.1', dados = null, codigo = '', proxy = false, maxLives = 2, converter = false, turnHost = '', turnSecret = '', turnPort = 3478, publicIp = '', ffmpeg = findFFmpeg(), livre = false, log = console.log, salasOpts = {} } = {}) {
   let turn = null;
   if (!turnHost && publicIp && turnSecret) {
     turn = await createTurnServer({ secret: turnSecret, port: turnPort, relayAddress: publicIp, maxAllocations: 300, allowPeer: ip => !/^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd]|fe80)/i.test(ip) }).listen();
@@ -37,7 +37,7 @@ async function startGamer({ port = 3190, host = '127.0.0.1', dados = null, codig
   };
   const vivos = new Map(); // pessoa → live, para encerrar junto quando ela sai da sala
   const salas = createSalas({ arquivo: dados && path.join(dados, 'salas.json'), ice, aoSair: p => { for (const v of vivos.values()) if (v.pessoa() === p) v.fim('você saiu da sala'); }, ...salasOpts });
-  const aovivo = createAoVivo({ salas, ffmpeg, maximo: maxLives, livre, log });
+  const aovivo = createAoVivo({ salas, ffmpeg, maximo: maxLives, converter, livre, log });
   const lista = arquivos(), criacoes = new Map(), conexoes = new Map();
   const ipDe = req => (proxy && String(req.headers['x-forwarded-for'] || '').split(',').pop().trim()) || req.socket.remoteAddress || '';
   const passou = (mapa, ip, max, ms) => {
@@ -104,7 +104,7 @@ async function startGamer({ port = 3190, host = '127.0.0.1', dados = null, codig
 if (require.main === module) {
   const e = process.env;
   if (e.TURN_HOST && (e.TURN_SECRET || '').length < 32) { console.error('TURN_HOST pede também o TURN_SECRET (32 caracteres ou mais).'); process.exit(1); }
-  startGamer({ port: Number(e.GAMER_PORT || 3190), host: e.GAMER_HOST || '127.0.0.1', dados: e.GAMER_DADOS || path.join(__dirname, '..', 'dados', 'gamer'), codigo: e.GAMER_CODIGO || '', proxy: e.GAMER_PROXY === '1', maxLives: Number(e.GAMER_LIVES || 2), turnHost: e.TURN_HOST || '', turnSecret: e.TURN_SECRET || '', turnPort: Number(e.TURN_PORT || 3478), publicIp: e.PUBLIC_IP || '' })
+  startGamer({ port: Number(e.GAMER_PORT || 3190), host: e.GAMER_HOST || '127.0.0.1', dados: e.GAMER_DADOS || path.join(__dirname, '..', 'dados', 'gamer'), codigo: e.GAMER_CODIGO || '', proxy: e.GAMER_PROXY === '1', maxLives: Number(e.GAMER_LIVES || 2), converter: e.GAMER_CONVERTER === '1', turnHost: e.TURN_HOST || '', turnSecret: e.TURN_SECRET || '', turnPort: Number(e.TURN_PORT || 3478), publicIp: e.PUBLIC_IP || '' })
     .then(g => { console.log('Andrômeda Gamer em ' + g.url); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { g.close(); setTimeout(() => process.exit(0), 300); }); })
     .catch(x => { console.error(x.message); process.exit(1); });
 }

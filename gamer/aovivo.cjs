@@ -26,14 +26,15 @@ function destinos(lista, { livre = false } = {}) {
     return { ...v, id: d.platform, aspect: '16:9' };
   });
 }
-// Navegador com H.264: só copia (custo quase zero no servidor). Sem H.264: o servidor codifica.
+// Navegador com H.264: só copia (custo quase zero no servidor). Sem H.264: o servidor só codifica se converter estiver ligado (pede mais de
+// um processador inteiro por live, e num servidor pequeno derrubaria as câmeras do Live).
 function argumentos({ h264, fps, kbps }) {
   return ['-hide_banner', '-loglevel', 'warning', '-nostats', '-nostdin', '-thread_queue_size', '64', '-probesize', '1000000', '-analyzeduration', '1000000', '-f', 'matroska', '-i', 'pipe:0', '-map', '0:v:0', '-map', '0:a:0',
     ...(h264 ? ['-c:v', 'copy'] : ['-vf', 'scale=1920:1080:flags=bilinear,setsar=1', '-r', String(fps), '-fps_mode:v', 'cfr', ...ENCODERS.libx264(kbps, 'veryfast'), '-pix_fmt', 'yuv420p', '-g', String(fps * 2), '-keyint_min', String(fps * 2), '-sc_threshold', '0']),
     '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2', '-af', 'aresample=async=1', '-flags', '+global_header', '-f', 'flv', '-flvflags', 'no_duration_filesize', '-flush_packets', '1', 'pipe:1'];
 }
 
-function createAoVivo({ salas, ffmpeg, maximo = 2, livre = false, log = () => {}, paradoMs = PARADO_MS }) {
+function createAoVivo({ salas, ffmpeg, maximo = 2, converter = false, livre = false, log = () => {}, paradoMs = PARADO_MS }) {
   const lives = new Set();
   function atender(ws) {
     let live = null; const diz = m => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
@@ -49,6 +50,7 @@ function createAoVivo({ salas, ffmpeg, maximo = 2, livre = false, log = () => {}
       const quem = salas.daSessao(m.sala, m.sessao);
       if (!quem) throw Error('Entre na sala antes de ir ao vivo.');
       if (!ffmpeg) throw Error('Este servidor está sem o FFmpeg: não dá para transmitir.');
+      if (!m.h264 && !converter) throw Error('Este navegador não grava a live em H.264. Abra a sala no Chrome ou no Edge atualizado, no computador, e tente de novo.');
       if (quem.sala.aoVivo) throw Error(quem.sala.aoVivo.nick + ' já está ao vivo nesta sala.');
       if (lives.size >= maximo) throw Error('O servidor já está com o máximo de lives. Tente mais tarde.');
       const lista = destinos(m.destinos, { livre }), fps = m.fps === 30 ? 30 : 60, kbps = Math.min(8000, Math.max(2500, Math.round(Number(m.kbps)) || 6000));

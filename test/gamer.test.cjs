@@ -66,10 +66,14 @@ test('gamer: live só vai para o endereço oficial das plataformas', () => {
   assert.ok(argumentos({ h264: true, fps: 60, kbps: 6000 }).join(' ').includes('-c:v copy'));
 });
 const ff = findFFmpeg();
+test('gamer: navegador sem H.264 não vai ao ar com a conversão desligada (padrão)', com({ ffmpeg: '/nao/deve/abrir' }, async g => {
+  const s = await novaSala(g), a = await jogador(g, s.id, 'Ana'), w = new WebSocket(g.url.replace('http', 'ws') + '/aovivo', { origin: g.url }), rec = []; w.on('message', d => rec.push(JSON.parse(d))); await new Promise(r => w.on('open', r));
+  w.send(JSON.stringify({ t: 'comecar', sala: s.id, sessao: a.sessao, h264: false, fps: 60, kbps: 6000, destinos: [{ platform: 'twitch', key: 'live_123' }] })); const e = await ate(() => rec.find(m => m.t === 'erro'), 'recusa'); assert.match(JSON.stringify(e), /Chrome ou no Edge/); assert.equal(g.aovivo.total(), 0); assert.ok(!rec.some(m => m.t === 'no-ar'));
+}));
 for (const h264 of [true, false]) test('gamer: live até o RTMP, ' + (h264 ? 'copiando o H.264 do navegador' : 'codificando no servidor'), { skip: !ff && 'FFmpeg ausente' }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gamer-')), porta = await new Promise(r => { const x = net.createServer().listen(0, '127.0.0.1', () => { const p = x.address().port; x.close(() => r(p)); }); });
   const saida = path.join(dir, 'x.flv'), rx = spawn(ff, ['-loglevel', 'error', '-listen', '1', '-i', `rtmp://127.0.0.1:${porta}/app/chave1234`, '-c', 'copy', '-y', saida]), fechou = new Promise(r => rx.on('exit', r));
-  const g = await startGamer({ port: 0, ffmpeg: ff, livre: true, log() {} });
+  const g = await startGamer({ port: 0, ffmpeg: ff, livre: true, converter: true, log() {} });
   try {
     const s = await novaSala(g), a = await jogador(g, s.id, 'Ana'), b = await jogador(g, s.id, 'Beto'), w = new WebSocket(g.url.replace('http', 'ws') + '/aovivo', { origin: g.url }), rec = []; w.on('message', d => rec.push(JSON.parse(d))); await new Promise(r => w.on('open', r));
     w.send(JSON.stringify({ t: 'comecar', sala: s.id, sessao: a.sessao, h264, fps: 60, kbps: 3000, destinos: [{ platform: 'twitch', server: `rtmp://127.0.0.1:${porta}/app`, key: 'chave1234' }] })); await ate(() => rec.find(m => m.t === 'no-ar'), 'no ar'); assert.deepEqual((await b.um('jogo', m => m.aoVivo)).aoVivo.plataformas, ['Twitch']);

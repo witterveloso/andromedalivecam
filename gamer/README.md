@@ -75,7 +75,7 @@ O instalador pergunta o endereço e o código para criar salas, aproveita as sen
 
 Nenhum arquivo de `cloud/` é alterado: o endereço entra por `cloud/compose.override.yaml`, criado no servidor e fora do git. Na primeira vez o HTTPS reinicia e as câmeras reconectam. Se a página da câmera não voltar, o instalador desfaz a mudança.
 
-`GAMER_CODIGO` é pedido só para criar sala; convidados entram pelo link. `GAMER_LIVES` limita as lives simultâneas do servidor. Se o navegador não codificar H.264, é o servidor que codifica 1080p60 (pesado: cerca de um processador inteiro ou mais por live).
+`GAMER_CODIGO` é pedido só para criar sala; convidados entram pelo link. `GAMER_LIVES` limita as lives simultâneas do servidor. Se o navegador não gravar em H.264, a live é recusada com o aviso de usar o Chrome ou o Edge: converter 1080p60 no servidor pede cerca de 1,5 processador por live. Num servidor com folga, `GAMER_CONVERTER=1` no processo liga a conversão (o instalador não liga).
 
 ## Limites de hoje
 
