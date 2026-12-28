@@ -81,7 +81,7 @@
   <div id="mesaSons" class="mesa-sons" hidden></div>
 </div>
 
-<dialog id="dlgAjustes"><form method="dialog"><h2>Ajustes</h2>
+<dialog id="dlgAjustes"><form method="dialog"><h2>Ajustes</h2><div class="colunas"><div>
   <label>Microfone<select id="selMic"></select></label>
   <fieldset><legend>Como abrir o microfone</legend>
     <label class="linha"><input type="radio" name="modo" value="voz" checked>Quando eu falar</label>
@@ -93,7 +93,14 @@
   <label>Qualidade da minha tela<select id="selPerfil"></select></label>
   <label>Internet de envio que posso usar<select id="selTeto"><option value="10">10 Mbit/s</option><option value="20">20 Mbit/s</option><option value="30">30 Mbit/s</option><option value="60">60 Mbit/s</option><option value="120">120 Mbit/s</option></select></label>
   <p class="nota">Cada pessoa assistindo recebe a própria cópia da sua tela. A qualidade se divide para caber neste limite.</p>
-  <button class="cheio">Pronto</button></form></dialog>
+  </div><div>
+  <fieldset class="ajuste-cam"><legend>Câmera</legend>
+    <label>Qual câmera usar<select id="selCam"></select></label>
+    <div id="testeCam" class="teste-cam"><video id="camPrevia" muted autoplay playsinline hidden></video><p id="camTexto" class="nota">Veja como você aparece antes de mostrar para a squad.</p><button type="button" id="btTestaCam">Testar câmera</button></div>
+    <label>Qualidade da câmera<select id="selCamQ"><option value="leve">Leve, 360p (recomendada para jogar)</option><option value="boa">Alta, 720p (usa mais internet)</option></select></label>
+    <label class="linha"><input type="checkbox" id="camEspelho">Espelhar a minha imagem só para mim</label>
+    <div id="camImagem" class="cam-imagem" hidden></div></fieldset>
+  </div></div><button class="cheio">Pronto</button></form></dialog>
 
 <dialog id="dlgEnquete"><form id="formEnquete"><h2>Criar enquete</h2>
   <label>Pergunta<input name="p" maxlength="120" required placeholder="Qual mapa agora?"></label>

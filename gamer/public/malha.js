@@ -18,7 +18,7 @@ function ordemCodecs() {
 const largada = (sdp, kbps) => sdp.replace(/^(a=fmtp:\d+ (?!apt=)[^\r\n]*(?:profile|packetization)[^\r\n]*)/gm, `$1;x-google-start-bitrate=${kbps}`);
 
 export function criarMalha({ eu, ice, voz, enviar, aoStream, aoLigacao }) {
-  const pares = new Map(); let tela = null, cam = null, perfil = PERFIS.full, teto = 30;
+  const pares = new Map(); let tela = null, cam = null, camMbps = 0.6, perfil = PERFIS.full, teto = 30;
   const codecs = ordemCodecs();
 
   // Só quem chega à sala faz a primeira oferta. Se os dois oferecem juntos na abertura, o Chromium às vezes desfaz uma das ofertas e
@@ -67,7 +67,7 @@ export function criarMalha({ eu, ice, voz, enviar, aoStream, aoLigacao }) {
     q.encodings[0].maxBitrate = Math.round(max * 1e6); q.encodings[0].maxFramerate = fps; q.encodings[0].priority = 'high'; q.degradationPreference = prefere;
     try { await sender.setParameters(q); } catch { /* negociação em curso: repete no próximo ajuste */ }
   }
-  function poeCam(p) { const t = cam.getVideoTracks()[0], s = p.pc.addTrack(t, cam); preferir(p.pc, s); limitar(s, 0.6, 30, 'balanced'); return s; }
+  function poeCam(p) { const t = cam.getVideoTracks()[0], s = p.pc.addTrack(t, cam); preferir(p.pc, s); limitar(s, camMbps, 30, 'balanced'); return s; }
   const publico = () => [...pares.values()].filter(p => p.assiste);
   // O envio total respeita o teto da internet da pessoa: com mais gente assistindo, cada cópia fica mais leve.
   function repartir() { const n = publico().length; for (const p of publico()) for (const s of p.tela) if (s.track?.kind === 'video') limitar(s, Math.min(perfil.mbps, teto / n), perfil.fps, 'maintain-framerate'); }
@@ -83,7 +83,7 @@ export function criarMalha({ eu, ice, voz, enviar, aoStream, aoLigacao }) {
       repartir(); setTimeout(repartir, 1500); // de novo depois da negociação, quando os parâmetros já existem
     },
     setTela(s, novo) { for (const p of publico()) tiraTela(p); tela = s; if (novo) perfil = novo; },
-    setCam(s) { for (const p of pares.values()) if (p.cam) { try { p.pc.removeTrack(p.cam); } catch { /* fechada */ } p.cam = null; } cam = s; if (s) for (const p of pares.values()) if (p.aberto) p.cam = poeCam(p); },
+    setCam(s, mbps = 0.6) { camMbps = mbps; for (const p of pares.values()) if (p.cam) { try { p.pc.removeTrack(p.cam); } catch { /* fechada */ } p.cam = null; } cam = s; if (s) for (const p of pares.values()) if (p.aberto) p.cam = poeCam(p); },
     setTeto(m) { teto = m; repartir(); },
     // Números do que se vê: quadros por segundo, tamanho e atraso (rede + fila de recepção + decodificação).
     async medir(id, faixa) {

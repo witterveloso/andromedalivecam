@@ -15,7 +15,7 @@ function aviso(texto, ms = 5000) { const p = el('p', { textContent: texto }); $(
 const rotulo = (b, t) => { b.querySelector('span').textContent = t; };
 
 let aparelho = guarda.ler('aparelho'); if (!aparelho) { aparelho = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); guarda.por('aparelho', aparelho); }
-const conf = { modo: 'voz', tecla: 'KeyV', sens: 60, volSons: 50, perfil: 'full', teto: 30, mic: '', ...guarda.ler('conf', {}) };
+const conf = { modo: 'voz', tecla: 'KeyV', sens: 60, volSons: 50, perfil: 'full', teto: 30, mic: '', cam: '', camQ: 'leve', espelho: true, camImg: {}, ...guarda.ler('conf', {}) };
 const salvaConf = () => guarda.por('conf', conf);
 let salaId = /^\/s\/([a-z0-9]{10})$/.exec(location.pathname)?.[1] || null;
 
@@ -71,12 +71,12 @@ function conectar() {
 }
 function encerra(texto) { saindo = true; ws?.close(); pararTudo(); alertaFinal(texto); }
 function alertaFinal(texto) { $('sala').hidden = true; $('estudio').hidden = true; $('entrada').hidden = false; $('formEntrar').hidden = true; $('escolha').hidden = true; $('titulo').textContent = 'Você saiu da sala'; $('sub').textContent = texto; $('recentes').hidden = false; $('recentes').querySelector('h2').textContent = 'Para onde agora?'; $('recentes').querySelector('ul').replaceChildren(el('li', {}, el('a', { href: '/s/' + salaId, textContent: 'Voltar para a sala' })), el('li', {}, el('a', { href: '/', textContent: 'Criar outra sala' }))); }
-function pararTudo() { pararTela(); pararCam(); replay.desligar(); estudio?.fechar(); estudio = null; malha?.fechar(); malha = null; pararTwitch?.(); audio?.fechar(); audio = null; for (const p of pessoas.values()) p.som?.remove(); pessoas.clear(); clearInterval(medidor); }
+function pararTudo() { $('dlgAjustes').close(); pararTela(); pararCam(); replay.desligar(); estudio?.fechar(); estudio = null; malha?.fechar(); malha = null; pararTwitch?.(); audio?.fechar(); audio = null; for (const p of pessoas.values()) p.som?.remove(); pessoas.clear(); clearInterval(medidor); }
 
 const RECEBE = {
   'bem-vindo'(m) {
     const novoEu = eu.id !== m.id; tentativas = 0; $('ligacao').textContent = ''; eu.id = m.id; eu.dono = m.dono; sessao = m.sessao;
-    if (novoEu) { malha?.fechar(); for (const p of [...pessoas.values()]) tiraPessoa(p.id); malha = criarMalha({ eu: m.id, ice: m.ice, voz: audio.voz, enviar: (para, dado) => envia({ t: 'sinal', para, dado }), aoStream: chegouStream, aoLigacao: mudouLigacao }); malha.setCam(eu.cam); malha.setTela(eu.tela, PERFIS[conf.perfil]); malha.setTeto(conf.teto); }
+    if (novoEu) { malha?.fechar(); for (const p of [...pessoas.values()]) tiraPessoa(p.id); malha = criarMalha({ eu: m.id, ice: m.ice, voz: audio.voz, enviar: (para, dado) => envia({ t: 'sinal', para, dado }), aoStream: chegouStream, aoLigacao: mudouLigacao }); malha.setCam(eu.cam, camQ().mbps); malha.setTela(eu.tela, PERFIS[conf.perfil]); malha.setTeto(conf.teto); }
     const vivos = new Set(m.pessoas.map(p => p.id)); for (const id of [...pessoas.keys()]) if (!vivos.has(id)) tiraPessoa(id);
     m.pessoas.forEach(p => poePessoa(p, !m.voltou)); $('chat').replaceChildren(); conversa = []; m.chat.forEach(poeChat);
     $('entrada').hidden = true; $('sala').hidden = false; $('nomeDaSala').textContent = m.sala.nome; document.title = m.sala.nome + ' | Andrômeda Gamer'; $('btTranca').hidden = !eu.dono;
@@ -130,9 +130,19 @@ async function mostrarTela() {
   } catch (e) { if (e.name !== 'NotAllowedError') aviso('Não foi possível capturar a tela: ' + e.message); }
 }
 function pararTela() { if (!eu.tela) return; const s = eu.tela; eu.tela = null; eu.soltaJogo?.(); malha?.setTela(null); s.getTracks().forEach(t => t.stop()); if (replay.de === s.id) desligaReplay(); estado(); redesenha(); }
+const CAMERAS = { leve: { w: 640, h: 360, mbps: 0.6 }, boa: { w: 1280, h: 720, mbps: 1.5 } };
+const camQ = () => CAMERAS[conf.camQ] || CAMERAS.leve;
+async function abrirCam() {
+  const q = camQ(), pede = id => navigator.mediaDevices.getUserMedia({ video: { ...(id ? { deviceId: { exact: id } } : {}), width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: 30 } } });
+  const s = await pede(conf.cam).catch(e => { if (conf.cam && ['OverconstrainedError', 'NotFoundError'].includes(e.name)) return pede(''); throw e; }); // a câmera escolhida foi desligada: usa a que houver
+  const t = s.getVideoTracks()[0]; for (const [k, v] of Object.entries(conf.camImg[t.getSettings().deviceId] || {})) await t.applyConstraints({ advanced: [{ [k]: v }] }).catch(() => {}); return s;
+}
+const erroCam = e => e.name === 'NotAllowedError' ? 'A câmera está bloqueada no navegador. Libere no cadeado do endereço.' : e.name === 'NotFoundError' ? 'Nenhuma câmera encontrada. Conecte uma e tente de novo.' : 'Não foi possível abrir a câmera. Veja se outro programa está usando.';
+function mostraCam(s) { eu.cam = s; s.getVideoTracks()[0].onended = () => { if (eu.cam === s) { pararCam(); aviso('A câmera foi desconectada.'); pintaTeste(); } }; estado(); malha.setCam(s, camQ().mbps); redesenha(); }
+let abrindoCam = false;
 async function ligarCam() {
-  if (eu.cam) return pararCam();
-  try { const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 30 } } }); eu.cam = s; estado(); malha.setCam(s); redesenha(); } catch { aviso('Não foi possível abrir a câmera. Veja se outro programa está usando ou se ela está bloqueada no navegador.'); }
+  if (eu.cam) return pararCam(); if (abrindoCam) return; abrindoCam = true;
+  try { const s = await abrirCam(); if (eu.id && malha && !eu.cam) mostraCam(s); else s.getTracks().forEach(t => t.stop()); } catch (e) { aviso(erroCam(e)); } finally { abrindoCam = false; }
 }
 function pararCam() { if (!eu.cam) return; const s = eu.cam; eu.cam = null; malha?.setCam(null); s.getTracks().forEach(t => t.stop()); estado(); redesenha(); }
 
@@ -155,7 +165,7 @@ function redesenha() {
   squad(); controles(); cenaDaLive();
 }
 function bloco(b) {
-  const v = el('video', { autoplay: true, playsInline: true, muted: b.eu }), n = el('div', { class: 'bloco' + (b.tela ? '' : ' cam') + (b.eu && !b.tela ? ' espelho' : '') });
+  const v = el('video', { autoplay: true, playsInline: true, muted: b.eu }), n = el('div', { class: 'bloco' + (b.tela ? '' : ' cam') + (b.eu && !b.tela && conf.espelho ? ' espelho' : '') });
   n.dataset.de = b.dono.id; n.style.setProperty('--luz', luzDe(b.dono.piloto)); const botao = (i, t, f) => el('button', { type: 'button', title: t, 'aria-label': t, onclick: f }, icone(i));
   n.append(v, el('div', { class: 'chama' }, rosto(b.dono.piloto), el('p'), el('button', { class: 'cheio', textContent: 'Assistir', onclick: () => assistir(b.dono, true) })),
     el('div', { class: 'pe' }, el('span', { class: 'quem' }, (b.eu ? 'Você' : b.dono.nick) + (b.tela ? '' : ' na câmera'), el('span', { class: 'numeros' })), el('span', { class: 'espaco' }),
@@ -247,8 +257,37 @@ $('btSalvar').onclick = async () => { const c = await replay.salvar(); if (!c) r
 $('selPerfil').append(...Object.entries(PERFIS).map(([k, p]) => new Option(p.nome, k))); const nomeTecla = c => c.replace(/^Key|^Digit/, '');
 $('btAjustes').onclick = async () => {
   const l = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput'); $('selMic').replaceChildren(...l.map((d, i) => new Option(d.label || 'Microfone ' + (i + 1), d.deviceId))); $('selMic').value = conf.mic;
-  $('sens').value = conf.sens; $('volSons').value = conf.volSons; $('selPerfil').value = conf.perfil; $('selTeto').value = conf.teto; $('btTecla').textContent = nomeTecla(conf.tecla); document.querySelector(`[name=modo][value=${conf.modo}]`).checked = true; $('dlgAjustes').showModal();
+  $('sens').value = conf.sens; $('volSons').value = conf.volSons; $('selPerfil').value = conf.perfil; $('selTeto').value = conf.teto; $('btTecla').textContent = nomeTecla(conf.tecla); document.querySelector(`[name=modo][value=${conf.modo}]`).checked = true; $('selCamQ').value = conf.camQ; $('camEspelho').checked = conf.espelho; await listaCams(); pintaTeste(); $('dlgAjustes').showModal();
 };
+// Câmera nos ajustes: o teste só abre quando a pessoa pede, fica neste aparelho e fecha junto com a janela.
+let teste = null, vezCam = 0;
+async function listaCams() {
+  const l = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'), atual = (eu.cam || teste)?.getVideoTracks()[0].getSettings().deviceId || conf.cam;
+  $('selCam').replaceChildren(...(l.length ? l.map((d, i) => new Option(d.label || 'Câmera ' + (i + 1), d.deviceId)) : [new Option('Nenhuma câmera encontrada', '')])); $('selCam').disabled = !l.length; $('selCam').value = l.some(d => d.deviceId === atual) ? atual : l[0]?.deviceId || '';
+}
+const IMAGEM = { brightness: 'Brilho', contrast: 'Contraste', saturation: 'Cor' };
+function pintaTeste() {
+  const s = eu.cam || teste, v = $('camPrevia'), t = s?.getVideoTracks()[0]; if (v.srcObject !== s) { v.srcObject = s; if (s) v.play().catch(() => {}); } v.hidden = !s; v.classList.toggle('espelho', conf.espelho);
+  $('camTexto').textContent = eu.cam ? 'Sua câmera está ligada: a squad está vendo esta imagem.' : teste ? 'Teste: só você está vendo.' : 'Veja como você aparece antes de mostrar para a squad.'; $('btTestaCam').hidden = !!eu.cam; $('btTestaCam').textContent = teste ? 'Parar teste' : 'Testar câmera';
+  const pode = t?.getCapabilities?.() || {}, tem = t?.getSettings() || {}, l = Object.entries(IMAGEM).filter(([k]) => pode[k]?.max > pode[k]?.min);
+  $('camImagem').hidden = !l.length; $('camImagem').replaceChildren(...l.map(([k, nome]) => { const i = el('input', { type: 'range', min: pode[k].min, max: pode[k].max, step: pode[k].step || 1, value: tem[k] }); i.oninput = () => { t.applyConstraints({ advanced: [{ [k]: +i.value }] }).catch(() => {}); conf.camImg[tem.deviceId] = { ...conf.camImg[tem.deviceId], [k]: +i.value }; salvaConf(); }; return el('label', {}, nome, i); }));
+}
+function fechaTeste() { vezCam++; teste?.getTracks().forEach(t => t.stop()); teste = null; }
+let trocando = false, denovo = false;
+async function trocaCam() { // reabre o que estiver aberto (câmera no ar ou teste) com a escolha nova; trocas rápidas em seguida viram uma só
+  if (trocando) { denovo = true; return; } const noAr = !!eu.cam; if (!noAr && !teste) return; trocando = true; let s = null, erro = null;
+  if (noAr) pararCam(); else fechaTeste(); // solta antes: muitas webcams não abrem duas vezes
+  do { denovo = false; erro = null; s?.getTracks().forEach(t => t.stop()); s = await abrirCam().catch(e => { erro = e; return null; }); } while (denovo);
+  trocando = false; if (erro) aviso(erroCam(erro)); else if (!eu.id || !malha || eu.cam || (!noAr && !$('dlgAjustes').open)) s.getTracks().forEach(t => t.stop()); else if (noAr) mostraCam(s); else teste = s;
+  await listaCams(); pintaTeste();
+}
+$('btTestaCam').onclick = async () => {
+  if (teste) { fechaTeste(); return pintaTeste(); } const vez = ++vezCam; $('btTestaCam').disabled = true;
+  try { const s = await abrirCam(); if (vez !== vezCam || !$('dlgAjustes').open) s.getTracks().forEach(t => t.stop()); else { teste = s; await listaCams(); pintaTeste(); } } catch (e) { $('camTexto').textContent = erroCam(e); } finally { $('btTestaCam').disabled = false; }
+};
+$('dlgAjustes').addEventListener('close', () => { fechaTeste(); pintaTeste(); });
+$('selCam').onchange = e => { conf.cam = e.target.value; salvaConf(); trocaCam(); }; $('selCamQ').onchange = e => { conf.camQ = e.target.value; salvaConf(); trocaCam(); };
+$('camEspelho').onchange = e => { conf.espelho = e.target.checked; salvaConf(); $('camPrevia').classList.toggle('espelho', conf.espelho); for (const n of document.querySelectorAll(`.bloco.cam[data-de="${eu.id}"]`)) n.classList.toggle('espelho', conf.espelho); };
 $('selMic').onchange = async e => { try { conf.mic = await audio.abrirMic(e.target.value); salvaConf(); } catch { aviso('Não foi possível abrir este microfone.'); } };
 document.querySelectorAll('[name=modo]').forEach(r => { r.onchange = () => { conf.modo = r.value; audio.config({ modo: r.value }); salvaConf(); }; });
 $('sens').oninput = e => { conf.sens = +e.target.value; audio.config({ sens: conf.sens }); salvaConf(); }; $('volSons').oninput = e => { conf.volSons = +e.target.value; audio.volumeSons(conf.volSons / 100); salvaConf(); };
