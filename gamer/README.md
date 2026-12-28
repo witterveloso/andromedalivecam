@@ -52,10 +52,10 @@ Nada do Live foi alterado. A conexão travada da câmera (`scripts/conexao-trava
 
 ### Arte 3D (Blender)
 
-Tudo é modelado por código em `arte/cena.py` (pilotos, hangar, base com o anel e controle) e montado em `.webp` por `arte/montar.py`. Para mudar uma cor ou peça, edite `PILOTOS` e gere de novo (cerca de 15 minutos em 4 processadores):
+Tudo é modelado por código e montado em `.webp` por `arte/montar.py`: os oito pilotos em `arte/elenco.py` (uma função por personagem), as ferramentas de escultura e os materiais em `arte/escultura.py`, e o hangar, a base com o anel e o controle em `arte/cena.py`. Para ver um rascunho de um piloto, use `cena.py /tmp/arte teste 3`. Para gerar tudo de novo:
 
 ```sh
-pip install bpy pillow
+pip install bpy pillow scikit-image
 for x in base hangar controle pilotos; do python gamer/arte/cena.py /tmp/arte $x; done
 python gamer/arte/montar.py /tmp/arte gamer/public
 ```

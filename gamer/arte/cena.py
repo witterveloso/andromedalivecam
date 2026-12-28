@@ -1,21 +1,10 @@
-"""Arte 3D do Andrômeda Gamer, modelada por código no Blender (Cycles). Gera as imagens de gamer/public/.
-Uso: pip install bpy pillow && python gamer/arte/cena.py SAIDA [pilotos|hangar|controle|teste] [filtro]"""
+"""Arte 3D do Andrômeda Gamer, modelada por código no Blender (Cycles). Gera as imagens de gamer/public/. Os pilotos ficam em elenco.py e a escultura em escultura.py.
+Uso: pip install bpy pillow scikit-image && python gamer/arte/cena.py SAIDA [pilotos|hangar|controle|teste] [filtro]"""
 import bpy, math, sys, os
 from mathutils import Vector
 
 SAIDA = sys.argv[1]; O_QUE = sys.argv[2] if len(sys.argv) > 2 else 'teste'; FILTRO = sys.argv[3] if len(sys.argv) > 3 else ''
 AZUL, ROXO, VERMELHO = (0.0, .30, 1.0), (.26, .0, 1.0), (1.0, .0, .03)
-# Oito pilotos: nome, cor do casco, cor do detalhe, cor da luz, forma do visor, peça de cima
-PILOTOS = [
-    ('nova',    (.80, .84, .95), (.01, .02, .06), (.0, .42, 1.),  'largo',  'antenas'),
-    ('quasar',  (.075, .012, .26), (.30, .02, .85), (.62, .12, 1.), 'vê',    'crista'),
-    ('titan',   (.46, .13, .01), (.03, .025, .02), (1., .42, .02), 'fenda',  'placas'),
-    ('vega',    (.72, .03, .25), (.92, .86, .95), (1., .16, .55),  'largo',  'orelhas'),
-    ('orion',   (.01, .035, .20), (.02, .32, .92), (.0, .85, 1.),   'mono',   'antenas'),
-    ('cometa',  (.50, .008, .015), (.85, .85, .9), (1., .06, .06), 'vê',     'barbatana'),
-    ('pulsar',  (.012, .19, .10), (.02, .03, .03), (.12, 1., .32), 'duplo',  'placas'),
-    ('eclipse', (.012, .012, .018), (.50, .33, .10), (1., .74, .28), 'fenda', 'chifres'),
-]
 
 def limpa():
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene
@@ -54,119 +43,6 @@ def area(loc, alvo, tam, cor, forca):
     d = bpy.data.lights.new('l', 'AREA'); d.size = tam; d.color = cor; d.energy = forca; o = bpy.data.objects.new('l', d); bpy.context.collection.objects.link(o); o.location = loc; o.rotation_euler = (Vector(alvo) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler(); return o
 def camera(loc, alvo, lente=70):
     d = bpy.data.cameras.new('c'); d.lens = lente; o = bpy.data.objects.new('c', d); bpy.context.collection.objects.link(o); o.location = loc; o.rotation_euler = (Vector(alvo) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler(); bpy.context.scene.camera = o; return o
-
-# ---- capacete: a superfície é uma função (ângulo, altura) → ponto. Casco, visor e frisos usam a mesma função, então encaixam.
-def raio(t, z):
-    """t = 0 na frente (−Y). z de −1 (queixo) a 1 (topo)."""
-    f = math.cos(t); lado = abs(math.sin(t)); topo = max(0., 1 - max(0., z) ** 2.5) ** .5; r = .98 * topo
-    if z < 0: r *= 1 - .27 * (-z) ** 1.6 * (1 - .45 * max(0, f) ** 2)       # afina para o pescoço, menos no queixo
-    x = r * math.sin(t) * (.90 - .03 * lado); y = -r * f * (1.10 if f > 0 else 1.06)
-    if f > .55 and z < -.12: y -= .17 * ((f - .55) / .45) ** 1.3 * min(1, (-z - .12) / .4)  # queixo projetado
-    return Vector((x, y, z * 1.02))
-def ponto(t, z, fora=0.):
-    e = .004; p = raio(t, z); n = (raio(t + e, z) - raio(t - e, z)).cross(raio(t, min(.995, z + e)) - raio(t, z - e))
-    return p + (n.normalized() * fora if n.length > 1e-9 else Vector((0, 0, fora)))
-def faixa(nome, contorno, m, pai, fora=.02, grosso=.05, nu=72, nv=18, chanfro=.012):
-    """Placa curva sobre o capacete. contorno(u 0..1) → (t, z baixo, z alto)."""
-    vs, fs = [], []
-    for i in range(nu + 1):
-        t, a, b = contorno(i / nu)
-        for j in range(nv + 1): vs.append(ponto(t, a + (b - a) * j / nv, fora))
-    for i in range(nu):
-        for j in range(nv): k = i * (nv + 1) + j; fs.append((k, k + nv + 1, k + nv + 2, k + 1))
-    o = malha(nome, vs, fs, m, pai=pai); s = o.modifiers.new('g', 'SOLIDIFY'); s.thickness = grosso; s.offset = -1
-    b = o.modifiers.new('b', 'BEVEL'); b.width = chanfro; b.segments = 3; b.limit_method = 'ANGLE'; b.angle_limit = math.radians(40); return o
-def tubo(nome, pts, r, m, pai, ciclo=False):
-    d = bpy.data.curves.new(nome, 'CURVE'); d.dimensions = '3D'; d.bevel_depth = r; d.bevel_resolution = 4; sp = d.splines.new('POLY'); sp.points.add(len(pts) - 1); sp.use_cyclic_u = ciclo
-    for q, p in zip(sp.points, pts): q.co = (*p, 1)
-    o = bpy.data.objects.new(nome, d); bpy.context.collection.objects.link(o); d.materials.append(m); o.parent = pai; return o
-
-def visor(forma):
-    """Meia largura do visor e as bordas (baixo, alto) em função de s = −1..1."""
-    if forma == 'largo': return 1.22, lambda s: (-.20 - .10 * (1 - s * s) + .12 * abs(s) ** 3, .40 - .10 * abs(s) ** 2.5)
-    if forma == 'vê':    return 1.28, lambda s: (-.30 + .36 * abs(s) ** 1.1, .20 + .24 * abs(s) ** 1.2 - .10 * abs(s) ** 6)
-    if forma == 'fenda': return 1.18, lambda s: (.02 + .05 * abs(s), .235 + .05 * abs(s))
-    if forma == 'mono':  return 1.05, lambda s: (-.16 + .10 * s * s, .36 - .06 * s * s)
-    return 1.15, lambda s: (-.02 - .16 * min(1, abs(s) * 2.2) * (1 - abs(s) ** 4), .32 - .04 * abs(s))  # duplo
-
-def capacete(i):
-    nome, casco, det, luz, forma, topo = PILOTOS[i]
-    pai = bpy.data.objects.new('capacete', None); bpy.context.collection.objects.link(pai)
-    M = mat('casco', casco, .35, .30, 1.); D = mat('det', det, .55, .34, .5); E = mat('escuro', (.012, .014, .022), .4, .5); L = mat('luz', luz, luz=2.6); A = mat('aco', (.55, .58, .66), 1., .25)
-    V = mat('visor', tuple(c * .05 + .004 for c in luz), .75, .07, 1.)
-    # casco
-    vs, fs, nt, nz = [], [], 128, 64
-    for a in range(nt):
-        for b in range(nz + 1): z = -.80 + 1.798 * (b / nz) ** .8; vs.append(ponto(2 * math.pi * a / nt, min(.9985, z)))
-    for a in range(nt):
-        for b in range(nz): p, q = a * (nz + 1) + b, ((a + 1) % nt) * (nz + 1) + b; fs.append((p, q, q + 1, p + 1))
-    fs.append(tuple(a * (nz + 1) + nz for a in range(nt))); malha('casco', vs, fs, M, pai=pai)
-    # visor, moldura escura e friso de luz
-    w, bordas = visor(forma)
-    def cont(folga, extra=0.):
-        def f(u): s = 2 * u - 1; a, b = bordas(s); return s * (w + extra), a - folga, b + folga
-        return f
-    faixa('moldura', cont(.075, .10), E, pai, .030, .06); faixa('visor', cont(0), V, pai, .062, .05, chanfro=.02)
-    N = 80; alto = [ponto((2 * k / N - 1) * (w + .035), bordas(2 * k / N - 1)[1] + .034, .040) for k in range(N + 1)]; baixo = [ponto((2 * k / N - 1) * (w + .035), bordas(2 * k / N - 1)[0] - .034, .040) for k in range(N + 1)]
-    tubo('friso', (alto + baixo[::-1]) if forma in ('fenda', 'duplo') else baixo, .0135, L, pai, ciclo=forma in ('fenda', 'duplo'))
-    if forma == 'mono':   # olho único
-        c = ponto(0, .10, .07); rot = (math.pi / 2, 0, 0); cil(c, .17, .06, E, rot, pai=pai, chanfro=.012); toro(c + Vector((0, -.03, 0)), .125, .018, L, rot, pai=pai); cil(c + Vector((0, -.03, 0)), .055, .03, L, rot, pai=pai)
-    if forma == 'largo':  # olhos de luz atrás do visor
-        def olho(s, dentro, fora): return lambda u: (s * .43 + (u - .5) * .36, .10 - .085 * max(0, 1 - (2 * u - 1) ** 4) ** .5 + dentro * s * (u - .5), .10 + .085 * max(0, 1 - (2 * u - 1) ** 4) ** .5 + fora * s * (u - .5))
-        for s in (-1, 1): faixa('olho', olho(s, .0, .10 if nome == 'nova' else -.06), L, pai, .068, .01, 32, 4, .002)
-    if forma == 'vê':
-        for s in (-1, 1): faixa('olho', lambda u, s=s: (s * (.20 + .46 * u), .015 + .17 * u, .055 + .20 * u + .05 * math.sin(math.pi * u)), L, pai, .068, .01, 20, 3, .003) if s > 0 else faixa('olho', lambda u: (-(.66 - .46 * u), .185 - .17 * u, .255 - .20 * u + .05 * math.sin(math.pi * u)), L, pai, .068, .01, 20, 3, .003)
-    if forma == 'fenda': faixa('olho', lambda u: ((u - .5) * 1.5, .115, .165), L, pai, .068, .01, 48, 3, .003)
-    if forma == 'duplo':
-        for s in (-1, 1):
-            c = ponto(s * .44, .12, .055); n = (ponto(s * .44, .12, .2) - c).normalized(); r = n.to_track_quat('Z', 'Y').to_euler(); cil(c, .19, .07, E, r, pai=pai, chanfro=.012); toro(c + n * .035, .145, .017, L, r, pai=pai); cil(c + n * .03, .10, .03, V, r, pai=pai)
-    # queixeira com respiros
-    faixa('queixo', lambda u: ((2 * u - 1) * .62, -.735, -.47 - .05 * abs(2 * u - 1) + .02), D, pai, .035, .06, 48, 10)
-    for k in range(-2, 3): faixa('respiro', lambda u, k=k: (k * .15 + (u - .5) * .075, -.665 + .012 * abs(k), -.545 - .012 * abs(k)), E if k else L, pai, .046, .02, 6, 6, .006)
-    # faixa central, linhas de painel e placas do lado
-    faixa('faixa', lambda u: ((u - .5) * .30, .52, .93), D, pai, .014, .03, 14, 24, .008)
-    for s in (-1, 1):
-        faixa('lateral', lambda u, s=s: (s * 1.52 + (u - .5) * .62, -.62 + .12 * abs(u - .5), -.30), D, pai, .022, .04, 24, 10)
-        tubo('risco', [ponto(s * (.42 + .9 * k / 30), .66 - .10 * k / 30, .006) for k in range(31)], .008, E, pai)
-        tubo('risco', [ponto(s * (1.75 + .9 * k / 30), .30 - .2 * k / 30, .006) for k in range(31)], .008, E, pai)
-        # fone: o que diz "gamer"
-        rot = (0, s * math.pi / 2, 0); x = s * .90
-        cil((x, .03, .02), .345, .16, E, rot, v=64, pai=pai, chanfro=.03); cil((x + s * .085, .03, .02), .285, .10, M, rot, v=64, pai=pai, chanfro=.025); toro((x + s * .125, .03, .02), .215, .017, L, rot, pai=pai); cil((x + s * .13, .03, .02), .165, .05, D, rot, v=6, pai=pai, chanfro=.012); cil((x + s * .16, .03, .02), .06, .03, A, rot, pai=pai, chanfro=.006)
-    # haste do microfone
-    base = Vector((-1.02, -.02, -.20)); tubo('haste', [base + Vector((.0 + .30 * k ** 2, -.98 * k, -.42 * k ** .8)) for k in [j / 24 for j in range(25)]], .022, A, pai); fim = base + Vector((.30, -.98, -.42)); cil(fim, .055, .17, E, (0, math.pi / 2, .35), pai=pai, chanfro=.02); toro(fim, .056, .009, L, (0, math.pi / 2, .35), pai=pai)
-    # peça de cima
-    if topo == 'antenas':
-        for s in (-1, 1): cil((s * .93, .16, .52), .040, .62, E, (-.20, s * .10, 0), r2=.018, pai=pai, chanfro=.006); cil((s * .962, .225, .845), .028, .09, L, (-.20, s * .10, 0), pai=pai, chanfro=.01)
-    if topo in ('crista', 'barbatana'):
-        alto = .34 if topo == 'crista' else .24; vs, fs, n = [], [], 40
-        for k in range(n + 1):
-            a = -.55 + 2.35 * k / n if topo == 'crista' else -.15 + 1.75 * k / n; b = Vector((0, math.sin(a) * 1.02, math.cos(a) * 1.0)); h = alto * math.sin(math.pi * min(1, (k / n) ** .75)) * (1 + .35 * k / n); e = .055 * (1 - .4 * k / n)
-            for sx, hh in ((-e, 0), (-e * .35, h), (e * .35, h), (e, 0)): vs.append((sx, *(b * (.97 + hh))[1:]))
-        for k in range(n):
-            for j in range(3): p = k * 4 + j; fs.append((p, p + 1, p + 5, p + 4))
-        malha('crista', vs, fs, D if topo == 'crista' else M, pai=pai, chanfro=.01)
-        if topo == 'crista': tubo('friso2', [Vector(vs[k * 4 + 1]).lerp(Vector(vs[k * 4 + 2]), .5) * 1.004 for k in range(2, n - 1)], .016, L, pai)
-        else:
-            for s in (-1, 1): faixa('asa', lambda u, s=s: (s * 2.2 + (u - .5) * .5, .25, .62), D, pai, .03, .05, 20, 12)
-    if topo == 'placas':
-        for s in (-1, 1): faixa('placa', lambda u, s=s: (s * (.95 + .95 * u) if s > 0 else -(1.90 - .95 * u), .46, .80), D, pai, .055, .08, 30, 14, .02)
-        cubo((0, .10, 1.06), (.34, .62, .12), D, pai=pai, chanfro=.035); cubo((0, -.17, 1.075), (.20, .10, .07), L, pai=pai, chanfro=.015)
-    if topo == 'orelhas':
-        for s in (-1, 1):
-            for esc, m, dy in ((1., M, 0), (.62, L, -.075)):
-                q = Vector((s * .52, -.02 + dy, .74)); vs = [q + Vector(v) * esc for v in ((-.27, -.09, 0), (.27, -.09, -.02), (.22, .16, 0), (-.22, .16, 0), (s * .20, .06, .58))]; malha('orelha', vs, [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (3, 2, 1, 0)], m, pai=pai, chanfro=.035 if esc == 1 else .008)
-    if topo == 'chifres':
-        for s in (-1, 1):
-            vs, fs, n, g = [], [], 28, 14
-            for k in range(n + 1):
-                a = k / n; c = Vector((s * (.66 + .52 * math.sin(a * 1.7)), -.12 - .30 * a * a, .62 + .78 * a ** 1.3)); r = .15 * (1 - a) ** .8 + .004
-                for j in range(g): b = 2 * math.pi * j / g; vs.append(c + Vector((math.cos(b) * r * .9, math.sin(b) * r, -s * math.cos(b) * r * .35)))
-            for k in range(n):
-                for j in range(g): p, q = k * g + j, k * g + (j + 1) % g; fs.append((p, q, q + g, p + g))
-            malha('chifre', vs, fs, D, pai=pai); toro((s * .69, -.12, .67), .135, .02, L, (0, s * .5, 0), pai=pai)
-    # gola
-    cil((0, .03, -.86), .80, .16, E, v=64, pai=pai, chanfro=.03); toro((0, .03, -.90), .79, .022, L, pai=pai)
-    return pai
 
 def luzes(luz):
     area((-3.2, -4.2, 3.6), (0, 0, 0), 3.2, (.86, .92, 1.), 420); area((3.8, -1.2, 1.2), (0, 0, 0), 1.4, tuple(.25 + .75 * c for c in luz), 330); area((-3.4, 2.6, 1.8), (0, 0, .2), 1.6, AZUL, 620); area((3.0, 3.0, 2.6), (0, 0, .2), 1.6, ROXO, 800); area((0, -3.4, -2.4), (0, 0, -.2), 2., (.3, .4, 1.), 60)
@@ -234,12 +110,15 @@ GIROS = [-40, -30, -20, -10, 0, 10, 20, 30, 40]
 if __name__ == '__main__':
     os.makedirs(SAIDA, exist_ok=True)
     if O_QUE in ('teste', 'pilotos'):
-        for i, p in enumerate(PILOTOS):
+        import elenco, escultura
+        for i, luz in enumerate(elenco.LUZ):
             if FILTRO and str(i) not in FILTRO.split(','): continue
-            limpa(); o = capacete(i); luzes(p[3]); camera((0, -7.2, .55), (0, 0, .16), 86)
-            if O_QUE == 'teste': o.rotation_euler.z = math.radians(-24); grava('t%d' % i, 360, 360, 24)
+            if O_QUE == 'pilotos': escultura.VOX = .010
+            limpa(); cabeca, corpo = elenco.monta(i); luzes(luz); camera((0, -7.2, .55), (0, 0, .16), 86)
+            def vira(g): cabeca.rotation_euler.z = math.radians(g); corpo.rotation_euler.z = math.radians(g * .5)  # o corpo acompanha a cabeça pela metade
+            if O_QUE == 'teste': vira(-22); grava('t%d' % i, 480, 480, 20)
             else:
-                for k, g in enumerate(GIROS): o.rotation_euler = (math.radians(0), 0, math.radians(g)); grava('p%d-%d' % (i, k), 560, 560, 72)
+                for k, g in enumerate(GIROS): vira(g); grava('p%d-%d' % (i, k), 560, 560, 72)
     if O_QUE == 'base':
         limpa(); base(); luzes((.2, .5, 1.)); camera((0, -7.2, .55), (0, 0, .16), 43); s = bpy.context.scene
         # o aro passa atrás e na frente do piloto: duas imagens, cortadas pelo plano do piloto

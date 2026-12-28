@@ -11,3 +11,4 @@ licenca-privada.pem
 dist/
 dados/
 cloud/compose.override.yaml
+__pycache__/
