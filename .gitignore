@@ -10,3 +10,4 @@ licenca.txt
 licenca-privada.pem
 dist/
 dados/
+cloud/compose.override.yaml
