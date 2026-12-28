@@ -2,10 +2,11 @@
  * Replay: guarda na memória o último trecho da tela escolhida, com a voz da squad. Dois gravadores se revezam a cada 30 s, então há
  * sempre um arquivo completo com os últimos 30 a 60 segundos (cortar um arquivo no meio perderia o quadro-chave do começo).
  *
- * Conferência: com o computador muito ocupado, o gravador do Chromium às vezes entrega um arquivo só com som, sem avisar (visto uma
- * vez em teste). Por isso cada gravação é aberta depois de 2 s; sem imagem, ela recomeça no formato seguinte.
+ * Conferência: se a imagem não chega ao gravador, ele não avisa: não entrega nada até parar, ou entrega só som. Por isso cada gravação é
+ * aberta depois de 2 s; sem imagem, ela recomeça no formato seguinte.
  */
-const TIPOS = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.640028,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus'];
+// avc3: a qualidade da tela muda durante o jogo, e em avc1 a troca de resolução corrompe o resto do vídeo (avc1 só onde não há outro).
+const TIPOS = ['video/mp4;codecs=avc3.640028,mp4a.40.2', 'video/mp4;codecs=avc3.640028,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.640028,opus'];
 export function temImagem(blob) {
   return new Promise(ok => {
     const v = document.createElement('video'), url = URL.createObjectURL(blob), fim = r => { clearTimeout(t); v.removeAttribute('src'); URL.revokeObjectURL(url); ok(r); }, t = setTimeout(() => fim(false), 4000);
@@ -18,8 +19,9 @@ export function criarReplay({ passo = 30000, confere = 2000 } = {}) {
   function novo() {
     const g = { partes: [], em: Date.now(), tipo: tipos[0] }; g.r = new MediaRecorder(faixas, { mimeType: g.tipo, videoBitsPerSecond: 8e6 });
     g.r.ondataavailable = e => { if (e.data.size) g.partes.push(e.data); }; g.r.start(500);
-    setTimeout(async () => {
-      if (!rodando.includes(g) || !g.partes.length || await temImagem(arquivo(g)) || !rodando.includes(g)) return;
+    let esperas = 0; setTimeout(async function ver() {
+      if (!rodando.includes(g) || (g.partes.length && await temImagem(arquivo(g))) || !rodando.includes(g)) return;
+      if (esperas++ < 4) return setTimeout(ver, 500); // o primeiro pedaço pode demorar ou vir com 1 byte: só troca se a imagem faltar por mais 2 s
       if (tipos.length > 1) tipos.shift(); para(g); rodando[rodando.indexOf(g)] = novo();
     }, confere);
     return g;

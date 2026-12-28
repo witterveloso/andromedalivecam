@@ -26,12 +26,9 @@ export function criarMalha({ eu, ice, voz, enviar, aoStream, aoLigacao }) {
   function par(id, inicia = false) {
     if (pares.has(id)) return pares.get(id);
     const pc = new RTCPeerConnection({ iceServers: ice, bundlePolicy: 'max-bundle' });
-    const p = { id, pc, gentil: eu < id, oferecendo: false, ignorar: false, aberto: false, fila: Promise.resolve(), tela: [], cam: null, assiste: false };
+    const p = { id, pc, gentil: eu < id, oferecendo: false, vezDele: false, pediu: false, adiada: false, aberto: false, fila: Promise.resolve(), tela: [], cam: null, assiste: false };
     pares.set(id, p);
-    pc.onnegotiationneeded = async () => {
-      try { p.oferecendo = true; await pc.setLocalDescription(); enviar(id, { sdp: pc.localDescription }); }
-      catch (e) { console.warn('negociação', e); } finally { p.oferecendo = false; }
-    };
+    pc.onnegotiationneeded = () => p.gentil ? enviar(id, { vez: 'peco' }) : ofertar(p);
     pc.onicecandidate = e => { if (e.candidate) enviar(id, { ice: e.candidate }); };
     pc.ontrack = e => { const s = e.streams[0]; if (!s) return; if (e.track.kind === 'video') e.receiver.jitterBufferTarget = 0; aoStream(id, s, e.track); }; // vídeo de jogo: menor atraso possível
     pc.onconnectionstatechange = () => { aoLigacao(id, pc.connectionState); if (pc.connectionState === 'failed') pc.restartIce(); };
@@ -39,16 +36,29 @@ export function criarMalha({ eu, ice, voz, enviar, aoStream, aoLigacao }) {
     return p;
   }
   function abrir(p) { if (p.aberto) return; p.aberto = true; for (const t of voz.getAudioTracks()) p.pc.addTrack(t, voz); if (cam) p.cam = poeCam(p); }
-  // "Negociação perfeita": se os dois oferecem ao mesmo tempo, o lado gentil cede.
+  // As ofertas nunca se cruzam. Se os dois oferecem juntos (duas câmeras ligadas no mesmo instante), o navegador desfaz uma delas e a
+  // tela que já estava passando congela para quem assiste, sem nenhum erro (visto em teste). Por isso o lado gentil pede a vez, e o
+  // outro só a entrega quando não tem oferta em curso, segurando as próprias até responder.
+  async function ofertar(p) {
+    if (p.vezDele || p.oferecendo || p.pc.signalingState !== 'stable') { p.adiada = true; return; }
+    try { p.adiada = false; p.oferecendo = true; await p.pc.setLocalDescription(); enviar(p.id, { sdp: p.pc.localDescription }); }
+    catch (e) { p.oferecendo = false; if (p.gentil) enviar(p.id, { vez: 'passo' }); console.warn('negociação', e); }
+  }
+  function passarVez(p) {
+    if (p.gentil || p.vezDele || p.oferecendo || p.pc.signalingState !== 'stable') return;
+    if (p.pediu) { p.pediu = false; p.vezDele = true; enviar(p.id, { vez: 'sua' }); } else if (p.adiada) ofertar(p);
+  }
   function sinal(id, dado) {
     const p = par(id), pc = p.pc;
     p.fila = p.fila.then(async () => {
-      if (dado.sdp) {
-        const choque = dado.sdp.type === 'offer' && (p.oferecendo || pc.signalingState !== 'stable');
-        p.ignorar = !p.gentil && choque; if (p.ignorar) return;
+      if (dado.vez === 'peco') { p.pediu = true; passarVez(p); }
+      else if (dado.vez === 'sua') await ofertar(p);
+      else if (dado.vez === 'passo') { p.vezDele = false; passarVez(p); }
+      else if (dado.sdp) {
         await pc.setRemoteDescription(p.assiste ? { type: dado.sdp.type, sdp: largada(dado.sdp.sdp, Math.round(Math.min(perfil.mbps, teto / publico().length) * 600)) } : dado.sdp);
-        if (dado.sdp.type === 'offer') { abrir(p); await pc.setLocalDescription(); enviar(id, { sdp: pc.localDescription }); }
-      } else if (dado.ice) try { await pc.addIceCandidate(dado.ice); } catch (e) { if (!p.ignorar) throw e; }
+        if (dado.sdp.type === 'offer') { p.vezDele = false; abrir(p); await pc.setLocalDescription(); enviar(id, { sdp: pc.localDescription }); } else p.oferecendo = false;
+        passarVez(p);
+      } else if (dado.ice) await pc.addIceCandidate(dado.ice);
     }).catch(e => console.warn('sinal', e));
   }
   function preferir(pc, sender) { const t = pc.getTransceivers().find(x => x.sender === sender); try { if (codecs.length) t?.setCodecPreferences(codecs); } catch { /* fica na ordem do navegador */ } }
