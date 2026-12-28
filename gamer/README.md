@@ -21,6 +21,8 @@ Use Chrome ou Edge. Para testar com amigos em outros computadores é preciso HTT
 | Ir ao vivo | Twitch Stream Together, OBS | Quatro cenas (jogo e câmeras, telas da squad, só câmeras, já volto) em 1080p60, para até 4 plataformas ao mesmo tempo |
 | Chat da Twitch na sala | Extensões de chat | Lê o chat do canal sem login e mostra na sala e na live |
 | Replay | Discord Clips, Steam | Guarda os últimos 30 a 60 s em memória; Salvar jogada baixa o vídeo |
+| Pilotos 3D e lobby | Lobbies de jogos | Cada jogador escolhe um de oito pilotos. Ele aparece no lobby, no chat e na live, no lugar de quem está sem câmera, e reage à voz |
+| Atalhos | Jogos | M microfone, D ouvir, T tela, C câmera, S sons, R replay, J salvar jogada (com a página em foco) |
 | Prontos?, fila, enquete, reações, sons | Lobby de jogos, Twitch | Confirmação de 30 s, fila para jogar, votação, seis sons próprios |
 | Moderação | Discord | O dono (quem criou a sala, naquele navegador) tranca a sala e tira jogadores |
 
@@ -46,6 +48,17 @@ Nada do Live foi alterado. A conexão travada da câmera (`scripts/conexao-trava
 | `public/audio.js`, `porta-voz.js` | Microfone, abertura por voz, sons, mixagens da live e do replay |
 | `public/estudio.js`, `estudio-worker.js` | Cena da live, montada fora da página para não parar com o jogo em tela cheia |
 | `public/replay.js`, `twitch-chat.js`, `app.js` | Replay, chat da Twitch, interface |
+| `public/pilotos.js` | Os oito pilotos e a vitrine da entrada |
+
+### Arte 3D (Blender)
+
+Tudo é modelado por código em `arte/cena.py` (pilotos, hangar, base com o anel e controle) e montado em `.webp` por `arte/montar.py`. Para mudar uma cor ou peça, edite `PILOTOS` e gere de novo (cerca de 15 minutos em 4 processadores):
+
+```sh
+pip install bpy pillow
+for x in base hangar controle pilotos; do python gamer/arte/cena.py /tmp/arte $x; done
+python gamer/arte/montar.py /tmp/arte gamer/public
+```
 
 Testes: `node --test test/gamer.test.cjs` e `node test/gamer-e2e.cjs` (precisa do Playwright).
 

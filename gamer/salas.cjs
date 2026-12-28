@@ -8,6 +8,7 @@
 const crypto = require('node:crypto'), fs = require('node:fs'), path = require('node:path');
 
 const MAX_PESSOAS = 8;          // malha direta: cada um envia a própria voz a todos; acima disso é preciso um servidor de mídia
+const PILOTOS = 8, piloto = v => (Number.isInteger(v) && v >= 0 && v < PILOTOS ? v : 0); // personagens da página (public/pilotos.js)
 const MAX_SALAS = 5000, VOLTA_MS = 15000, PRONTO_MS = 30000, SALA_DIAS = 90;
 const SONS = ['buzina', 'vitoria', 'derrota', 'tambor', 'moeda', 'alerta'];
 const REACOES = ['🔥', '😂', '👏', '😱', '❤️', 'GG'];
@@ -59,7 +60,7 @@ function createSalas({ arquivo = null, agora = Date.now, voltaMs = VOLTA_MS, pro
     else if (m.t === 'sinal' && p.espera.length < 200) p.espera.push(m); // caiu por instantes: a negociação não pode perder mensagens
   };
   const todos = (s, m, menos) => { for (const p of s.pessoas.values()) if (p !== menos) manda(p, m); };
-  const publica = p => ({ id: p.id, nick: p.nick, dono: p.dono, fora: !p.ws, ...p.estado });
+  const publica = p => ({ id: p.id, nick: p.nick, piloto: p.piloto, dono: p.dono, fora: !p.ws, ...p.estado });
   const jogo = s => ({ t: 'jogo', fila: s.fila, enquete: s.enquete && { id: s.enquete.id, de: s.enquete.de, pergunta: s.enquete.pergunta, opcoes: s.enquete.opcoes, votos: s.enquete.opcoes.map((_, i) => [...s.enquete.votos.values()].filter(v => v === i).length), aberta: s.enquete.aberta },
     pronto: s.pronto && { de: s.pronto.de, sim: [...s.pronto.sim], falta: Math.max(0, s.pronto.fim - agora()), fechado: s.pronto.fechado }, trancada: s.trancada, aoVivo: s.aoVivo });
   const avisa = (s, texto) => fala(s, { de: null, nick: null, texto });
@@ -78,7 +79,7 @@ function createSalas({ arquivo = null, agora = Date.now, voltaMs = VOLTA_MS, pro
     if (!dono && s.barrados.has(aparelho)) return { erro: 'barrado', texto: 'O dono da sala tirou você desta sala.' };
     if (!dono && s.trancada) return { erro: 'trancada', texto: 'A sala está trancada. Peça para o dono abrir.' };
     if (s.pessoas.size >= MAX_PESSOAS) return { erro: 'cheia', texto: 'A sala está cheia (' + MAX_PESSOAS + ' jogadores).' };
-    const p = { id: codigo(8), sessao: crypto.randomBytes(24).toString('hex'), nick: limpo(m.nick, 20) || 'Jogador', dono, aparelho, ws, espera: [], timer: null, folego: 30, em: agora(),
+    const p = { id: codigo(8), sessao: crypto.randomBytes(24).toString('hex'), nick: limpo(m.nick, 20) || 'Jogador', piloto: piloto(m.piloto), dono, aparelho, ws, espera: [], timer: null, folego: 30, em: agora(),
       estado: { mudo: false, surdo: false, tela: null, cam: null, voz: false } };
     s.pessoas.set(p.id, p); s.uso = agora(); guardar();
     boasVindas(s, p, false); todos(s, { t: 'pessoa', pessoa: publica(p), nova: true }, p); avisa(s, p.nick + ' entrou');
@@ -123,8 +124,9 @@ function createSalas({ arquivo = null, agora = Date.now, voltaMs = VOLTA_MS, pro
         p.estado = { mudo: !!m.mudo, surdo: !!m.surdo, tela: id(m.tela), cam: id(m.cam), voz: !!m.voz && !m.mudo };
         todos(s, { t: 'pessoa', pessoa: publica(p) }, p); return;
       }
+      case 'piloto': p.piloto = piloto(m.i); todos(s, { t: 'pessoa', pessoa: publica(p) }, p); return;
       case 'voz': p.estado.voz = !!m.on; todos(s, { t: 'voz', id: p.id, on: p.estado.voz }, p); return;
-      case 'chat': { const texto = limpo(m.texto, 500); if (texto) fala(s, { de: p.id, nick: p.nick, texto }); return; }
+      case 'chat': { const texto = limpo(m.texto, 500); if (texto) fala(s, { de: p.id, nick: p.nick, piloto: p.piloto, texto }); return; }
       case 'reacao': if (REACOES.includes(m.e)) todos(s, { t: 'reacao', de: p.id, e: m.e }); return;
       case 'som': if (SONS.includes(m.n) && agora() - (s.somEm || 0) > 700) { s.somEm = agora(); todos(s, { t: 'som', de: p.id, n: m.n }); } return;
       case 'enquete': {

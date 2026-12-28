@@ -21,6 +21,12 @@ test('gamer: entra, conversa, sinaliza só para o destinatário e respeita o lim
   for (let i = 0; i < 5; i++) await jogador(g, s.id, 'J' + i); assert.equal((await jogador(g, s.id, 'Nono')).oi.motivo, 'cheia');
   assert.ok(!JSON.stringify(c.rec).includes(a.sessao), 'a sessão de um jogador nunca chega a outro');
 }));
+test('gamer: piloto de cada jogador chega à squad, muda na sala e valor inválido vira o primeiro', com({}, async g => {
+  const s = await novaSala(g), a = await jogador(g, s.id, 'Ana', { piloto: 5 }), b = await jogador(g, s.id, 'Beto', { piloto: '<x>' }); assert.equal(b.oi.pessoas[0].piloto, 5); assert.equal((await a.um('pessoa')).pessoa.piloto, 0);
+  b.diz({ t: 'piloto', i: 7 }); await a.um('pessoa', m => m.pessoa.piloto === 7); b.diz({ t: 'chat', texto: 'oi' }); assert.equal((await a.um('chat', m => m.nick)).piloto, 7); b.diz({ t: 'piloto', i: 99 }); await a.um('pessoa', m => m.pessoa.piloto === 0);
+  const pub = path.join(__dirname, '..', 'gamer', 'public'), { PILOTOS } = await import('data:text/javascript,' + encodeURIComponent(fs.readFileSync(path.join(pub, 'pilotos.js'), 'utf8'))); assert.equal(PILOTOS.length, 8);
+  for (const f of ['hangar', 'base', 'aro', 'controle', 'pilotos', ...PILOTOS.map(p => 'piloto-' + p.i)]) { const r = await fetch(g.url + '/g/' + f + '.webp'); assert.equal(r.headers.get('content-type'), 'image/webp', f); assert.ok((await r.arrayBuffer()).byteLength < 400000, f + ' leve o bastante para o celular'); }
+}));
 test('gamer: só o dono tranca e expulsa; expulso e estranho não entram', com({}, async g => {
   const s = await novaSala(g), a = await jogador(g, s.id, 'Ana', { dono: s.dono }), b = await jogador(g, s.id, 'Beto');
   b.diz({ t: 'expulsar', para: a.id }); b.diz({ t: 'trancar', on: true }); await espera(80); assert.ok(!a.rec.some(m => m.t === 'fora')); assert.equal((await b.um('jogo')).trancada, false);

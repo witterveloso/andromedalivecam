@@ -4,6 +4,7 @@ import { criarMalha, PERFIS } from '/g/malha.js';
 import { criarReplay } from '/g/replay.js';
 import { criarEstudio, suporta } from '/g/estudio.js';
 import { lerTwitch } from '/g/twitch-chat.js';
+import { PILOTOS, luzDe, rosto, criarVitrine } from '/g/pilotos.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...filhos) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (k === 'class') e.className = v; else if (k.startsWith('on')) e[k] = v; else if (k in e) e[k] = v; else e.setAttribute(k, v); e.append(...filhos.filter(f => f != null)); return e; };
@@ -18,7 +19,7 @@ const conf = { modo: 'voz', tecla: 'KeyV', sens: 60, volSons: 50, perfil: 'full'
 const salvaConf = () => guarda.por('conf', conf);
 let salaId = /^\/s\/([a-z0-9]{10})$/.exec(location.pathname)?.[1] || null;
 
-const eu = { id: null, nick: guarda.ler('nick', ''), dono: false, mudo: false, surdo: false, tela: null, cam: null, voz: false };
+const eu = { id: null, nick: guarda.ler('nick', ''), piloto: guarda.ler('piloto', Math.floor(Math.random() * PILOTOS.length)), dono: false, mudo: false, surdo: false, tela: null, cam: null, voz: false };
 const pessoas = new Map(); // id → {id, nick, dono, tela, cam, mudo, surdo, voz, streams:Map, assistindo, volume, som, soltar:[]}
 let ws = null, sessao = null, saindo = false, tentativas = 0, audio = null, malha = null, jogo = {}, foco = null, pendentes = [];
 const replay = criarReplay(); let estudio = null, cenaAtual = 'jogo', conversa = [], pararTwitch = null, destinosVivos = new Map();
@@ -26,6 +27,11 @@ const envia = m => { const t = JSON.stringify(m); if (ws?.readyState === 1 && eu
 const nomeDe = id => id === eu.id ? eu.nick : pessoas.get(id)?.nick || 'Jogador';
 
 /* ---------- entrada ---------- */
+const vitrine = criarVitrine($('palcoPiloto'));
+function listaPilotos(nome, aoEscolher) { return PILOTOS.map(p => { const r = el('input', { type: 'radio', name: nome, value: p.i, checked: p.i === eu.piloto, 'aria-label': p.nome }); r.onchange = () => aoEscolher(p.i); const l = el('label', { title: p.nome }, r, rosto(p.i)); l.style.setProperty('--luz', p.luz); return l; }); }
+function escolhe(i) { eu.piloto = i; guarda.por('piloto', i); vitrine(i); $('nomePiloto').textContent = PILOTOS[i].nome; $('escolha').style.setProperty('--luz', luzDe(i)); }
+if (!PILOTOS[eu.piloto]) eu.piloto = 0; $('listaPilotos').append(...listaPilotos('piloto', escolhe)); escolhe(eu.piloto);
+
 async function prepararEntrada() {
   $('nick').value = eu.nick; const cfg = await fetch('/api/config').then(r => r.json()).catch(() => ({}));
   if (!cfg.lives) $('btVivo').hidden = true;
@@ -56,7 +62,7 @@ $('formEntrar').onsubmit = async ev => {
 /* ---------- ligação com a sala ---------- */
 function conectar() {
   const w = ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws');
-  w.onopen = () => w.send(JSON.stringify({ t: 'entrar', sala: salaId, nick: eu.nick, dono: guarda.ler('salas', {})[salaId]?.dono, sessao, aparelho }));
+  w.onopen = () => w.send(JSON.stringify({ t: 'entrar', sala: salaId, nick: eu.nick, piloto: eu.piloto, dono: guarda.ler('salas', {})[salaId]?.dono, sessao, aparelho }));
   w.onmessage = e => { if (w === ws) recebe(JSON.parse(e.data)); };
   w.onclose = () => {
     if (w !== ws || saindo) return; if (!eu.id) { $('btEntrar').disabled = false; if (!$('erroEntrar').textContent) $('erroEntrar').textContent = 'Sem resposta do servidor. Tente de novo.'; return; }
@@ -64,7 +70,7 @@ function conectar() {
   };
 }
 function encerra(texto) { saindo = true; ws?.close(); pararTudo(); alertaFinal(texto); }
-function alertaFinal(texto) { $('sala').hidden = true; $('estudio').hidden = true; $('entrada').hidden = false; $('formEntrar').hidden = true; $('titulo').textContent = 'Você saiu da sala'; $('sub').textContent = texto; $('recentes').hidden = false; $('recentes').querySelector('h2').textContent = 'Para onde agora?'; $('recentes').querySelector('ul').replaceChildren(el('li', {}, el('a', { href: '/s/' + salaId, textContent: 'Voltar para a sala' })), el('li', {}, el('a', { href: '/', textContent: 'Criar outra sala' }))); }
+function alertaFinal(texto) { $('sala').hidden = true; $('estudio').hidden = true; $('entrada').hidden = false; $('formEntrar').hidden = true; $('escolha').hidden = true; $('titulo').textContent = 'Você saiu da sala'; $('sub').textContent = texto; $('recentes').hidden = false; $('recentes').querySelector('h2').textContent = 'Para onde agora?'; $('recentes').querySelector('ul').replaceChildren(el('li', {}, el('a', { href: '/s/' + salaId, textContent: 'Voltar para a sala' })), el('li', {}, el('a', { href: '/', textContent: 'Criar outra sala' }))); }
 function pararTudo() { pararTela(); pararCam(); replay.desligar(); estudio?.fechar(); estudio = null; malha?.fechar(); malha = null; pararTwitch?.(); audio?.fechar(); audio = null; for (const p of pessoas.values()) p.som?.remove(); pessoas.clear(); clearInterval(medidor); }
 
 const RECEBE = {
@@ -85,7 +91,7 @@ const RECEBE = {
   chat: poeChat,
   reacao(m) { const s = el('span', { textContent: m.e }); s.style.left = 5 + Math.random() * 85 + '%'; $('chuva').append(s); s.onanimationend = () => s.remove(); },
   som(m) { audio.tocar(m.n); },
-  jogo(m) { jogo = m; cartoes(); },
+  jogo(m) { const antes = jogo.pronto; jogo = m; cartoes(); squad(); if (m.pronto?.fechado === 'todos' && antes && !antes.fechado) bora(); },
   recusado(m) { if (!eu.id) $('erroEntrar').textContent = m.texto; else if (m.motivo === 'sala') encerra('A sala foi fechada.'); else encerra(m.texto); },
   fora(m) { encerra(m.texto); },
 };
@@ -150,8 +156,8 @@ function redesenha() {
 }
 function bloco(b) {
   const v = el('video', { autoplay: true, playsInline: true, muted: b.eu }), n = el('div', { class: 'bloco' + (b.tela ? '' : ' cam') + (b.eu && !b.tela ? ' espelho' : '') });
-  n.dataset.de = b.dono.id; const botao = (i, t, f) => el('button', { type: 'button', title: t, 'aria-label': t, onclick: f }, icone(i));
-  n.append(v, el('div', { class: 'chama' }, el('p'), el('button', { class: 'cheio', textContent: 'Assistir', onclick: () => assistir(b.dono, true) })),
+  n.dataset.de = b.dono.id; n.style.setProperty('--luz', luzDe(b.dono.piloto)); const botao = (i, t, f) => el('button', { type: 'button', title: t, 'aria-label': t, onclick: f }, icone(i));
+  n.append(v, el('div', { class: 'chama' }, rosto(b.dono.piloto), el('p'), el('button', { class: 'cheio', textContent: 'Assistir', onclick: () => assistir(b.dono, true) })),
     el('div', { class: 'pe' }, el('span', { class: 'quem' }, (b.eu ? 'Você' : b.dono.nick) + (b.tela ? '' : ' na câmera'), el('span', { class: 'numeros' })), el('span', { class: 'espaco' }),
       botao('pip', 'Ver em janela flutuante, por cima do jogo', () => (document.pictureInPictureElement === v ? document.exitPictureInPicture() : v.requestPictureInPicture()).catch(() => aviso('Este navegador não abre a janela flutuante.'))),
       botao('cheia', 'Tela cheia', () => (document.fullscreenElement ? document.exitFullscreen() : n.requestFullscreen())), b.tela && !b.eu ? botao('x', 'Parar de assistir', () => assistir(b.dono, false)) : null));
@@ -165,25 +171,33 @@ const medidor = setInterval(async () => {
 
 /* ---------- squad ---------- */
 function squad() {
-  const linha = p => { const souEu = p === eu, det = p.fora ? 'voltando' : p.ligacao === 'failed' ? 'sem ligação' : p.surdo ? 'sem ouvir' : p.mudo ? 'mudo' : p.tela ? 'na tela' : '';
-    const r = el('span', { class: 'rosto', textContent: [...p.nick][0]?.toUpperCase() || '?' }); r.style.setProperty('--cor', cor(p.nick)); const b = el('button', { class: 'pessoa' + (p.voz ? ' fala' : '') + (p.fora ? ' fora' : ''), type: 'button', onclick: e => !souEu && menu(p, e.currentTarget) }, r, el('span', { class: 'nome', textContent: souEu ? 'Você' : p.nick }), el('span', { class: 'detalhe', textContent: det || '\u00a0' })); b.dataset.id = p.id; return el('li', {}, b); };
-  $('squad').replaceChildren(linha(eu), ...[...pessoas.values()].map(linha));
+  if (!eu.id) return; const q = jogo.pronto && !jogo.pronto.fechado ? jogo.pronto : null;
+  const linha = p => {
+    const souEu = p === eu, det = p.fora ? 'voltando' : p.ligacao === 'failed' ? 'sem ligação' : q ? (q.sim.includes(p.id) ? 'pronto' : 'esperando') : p.surdo ? 'sem ouvir' : p.mudo ? 'mudo' : p.tela ? 'na tela' : p.dono ? 'dono da sala' : '';
+    const b = el('button', { class: 'pessoa' + (p.voz ? ' fala' : '') + (p.fora ? ' fora' : '') + (q?.sim.includes(p.id) ? ' ok' : ''), type: 'button', onclick: e => menu(p, e.currentTarget) }, rosto(p.piloto), el('span', { class: 'nome', textContent: souEu ? 'Você' : p.nick }), el('span', { class: 'detalhe', textContent: det || '\u00a0' }), el('span', { class: 'onda', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'), el('i'), el('i')));
+    b.dataset.id = p.id; b.style.setProperty('--luz', luzDe(p.piloto)); return el('li', {}, b);
+  };
+  const vagas = Math.max(0, 8 - 1 - pessoas.size); // lobby: as vagas abertas também aparecem, e tocar nelas copia o convite
+  $('squad').replaceChildren(linha(eu), ...[...pessoas.values()].map(linha), ...Array.from({ length: vagas }, (_, i) => el('li', {}, el('button', { class: 'vaga', type: 'button', title: 'Copiar convite', 'aria-label': 'Vaga aberta: copiar convite', tabIndex: i ? -1 : 0, onclick: () => $('btConvite').click() }, i ? '' : 'Convidar'))));
+}
+function bora() { // todos confirmaram: a squad inteira aparece no palco
+  $('boraSquad').replaceChildren(...[eu, ...pessoas.values()].map((p, i) => { const r = rosto(p.piloto); r.style.setProperty('--i', i); return r; })); $('bora').hidden = true; void $('bora').offsetWidth; $('bora').hidden = false; audio?.tocar('vitoria'); clearTimeout(bora.t); bora.t = setTimeout(() => { $('bora').hidden = true; }, 2600);
 }
 function pintaFala(id, on) { for (const n of document.querySelectorAll(`.pessoa[data-id="${id}"]`)) n.classList.toggle('fala', on); for (const n of document.querySelectorAll(`.bloco.cam[data-de="${id}"]`)) n.classList.toggle('fala', on); cenaDaLive(); }
 let menuAberto = null; const fechaMenu = () => { menuAberto?.remove(); menuAberto = null; };
 function menu(p, alvo) {
   if (menuAberto) return fechaMenu(); const vol = (t, v, f) => el('label', {}, t, el('input', { type: 'range', min: 0, max: 100, value: v * 100, oninput: e => f(e.target.value / 100) }));
-  menuAberto = el('div', { class: 'menu' }, el('h2', { textContent: p.nick }), vol('Volume da voz', p.volume, v => { p.volume = v; if (p.som) p.som.volume = v; guarda.por('volumes', { ...guarda.ler('volumes', {}), [p.nick]: v }); }),
+  menuAberto = p === eu ? el('div', { class: 'menu' }, el('h2', { textContent: 'Trocar de piloto' }), el('div', { class: 'lista-pilotos' }, ...listaPilotos('piloto-sala', i => { escolhe(i); envia({ t: 'piloto', i }); redesenha(); document.querySelector(`#listaPilotos [value="${i}"]`).checked = true; }))) : el('div', { class: 'menu' }, el('h2', { textContent: p.nick }), vol('Volume da voz', p.volume, v => { p.volume = v; if (p.som) p.som.volume = v; guarda.por('volumes', { ...guarda.ler('volumes', {}), [p.nick]: v }); }),
     p.tela && p.assistindo ? vol('Volume do jogo', p.volumeJogo ?? 0.7, v => { p.volumeJogo = v; redesenha(); }) : null, p.tela ? el('button', { textContent: p.assistindo ? 'Parar de assistir' : 'Assistir à tela', onclick: () => { assistir(p, !p.assistindo); fechaMenu(); } }) : null,
     eu.dono ? el('button', { textContent: 'Tirar da sala', onclick: () => { envia({ t: 'expulsar', para: p.id }); fechaMenu(); } }) : null);
-  document.body.append(menuAberto); const r = alvo.getBoundingClientRect(); menuAberto.style.left = Math.max(8, Math.min(innerWidth - 258, r.left)) + 'px'; menuAberto.style.bottom = innerHeight - r.top + 6 + 'px'; menuAberto.querySelector('input').focus();
+  document.body.append(menuAberto); const r = alvo.getBoundingClientRect(); menuAberto.style.left = Math.max(8, Math.min(innerWidth - 258, r.left)) + 'px'; menuAberto.style.bottom = innerHeight - r.top + 6 + 'px'; menuAberto.querySelector('input:checked, input').focus();
 }
 document.addEventListener('pointerdown', e => { if (menuAberto && !menuAberto.contains(e.target) && !e.target.closest('.pessoa')) fechaMenu(); if (!$('mesaSons').hidden && !e.target.closest('#mesaSons, #btSons')) abreSons(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { fechaMenu(); abreSons(false); } });
 
 /* ---------- chat e interações ---------- */
 function poeChat(m) {
-  const c = $('chat'), fim = c.scrollHeight - c.scrollTop - c.clientHeight < 60, li = m.nick ? el('li', { class: m.twitch ? 'twitch' : '' }, el('b', { textContent: m.nick }), m.texto) : el('li', { class: 'sistema', textContent: m.texto }); if (m.nick) li.style.setProperty('--cor', cor(m.nick));
+  const c = $('chat'), fim = c.scrollHeight - c.scrollTop - c.clientHeight < 60, li = m.nick ? el('li', { class: m.twitch ? 'twitch' : '' }, m.twitch ? null : rosto(m.piloto), el('b', { textContent: m.nick }), m.texto) : el('li', { class: 'sistema', textContent: m.texto }); if (m.nick) li.style.setProperty('--cor', m.twitch ? `hsl(${cor(m.nick)} 85% 74%)` : luzDe(m.piloto));
   c.append(li); while (c.children.length > 200) c.firstChild.remove(); if (fim) c.scrollTop = c.scrollHeight; if (m.nick) { conversa.push({ nick: m.nick, texto: m.texto }); if (conversa.length > 5) conversa.shift(); cenaDaLive(); }
 }
 $('formChat').onsubmit = e => { e.preventDefault(); const t = $('msg').value.trim(); if (t) envia({ t: 'chat', texto: t }); $('msg').value = ''; };
@@ -241,6 +255,8 @@ $('sens').oninput = e => { conf.sens = +e.target.value; audio.config({ sens: con
 $('selPerfil').onchange = async e => { conf.perfil = e.target.value; salvaConf(); if (eu.tela) aviso('A nova qualidade vale na próxima vez que você mostrar a tela.'); }; $('selTeto').onchange = e => { conf.teto = +e.target.value; malha.setTeto(conf.teto); salvaConf(); };
 $('btTecla').onclick = () => { $('btTecla').textContent = 'Aperte uma tecla'; addEventListener('keydown', e => { e.preventDefault(); e.stopPropagation(); if (e.code !== 'Escape') conf.tecla = e.code; $('btTecla').textContent = nomeTecla(conf.tecla); salvaConf(); }, { once: true, capture: true }); };
 const digitando = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+const ATALHOS = { KeyM: 'btMic', KeyD: 'btSurdo', KeyT: 'btTela', KeyC: 'btCam', KeyS: 'btSons', KeyR: 'btReplay', KeyJ: 'btSalvar' };
+addEventListener('keydown', e => { const b = $(ATALHOS[e.code]); if (!b || b.hidden || $('sala').hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey || digitando() || document.querySelector('dialog[open]') || (conf.modo === 'tecla' && e.code === conf.tecla)) return; e.preventDefault(); b.click(); b.classList.add('batida'); setTimeout(() => b.classList.remove('batida'), 160); });
 addEventListener('keydown', e => { if (audio && conf.modo === 'tecla' && e.code === conf.tecla && !e.repeat && !digitando()) audio.config({ apertado: true }); }); addEventListener('keyup', e => { if (audio && e.code === conf.tecla) audio.config({ apertado: false }); }); addEventListener('blur', () => audio?.config({ apertado: false }));
 
 /* ---------- live ---------- */
@@ -249,7 +265,7 @@ $('plataformas').append(...PLATS.map(([id, nome]) => { const chk = el('input', {
 $('btVivo').onclick = () => { if (!suporta()) return aviso('Para transmitir, use o Chrome ou o Edge no computador.'); $('estudio').hidden = !$('estudio').hidden; if (!$('estudio').hidden && !estudio) { estudio = criarEstudio({ audio: audio.live, aoEstado: estadoVivo }); $('previa').srcObject = estudio.previa; cenaDaLive(); } };
 $('btFechaEstudio').onclick = () => { $('estudio').hidden = true; if (estudio && !estudio.ativo()) { estudio.fechar(); estudio = null; $('previa').srcObject = null; } };
 let cenaPedida = false;
-function cenaDaLive() { if (!estudio || cenaPedida) return; cenaPedida = true; queueMicrotask(() => { cenaPedida = false; if (!estudio) return; const l = blocos().filter(b => b.stream?.getVideoTracks()[0]), i = b => ({ id: b.chave, nome: b.dono.nick, fala: !!b.dono.voz }); estudio.fontes(l.map(b => ({ id: b.chave, track: b.stream.getVideoTracks()[0] }))); estudio.cena({ layout: cenaAtual, telas: l.filter(b => b.tela).map(i), cams: l.filter(b => !b.tela).map(i), principal: eu.tela?.id || foco, chat: conversa, mostrarChat: $('vivoChat').checked, sala: $('nomeDaSala').textContent }); }); }
+function cenaDaLive() { if (!estudio || cenaPedida) return; cenaPedida = true; queueMicrotask(() => { cenaPedida = false; if (!estudio) return; const l = blocos().filter(b => b.stream?.getVideoTracks()[0]), i = b => ({ id: b.chave, nome: b.dono.nick, fala: !!b.dono.voz, luz: luzDe(b.dono.piloto) }); estudio.fontes(l.map(b => ({ id: b.chave, track: b.stream.getVideoTracks()[0] }))); estudio.cena({ layout: cenaAtual, telas: l.filter(b => b.tela).map(i), cams: l.filter(b => !b.tela).map(i), principal: eu.tela?.id || foco, pilotos: [eu, ...pessoas.values()].filter(p => !p.cam).map(p => ({ i: p.piloto, nome: p.nick, fala: !!p.voz, luz: luzDe(p.piloto) })), chat: conversa, mostrarChat: $('vivoChat').checked, sala: $('nomeDaSala').textContent }); }); }
 document.querySelectorAll('[data-cena]').forEach(b => { b.onclick = () => { cenaAtual = b.dataset.cena; document.querySelectorAll('[data-cena]').forEach(x => x.setAttribute('aria-pressed', x === b)); cenaDaLive(); }; }); $('vivoChat').onchange = cenaDaLive;
 $('vivoVozes').onchange = e => { try { e.target.checked ? audio.bus.squad.connect(audio.live0) : audio.bus.squad.disconnect(audio.live0); } catch { /* já estava assim */ } };
 function estadoVivo(m) {

@@ -5,7 +5,7 @@
 <title>Andrômeda Gamer</title>
 <meta name="description" content="Voz, tela a 60 quadros e live para a sua squad, direto no navegador.">
 <meta name="theme-color" content="#0b0f2a">
-<link rel="icon" href="/g/icone.png"><link rel="stylesheet" href="/g/gamer.css">
+<link rel="preload" as="image" href="/g/hangar.webp"><link rel="icon" href="/g/icone.png"><link rel="stylesheet" href="/g/gamer.css">
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" class="moldes">
@@ -27,7 +27,7 @@
 <main id="entrada" class="entrada">
   <section class="entrada-form">
     <p class="marca"><img src="/g/icone.png" alt="" width="44" height="44"><span>Andrômeda Gamer</span></p>
-    <h1 id="titulo">Chama a squad. Mostra a tela. Entra ao vivo.</h1>
+    <h1 id="titulo"><span>Chama a squad.</span> <span>Mostra a tela.</span> <span>Entra ao vivo.</span></h1>
     <p id="sub" class="sub">Voz, tela a 60 quadros e transmissão para Twitch, YouTube, Kick e Facebook, direto no navegador.</p>
     <form id="formEntrar" autocomplete="off">
       <label>Seu nome no jogo<input id="nick" maxlength="20" required autocomplete="nickname"></label>
@@ -38,7 +38,10 @@
     </form>
     <div id="recentes" class="recentes" hidden><h2>Suas salas</h2><ul></ul></div>
   </section>
-  <div class="orbita" aria-hidden="true"><i class="anel a1"><b></b></i><i class="anel a2"><b></b></i><i class="anel a3"><b></b></i><span class="nucleo"></span></div>
+  <section class="vitrine" aria-label="Escolha o seu piloto">
+    <div id="palcoPiloto" class="palco-piloto" aria-hidden="true"><img class="base" src="/g/base.webp" alt=""><div class="heroi"></div><img class="base" src="/g/aro.webp" alt=""></div>
+    <fieldset id="escolha" class="escolha"><legend><span id="nomePiloto"></span></legend><div id="listaPilotos" class="lista-pilotos"></div></fieldset>
+  </section>
 </main>
 
 <div id="sala" class="sala" hidden>
@@ -49,8 +52,8 @@
     <button id="btConvite" class="cheio">Copiar convite</button>
   </header>
   <section id="palco" class="palco" aria-label="Telas da squad">
-    <div id="vazio" class="vazio"><div class="orbita mini" aria-hidden="true"><i class="anel a1"><b></b></i><i class="anel a2"><b></b></i><span class="nucleo"></span></div><h2>Ninguém está mostrando a tela</h2><p>Mostre o seu jogo para a squad ou espere alguém começar.</p><button id="btTelaVazio" class="cheio">Mostrar minha tela</button></div>
-    <div id="grade" class="grade"></div><div id="chuva" class="chuva" aria-hidden="true"></div>
+    <div id="vazio" class="vazio"><img class="controle3d" src="/g/controle.webp" alt="" width="450" height="375"><h2>Ninguém está mostrando a tela</h2><p>Mostre o seu jogo para a squad ou espere alguém começar.</p><button id="btTelaVazio" class="cheio">Mostrar minha tela</button></div>
+    <div id="grade" class="grade"></div><div id="bora" class="bora" aria-hidden="true" hidden><div id="boraSquad"></div><strong>Bora!</strong></div><div id="chuva" class="chuva" aria-hidden="true"></div>
   </section>
   <aside class="lado">
     <div class="jogo">
@@ -64,13 +67,13 @@
   </aside>
   <ul id="squad" class="squad" aria-label="Jogadores na sala"></ul>
   <nav class="controles" aria-label="Controles">
-    <button id="btMic" aria-pressed="true"><svg><use href="#i-mic"/></svg><span>Microfone</span></button>
-    <button id="btSurdo" aria-pressed="true"><svg><use href="#i-fone"/></svg><span>Ouvindo</span></button>
-    <button id="btTela" aria-pressed="false"><svg><use href="#i-tela"/></svg><span>Mostrar tela</span></button>
-    <button id="btCam" aria-pressed="false"><svg><use href="#i-cam"/></svg><span>Câmera</span></button>
-    <button id="btSons" aria-expanded="false"><svg><use href="#i-som"/></svg><span>Sons</span></button>
-    <button id="btReplay" aria-pressed="false"><svg><use href="#i-replay"/></svg><span>Ligar replay</span></button>
-    <button id="btSalvar" hidden><svg><use href="#i-replay"/></svg><span>Salvar jogada</span></button>
+    <button id="btMic" aria-pressed="true" aria-keyshortcuts="M"><svg><use href="#i-mic"/></svg><span>Microfone</span><kbd>M</kbd></button>
+    <button id="btSurdo" aria-pressed="true" aria-keyshortcuts="D"><svg><use href="#i-fone"/></svg><span>Ouvindo</span><kbd>D</kbd></button>
+    <button id="btTela" aria-pressed="false" aria-keyshortcuts="T"><svg><use href="#i-tela"/></svg><span>Mostrar tela</span><kbd>T</kbd></button>
+    <button id="btCam" aria-pressed="false" aria-keyshortcuts="C"><svg><use href="#i-cam"/></svg><span>Câmera</span><kbd>C</kbd></button>
+    <button id="btSons" aria-expanded="false" aria-keyshortcuts="S"><svg><use href="#i-som"/></svg><span>Sons</span><kbd>S</kbd></button>
+    <button id="btReplay" aria-pressed="false" aria-keyshortcuts="R"><svg><use href="#i-replay"/></svg><span>Ligar replay</span><kbd>R</kbd></button>
+    <button id="btSalvar" hidden aria-keyshortcuts="J"><svg><use href="#i-replay"/></svg><span>Salvar jogada</span><kbd>J</kbd></button>
     <button id="btAjustes"><svg><use href="#i-ajuste"/></svg><span>Ajustes</span></button>
     <button id="btSair"><svg><use href="#i-sair"/></svg><span>Sair</span></button>
     <button id="btVivo" class="vivo"><svg><use href="#i-live"/></svg><span>Ir ao vivo</span></button>
@@ -83,6 +86,7 @@
   <fieldset><legend>Como abrir o microfone</legend>
     <label class="linha"><input type="radio" name="modo" value="voz" checked>Quando eu falar</label>
     <label class="linha"><input type="radio" name="modo" value="tecla">Segurando a tecla <button type="button" id="btTecla">V</button></label>
+    <p class="nota">Atalhos nesta página: M microfone, D ouvir, T tela, C câmera, S sons, R replay, J salvar jogada.</p>
     <p class="nota">A tecla só funciona com esta página em foco. Jogando em tela cheia, use “Quando eu falar”.</p></fieldset>
   <label>Sensibilidade do microfone<input id="sens" type="range" min="0" max="100"></label>
   <label>Volume dos sons<input id="volSons" type="range" min="0" max="100"></label>
@@ -105,7 +109,7 @@
   <header><h2>Sua live</h2><span id="vivoNumeros"></span><button id="btFechaEstudio" class="texto" aria-label="Fechar estúdio"><svg><use href="#i-x"/></svg></button></header>
   <video id="previa" muted autoplay playsinline></video>
   <div class="cenas" role="group" aria-label="Cena">
-    <button data-cena="jogo" aria-pressed="true">Jogo e câmeras</button><button data-cena="squad" aria-pressed="false">Telas da squad</button><button data-cena="papo" aria-pressed="false">Só câmeras</button><button data-cena="pausa" aria-pressed="false">Já volto</button></div>
+    <button data-cena="jogo" aria-pressed="true">Jogo e câmeras</button><button data-cena="squad" aria-pressed="false">Telas da squad</button><button data-cena="papo" aria-pressed="false">Só a squad</button><button data-cena="pausa" aria-pressed="false">Já volto</button></div>
   <label class="linha"><input type="checkbox" id="vivoVozes" checked>Voz da squad na live</label>
   <label class="linha"><input type="checkbox" id="vivoChat" checked>Chat na tela da live</label>
   <form id="formVivo">

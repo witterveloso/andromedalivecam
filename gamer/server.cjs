@@ -14,7 +14,7 @@ const { createAoVivo } = require('./aovivo.cjs');
 const { createTurnServer, credentials } = require('../andromeda-turn.cjs');
 const { findFFmpeg } = require('../encoder.cjs');
 
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.woff2': 'font/woff2' };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const RAIZ = path.join(__dirname, '..', 'public'), AQUI = path.join(__dirname, 'public');
 // Lista fechada de arquivos: nada além disto sai pela rede.
 function arquivos() {
@@ -69,7 +69,7 @@ async function startGamer({ port = 3190, host = '127.0.0.1', dados = null, codig
     if (sala) { const r = salas.resumo(sala[1]); return r ? json(200, r) : json(404, { erro: 'Esta sala não existe. Confira o link do convite.' }); }
     const arquivo = rota === '/' || /^\/s\/[a-z0-9]{10}$/.test(rota) ? path.join(AQUI, 'index.html') : lista[rota];
     if (!arquivo || !['GET', 'HEAD'].includes(req.method)) return json(404, { erro: 'Não encontrado.' });
-    res.writeHead(200, { 'Content-Type': TIPOS[path.extname(arquivo)], 'Cache-Control': arquivo.endsWith('.woff2') ? 'public, max-age=604800' : 'no-cache' });
+    res.writeHead(200, { 'Content-Type': TIPOS[path.extname(arquivo)], 'Cache-Control': arquivo.endsWith('.woff2') ? 'public, max-age=604800' : arquivo.endsWith('.webp') ? 'public, max-age=86400' : 'no-cache' });
     if (req.method === 'HEAD') return res.end();
     fs.createReadStream(arquivo).on('error', () => res.destroy()).pipe(res);
   });
