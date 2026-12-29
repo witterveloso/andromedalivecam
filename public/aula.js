@@ -17,7 +17,7 @@
 (() => {
   const A = window.AndromedaAula; if (!A || typeof media === 'undefined') return;
   const KEY = 'andromeda.aula.v1', W = 1920, H = 1080;
-  const store = { get() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } }, set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* sem armazenamento */ } } };
+  const store = { get() { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } }, set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* sem armazenamento */ } } };
   const saved = store.get();
   let s = A.normalize(saved.settings);
   const slots = { aula: Number.isInteger(saved.aulaSlot) ? saved.aulaSlot : null, teacher: Number.isInteger(saved.teacherSlot) ? saved.teacherSlot : null };

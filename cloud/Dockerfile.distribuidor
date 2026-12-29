@@ -9,6 +9,6 @@ RUN printf 'precedence ::ffff:0:0/96  100\n' >> /etc/gai.conf
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --omit=optional
-COPY distribuidor.cjs saidas.cjs encoder.cjs avsync.cjs ./
+COPY distribuidor.cjs saidas.cjs encoder.cjs avsync.cjs guarda.cjs ./
 USER node
 CMD ["node", "distribuidor.cjs"]

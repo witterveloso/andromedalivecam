@@ -51,7 +51,7 @@ function globalIPv6(prefer = '') {
 // Nome desta mesa no servidor da empresa (ANDROMEDA_MESA_ID no mesa-cloud.env): o contador de uso do servidor soma por mesa.
 const mesaId = () => String(process.env.ANDROMEDA_MESA_ID || '').toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 40) || 'camera';
 
-function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, port = Number(process.env.ANDROMEDA_TURN_PORT || 3478), openPorts = upnp.openPorts, openPinhole = upnp.openPinhole, closePorts = upnp.closePorts, ipv6 = globalIPv6, lan = null, watchMs = 10000,
+function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, port = Number(process.env.ANDROMEDA_TURN_PORT || 3478), openPorts = upnp.openPorts, openPinhole = upnp.openPinhole, closePorts = upnp.closePorts, ipv6 = globalIPv6, lan = null, watchMs = 10000, renewMs = 25 * 60000,
   directPort = 0, // porta TCP da conexão direta Andrômeda (HTTPS do app da câmera), aberta no roteador junto com a retransmissão
   network = process.env.ANDROMEDA_TURN_URLS && process.env.ANDROMEDA_TURN_SECRET ? { urls: cleanUrls(process.env.ANDROMEDA_TURN_URLS.split(',')), secret: process.env.ANDROMEDA_TURN_SECRET } : null } = {}) {
   // Servidor da Rede Andrômeda da empresa (mesa-cloud.env): soma-se à retransmissão desta mesa como reserva
@@ -108,7 +108,7 @@ function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, p
   //  - computador atrás de roteador: o roteador precisa abrir a porta (UPnP), como antes.
   function probeRouter(changed = false, after = () => {}) {
     const lanIp = own.lan, done = r => {
-      if (own.lan !== lanIp || !own.server) { after(); return; } own.router = r; after();
+      if (own.lan !== lanIp || !own.server) { after(); return; } own.router = r; if (r.reachable) own.openedAt = Date.now(); after();
       if (!r.reachable) probeV6();
       // Só depois de saber como o celular de fora chega (porta aberta, IP público) é que as câmeras são chamadas a reconectar.
       if (changed) setTimeout(() => onEvent('info', 'rede-pronta', 'Rede nova pronta: ' + describeLan() + (r.reachable ? ' · 4G/5G alcança a mesa' : ' · 4G/5G só pelo servidor da Rede Andrômeda')), 0);
@@ -127,7 +127,7 @@ function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, p
   let v6Busy = false;
   function probeV6() {
     const address = ipv6(own.v6?.address || ''); if (!address || v6Busy || !directPort) { if (!address) own.v6 = null; return; }
-    v6Busy = true;
+    v6Busy = true; own.v6At = Date.now();
     openPinhole({ internalClient: address, ports: [{ port: directPort, protocol: 'TCP' }] }).catch(e => ({ ok: false, firewall: 'unknown', error: e.message })).then(r => {
       v6Busy = false; const before = own.v6;
       own.v6 = { address, open: !!r.ok, firewall: r.firewall, error: r.error || '' };
@@ -138,7 +138,24 @@ function createTurn({ tcpReach = tcpReachDefault, dataDir, onEvent = () => {}, p
       }
     });
   }
+  // O roteador abre a porta por 1 hora (lease). Sem renovar, uma live longa perdia o caminho do 4G/5G depois de uma hora: a mesa
+  // renova a cada 25 min. Se a renovação falhar, tenta de novo em 2 min; passada a hora, volta a tratar a porta como fechada.
+  let renewing = false;
+  function renewRouter() {
+    const lanIp = own.lan, started = Date.now(); renewing = true; own.probedAt = started;
+    openPorts({ internalClient: lanIp, ports: routerPorts() }).catch(e => ({ ok: false, reachable: false, error: e.message, mapped: [] })).then(r => {
+      renewing = false; if (own.lan !== lanIp || !own.server || !own.router) return;
+      const before = own.router.externalIP;
+      if (r.reachable) {
+        own.router = r; own.openedAt = started;
+        if (r.externalIP !== before) onEvent('info', 'rede-pronta', 'O IP público da mesa mudou: ' + before + ' → ' + r.externalIP + '. As câmeras usam o endereço novo.');
+      } else if (started - own.openedAt >= 3600000) { own.router = r; onEvent('warn', 'rede-andromeda-roteador', 'O roteador parou de renovar a porta das câmeras (' + (r.error || 'sem resposta') + '): câmeras no 4G/5G podem não chegar. A mesa continua tentando.'); }
+      else own.probedAt = Date.now() - renewMs + Math.min(120000, renewMs);
+    });
+  }
   async function recheck() {
+    if (own.server && own.router?.reachable && !own.router.direct && !renewing && Date.now() - (own.probedAt || 0) >= renewMs) renewRouter();
+    if (own.server && own.v6?.open && own.v6.firewall === 'pinhole' && Date.now() - (own.v6At || 0) >= renewMs) probeV6();
     if (own.server && !own.router?.reachable && directPort && (ipv6(own.v6?.address || '') || '') !== (own.v6?.address || '')) probeV6();
     if (!own.server) return;
     const now = await addresses();

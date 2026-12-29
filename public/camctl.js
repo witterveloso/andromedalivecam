@@ -12,7 +12,12 @@ const camCtlStore = {
 };
 const camCtl = { slot: 0, follow: true, enabled: camCtlStore.get('andromeda.camctl.on.v1', false) === true, caps: new Map(), sendTimer: null, pending: null, glide: null, presetMode: 'call', glideSeconds: Number(camCtlStore.get('andromeda.camctl.glide.v1', 1)) || 0, grid: camCtlStore.get('andromeda.camctl.grid.v1', true) !== false, last: null };
 const CAM_PRESETS_KEY = 'andromeda.camctl.presets.v1';
-const camPresets = camCtlStore.get(CAM_PRESETS_KEY, {});
+// Posições salvas: só entra o que tem forma de posição (um dado estragado vira posição vazia, não trava o Controlar câmera).
+const camPresets = (saved => {
+  const out = {}; if (!saved || typeof saved !== 'object') return out;
+  for (const [slot, list] of Object.entries(saved)) if (Array.isArray(list)) out[slot] = Array.from({ length: Math.max(6, list.length) }, (_, i) => { const p = list[i]; return p && Number.isFinite(p.zoom) && Number.isFinite(p.pan?.x) && Number.isFinite(p.pan?.y) ? p : null; });
+  return out;
+})(camCtlStore.get(CAM_PRESETS_KEY, {}));
 const camCtlPanel = document.createElement('section'); camCtlPanel.className = 'camctl'; camCtlPanel.setAttribute('aria-label', 'Controle de câmera');
 camCtlPanel.innerHTML = '<div class="camctl-top"><button type="button" id="camCtlPower" class="camctl-power" aria-pressed="false"></button>' +
   '<label>Câmera <select id="camCtlSlot"></select></label><label class="camctl-follow"><input id="camCtlFollow" type="checkbox" checked> Seguir o PREVIEW</label><span id="camCtlModel" class="camctl-model"></span></div>' +

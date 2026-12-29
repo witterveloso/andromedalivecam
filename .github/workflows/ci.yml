@@ -114,6 +114,41 @@ jobs:
           MODO=nuvem N=6 LIVE_S=20 node test/seis-plataformas-e2e.cjs
           for args in "MODO=wifi" "MODO=5g" "MODO=wifi DIGITAL=1" "MODO=5g DIGITAL=1" "MODO=5g PROD=9:16"; do env $args CAM_Y4M="$RUNNER_TEMP/retrato.y4m" node test/cam-retrato-e2e.cjs; done
 
+  bancada:
+    name: Mesa e câmera no navegador (${{ matrix.grupo }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # 1.0: testes de ponta a ponta que existiam e não rodavam aqui. Dois grupos, em máquinas separadas, sem alongar o CI.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - grupo: camera
+            testes: cam-entrada cam-mensageiro camera-live conexao-rapida contato-cam github-cam nomes-cameras ponto
+          - grupo: mesa
+            testes: dados-salvos barra-funcoes cantos-personalizar estudio-layout live-resiliente multiplataforma saidas-leves tela-travada webcam-4k
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Garantir o FFmpeg (o download do npm ci às vezes falha na máquina do CI)
+        run: node tools/garantir-ffmpeg.cjs
+      - name: Navegador de teste
+        run: |
+          npx --yes playwright@1.63.0 install --with-deps chromium
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+      - name: Testes de ponta a ponta
+        run: |
+          falhou=0
+          for t in ${{ matrix.testes }}; do echo "::group::$t"; timeout 400 node "test/$t-e2e.cjs" || { falhou=1; echo "::error::$t falhou"; }; echo "::endgroup::"; done
+          exit $falhou
+
   transmission:
     name: Vídeo real e gravação (Windows)
     runs-on: windows-latest
@@ -227,7 +262,7 @@ jobs:
 
   windows-installer:
     name: Instalador Windows
-    needs: [test, transmission]
+    needs: [test, transmission, bancada]
     runs-on: windows-latest
     timeout-minutes: 40
     permissions:

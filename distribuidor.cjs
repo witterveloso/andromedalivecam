@@ -130,7 +130,10 @@ function createDistribuidor({ token = process.env.DISTRIBUIDOR_TOKEN, ffmpeg = p
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024, perMessageDeflate: false });
   server.on('upgrade', (req, socket, head) => {
-    if (new URL(req.url, 'http://x').pathname !== '/distribuir' || !allowed(req.headers.authorization)) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
+    // 1.0: este endereço fica na internet. Endereço malformado ou conexão derrubada no meio do pedido não pode fechar o serviço
+    // (derrubaria as plataformas de todas as mesas).
+    socket.on('error', () => socket.destroy());
+    if (String(req.url).split('?')[0] !== '/distribuir' || !allowed(req.headers.authorization)) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
     wss.handleUpgrade(req, socket, head, ws => attach(ws));
   });
 
@@ -143,6 +146,7 @@ function createDistribuidor({ token = process.env.DISTRIBUIDOR_TOKEN, ffmpeg = p
         return;
       }
       let m; try { m = JSON.parse(data); } catch { return; }
+      if (!m || typeof m !== 'object') return;
       if (m.type === 'hello') {
         const id = /^[a-f0-9]{32}$/.test(m.session) ? m.session : null; if (!id) { ws.close(4000, 'sessão inválida'); return; }
         const resumed = sessions.has(id);
@@ -186,6 +190,7 @@ module.exports = { createDistribuidor, cleanDestination };
 
 if (require.main === module) {
   const d = createDistribuidor();
+  require('./guarda.cjs').installGuard({ report: (code, message, data) => console.error(new Date().toISOString(), code, message, data.onde) });
   const port = Number(process.env.DISTRIBUIDOR_PORT || 8091);
   d.listen(port, process.env.DISTRIBUIDOR_HOST || '127.0.0.1').then(p => console.log('Distribuidor Andrômeda em', p, '(/distribuir, /health)'));
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { d.close(); setTimeout(() => process.exit(0), 6000).unref(); });

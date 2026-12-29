@@ -9,6 +9,8 @@
   const C = window.AndromedaComposition; if (!C?.TEMPLATES || typeof fx === 'undefined') return;
   const STORE = 'andromeda.gc.v1', MINE = 'andromeda.gc.meus.v1', VISUAL = ['style', 'tag', 'corner', 'width', 'size', 'opacity', 'background', 'color', 'accent'];
   const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
+  // Lista salva neste computador; um item estragado sai da lista em vez de impedir a janela de modelos de abrir.
+  const mineList = () => { const l = read(MINE); return Array.isArray(l) ? l.filter(m => m && typeof m === 'object' && typeof m.name === 'string') : []; };
   const write = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* sem armazenamento */ } };
   const make = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text != null) el.textContent = text; return el; };
 
@@ -95,15 +97,15 @@
   function build() {
     thumbs.length = 0;
     grid.replaceChildren(...C.TEMPLATES.map(t => tile(t.name, { style: t.id, name: t.name, hint: t.hint, defaults: t.defaults }, () => apply({ style: t.id, name: t.name, defaults: t.defaults }))));
-    const mine = read(MINE) || [];
+    const mine = mineList();
     mineHead.hidden = !mine.length;
-    mineGrid.replaceChildren(...mine.map((m, i) => tile(m.name, { style: m.style, name: m.name, defaults: {}, custom: m.values }, () => apply({ style: m.style, name: m.name, defaults: {}, custom: m.values }), () => { const list = read(MINE) || []; list.splice(i, 1); write(MINE, list); build(); repaint(); })));
+    mineGrid.replaceChildren(...mine.map((m, i) => tile(m.name, { style: m.style, name: m.name, defaults: {}, custom: m.values }, () => apply({ style: m.style, name: m.name, defaults: {}, custom: m.values }), () => { const list = mineList(); list.splice(i, 1); write(MINE, list); build(); repaint(); })));
     repaint();
   }
   saveBtn.onclick = () => {
-    readForm(); const l = layer(), name = saveName.value.trim() || 'Meu modelo ' + ((read(MINE) || []).length + 1);
+    readForm(); const l = layer(), name = saveName.value.trim() || 'Meu modelo ' + ((mineList()).length + 1);
     const values = Object.fromEntries(VISUAL.filter(k => k !== 'style').map(k => [k, l[k]]));
-    const list = (read(MINE) || []).filter(m => m.name !== name); list.push({ name, style: l.style, values }); write(MINE, list.slice(-24));
+    const list = (mineList()).filter(m => m.name !== name); list.push({ name, style: l.style, values }); write(MINE, list.slice(-24));
     saveName.value = ''; build(); $('#fxStatus').textContent = 'Modelo "' + name + '" salvo em Meus modelos.';
   };
 

@@ -71,6 +71,7 @@ function createPontoHub({ sessionToken, iceServers = [], clock = Date.now, onEve
     ws.on('message', raw => {
       if (++count > 150) { ws.close(4008, 'Limite de mensagens'); return; }
       let m; try { m = JSON.parse(raw); } catch { return; }
+      if (!m || typeof m !== 'object') return;
       if (m.type === 'signal' && m.signal && typeof m.signal === 'object') {
         const clean = {}, s = m.signal;
         if (s.description && ['offer', 'answer'].includes(s.description.type) && typeof s.description.sdp === 'string' && s.description.sdp.length < 100000) clean.description = { type: s.description.type, sdp: s.description.sdp };

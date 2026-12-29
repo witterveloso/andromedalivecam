@@ -7,7 +7,7 @@
 (() => {
   const KEY = 'andromeda.webcam.res.v1';
   const SIZES = { '4k': [3840, 2160], '1080': [1920, 1080] };
-  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } };
   const save = (slot, v) => { try { const all = load(); all[slot] = v; localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* sem armazenamento */ } };
   const label = s => s.height >= 2160 ? '4K' : s.height ? s.height + 'p' : '';
 

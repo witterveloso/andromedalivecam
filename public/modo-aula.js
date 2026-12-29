@@ -15,7 +15,7 @@
 (() => {
   const AU = window.andromedaAula; if (!AU) return;
   const KEY = 'andromeda.modoAula.v1';
-  const store = { get() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } }, set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* sem armazenamento */ } } };
+  const store = { get() { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } }, set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* sem armazenamento */ } } };
   const saved = store.get();
   const st = { open: null, kind: saved.kind === 'vivo' ? 'vivo' : 'gravar', withRec: saved.withRec !== false, chapters: [], recAt: 0 };
   const LAYOUT_LABEL = { canto: ['SLIDE + PROF.', 'professor no canto'], tela: ['SÓ A TELA', ''], professor: ['SÓ O PROF.', ''], lado: ['LADO A LADO', ''], diagonal: ['TELA 3D', 'na diagonal'], notebook: ['NOTEBOOK', 'tela no notebook'], destaque: ['DESTAQUE', 'professor grande'] };

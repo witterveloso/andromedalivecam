@@ -44,6 +44,7 @@ function parse(buf) {
   return { method: methodOf(type), cls: classOf(type), tid: buf.subarray(8, 20), attrs, raw: buf.subarray(0, end), get: t => attrs.find(a => a.type === t) };
 }
 function xorAddress(value, tid) {
+  if (value.length < 8) return null;
   const family = value[1], port = value.readUInt16BE(2) ^ (MAGIC >>> 16);
   if (family === 1) { const a = Buffer.alloc(4); for (let i = 0; i < 4; i++) a[i] = value[4 + i] ^ ((MAGIC >>> (24 - 8 * i)) & 0xFF); return { family: 4, port, address: [...a].join('.') }; }
   if (family === 2 && value.length >= 20) {
@@ -162,7 +163,7 @@ function createTurnServer({ secret, realm = 'andromeda', port = 3478, bind = '0.
   let udp = null, tcp = null;
   const relayIp = () => (typeof relayAddress === 'function' ? relayAddress() : relayAddress) || lanAddress();
 
-  function newNonce() { const n = crypto.randomBytes(12).toString('hex'); nonces.set(n, clock() + 3600000); if (nonces.size > 5000) for (const [k, v] of nonces) if (v < clock()) nonces.delete(k); return n; }
+  function newNonce() { const n = crypto.randomBytes(12).toString('hex'); nonces.set(n, clock() + 3600000); if (nonces.size > 5000) for (const [k, v] of nonces) { if (v >= clock() && nonces.size <= 20000) break; nonces.delete(k); } return n; }
   function userKey(username) {
     const exp = Number(String(username).split(':')[0]);
     if (!Number.isFinite(exp) || exp * 1000 < clock()) return null;
@@ -195,6 +196,8 @@ function createTurnServer({ secret, realm = 'andromeda', port = 3478, bind = '0.
       const tid = crypto.randomBytes(12); sendTo(alloc.client, build(M.DATA, C.INDICATION, tid, [[A.XOR_PEER_ADDRESS, encodeXorAddress(peer, tid)], [A.DATA, data]]));
     }
   }
+  // Envio pela retransmissão: um destino impossível (porta 0) ou um erro de rede num pacote não pode fechar o serviço nem a sessão.
+  function relaySend(alloc, data, peer) { if (peer.port < 1 || peer.port > 65535) return; try { alloc.relay.send(data, peer.port, peer.address, () => {}); } catch { /* retransmissão fechando */ } }
   function permitted(alloc, ip) { const p = alloc.permissions.get(ip); return !!p && p > clock(); }
   function freeAllocation(id) {
     const a = allocations.get(id); if (!a) return;
@@ -211,7 +214,7 @@ function createTurnServer({ secret, realm = 'andromeda', port = 3478, bind = '0.
     }
     if (msg.cls === C.INDICATION && msg.method === M.SEND) {
       const a = allocations.get(id); const peer = msg.get(A.XOR_PEER_ADDRESS), data = msg.get(A.DATA); if (!a || !peer || !data) return;
-      const p = xorAddress(peer.value, msg.tid); if (p && permitted(a, p.address)) { a.relay.send(data.value, p.port, p.address); stats.bytesRelayed += data.value.length; a.bytesIn += data.value.length; }
+      const p = xorAddress(peer.value, msg.tid); if (p && permitted(a, p.address)) { relaySend(a, data.value, p); stats.bytesRelayed += data.value.length; a.bytesIn += data.value.length; }
       return;
     }
     if (msg.cls !== C.REQUEST) return;
@@ -230,14 +233,14 @@ function createTurnServer({ secret, realm = 'andromeda', port = 3478, bind = '0.
       relay.on('message', (data, rinfo) => { if (!permitted(a, rinfo.address)) return; stats.bytesRelayed += data.length; a.bytesOut += data.length; relayToClient(a, data, { address: rinfo.address, port: rinfo.port }); });
       relay.on('error', () => freeAllocation(id));
       allocations.set(id, a); stats.allocations++;
-      const lt = msg.get(A.LIFETIME), life = Math.min(MAX_LIFETIME, Math.max(60, lt ? lt.value.readUInt32BE(0) : DEFAULT_LIFETIME)); touch(a, life);
+      const lt = msg.get(A.LIFETIME), life = Math.min(MAX_LIFETIME, Math.max(60, lt?.value.length === 4 ? lt.value.readUInt32BE(0) : DEFAULT_LIFETIME)); touch(a, life);
       const lifetime = Buffer.alloc(4); lifetime.writeUInt32BE(life, 0);
       onEvent('info', 'turn-alocacao', 'Câmera usando a retransmissão Andrômeda', { cliente: client.address, via: client.proto });
       return ok([[A.XOR_RELAYED_ADDRESS, encodeXorAddress({ address: relayIp(), port: relay.address().port }, msg.tid)], [A.XOR_MAPPED_ADDRESS, encodeXorAddress(client, msg.tid)], [A.LIFETIME, lifetime]]);
     }
     const a = allocations.get(id); if (!a) return fail(437, 'Allocation Mismatch');
     if (msg.method === M.REFRESH) {
-      const lt = msg.get(A.LIFETIME), want = lt ? lt.value.readUInt32BE(0) : DEFAULT_LIFETIME, lifetime = Buffer.alloc(4);
+      const lt = msg.get(A.LIFETIME), want = lt?.value.length === 4 ? lt.value.readUInt32BE(0) : DEFAULT_LIFETIME, lifetime = Buffer.alloc(4);
       if (want === 0) { freeAllocation(id); return ok([[A.LIFETIME, lifetime]]); }
       const life = Math.min(MAX_LIFETIME, Math.max(60, want)); touch(a, life); lifetime.writeUInt32BE(life, 0); return ok([[A.LIFETIME, lifetime]]);
     }
@@ -251,7 +254,7 @@ function createTurnServer({ secret, realm = 'andromeda', port = 3478, bind = '0.
     if (msg.method === M.CHANNEL_BIND) {
       const ch = msg.get(A.CHANNEL_NUMBER), peerAttr = msg.get(A.XOR_PEER_ADDRESS); if (!ch || !peerAttr) return fail(400, 'Bad Request');
       const number = ch.value.readUInt16BE(0), peer = xorAddress(peerAttr.value, msg.tid);
-      if (number < 0x4000 || number > 0x7FFF || !peer) return fail(400, 'Bad Request');
+      if (number < 0x4000 || number > 0x7FFF || !peer || !peer.port) return fail(400, 'Bad Request');
       if (!allowPeer(peer.address)) return fail(403, 'Forbidden');
       const other = [...a.channels.values()].find(c => (c.number === number) !== (c.peer.address === peer.address && c.peer.port === peer.port));
       if (other) return fail(400, 'Bad Request');
@@ -263,7 +266,7 @@ function createTurnServer({ secret, realm = 'andromeda', port = 3478, bind = '0.
   function handleChannelData(buf, client) {
     const a = allocations.get(client.proto + '|' + client.address + '|' + client.port); if (!a) return;
     const ch = a.channels.get(buf.readUInt16BE(0)), len = buf.readUInt16BE(2); if (!ch || ch.expires < clock() || buf.length < 4 + len) return;
-    a.relay.send(buf.subarray(4, 4 + len), ch.peer.port, ch.peer.address); stats.bytesRelayed += len; a.bytesIn += len;
+    relaySend(a, buf.subarray(4, 4 + len), ch.peer); stats.bytesRelayed += len; a.bytesIn += len;
   }
   function onPacket(buf, client, reply) {
     if (buf.length >= 4 && (buf[0] & 0xC0) === 0x40) return handleChannelData(buf, client);
@@ -278,6 +281,8 @@ function createTurnServer({ secret, realm = 'andromeda', port = 3478, bind = '0.
       udp.on('error', e => onEvent('warn', 'turn-erro', 'Retransmissão (UDP): ' + e.message));
       // TCP: redes que bloqueiam UDP. Mensagens STUN e ChannelData chegam enfileiradas no mesmo fluxo.
       tcp = net.createServer(socket => {
+        socket.on('error', () => socket.destroy());
+        if (!socket.remoteAddress) { socket.destroy(); return; } // quem ligou já desistiu: sem endereço, sem sessão
         const client = { proto: 'tcp', address: socket.remoteAddress.replace(/^::ffff:/, ''), port: socket.remotePort, socket };
         let pending = Buffer.alloc(0);
         socket.setNoDelay(true);

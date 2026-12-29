@@ -124,6 +124,7 @@ function createScreenControl({ platform = process.platform, spawnProcess = spawn
       child = spawnProcess(shell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(HELPER, 'utf16le').toString('base64')], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
       const fail = e => { ready = null; child = null; for (const [, w] of waiting) w.reject(e); waiting.clear(); reject(e); };
       child.on('error', fail); child.on('exit', () => fail(Error('a ajudante do controle da tela fechou')));
+      child.stdin?.on?.('error', () => { /* a ajudante fechou no meio de um comando: o 'exit' avisa quem espera */ });
       child.stderr?.on('data', () => { /* avisos do PowerShell não interessam aqui */ });
       child.stdout.on('data', d => {
         buffer += d; let i;
