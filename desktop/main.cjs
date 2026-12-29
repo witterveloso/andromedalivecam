@@ -22,7 +22,9 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // 0.47: a mesa anuncia o endereço real (IPv6 público) nas ligações das câmeras, não um nome .local que o celular no 5G não resolve.
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 
-if (!smoke && !app.requestSingleInstanceLock()) app.quit();
+// Segunda abertura: a primeira janela vem para a frente (second-instance) e esta termina sem abrir outro serviço em outra porta.
+const second = !smoke && !app.requestSingleInstanceLock();
+if (second) app.quit();
 
 // Placa de vídeo problemática (driver antigo, placa sem suporte): se o processo da placa cai duas vezes, o programa reabre
 // sem aceleração por 3 dias, em vez de ficar com a tela preta ou fechando. Depois disso tenta de novo com a placa.
@@ -289,10 +291,13 @@ function watchLoad() {
 }
 
 app.whenReady().then(async () => {
+  if (second) return;
   Menu.setApplicationMenu(null);
   allowMedia();
   await startService();
   if (!bridge) return;
+  // Sem isto, um erro inesperado abre uma caixa de erro do Windows por cima da mesa, no meio da live.
+  require('../guarda.cjs').installGuard({ report: (code, message, data) => bridge?.audit?.error('servico', code, 'Erro inesperado (a mesa continua): ' + message, data) });
   bridge.setScreenControl?.(screenControl);
   if (!smoke) powerSaveBlocker.start('prevent-display-sleep');
   createWindow();

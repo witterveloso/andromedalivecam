@@ -15,7 +15,10 @@ function isPrivateAddress(address) {
   if (net.isIPv6(address)) {
     const v = address.toLowerCase();
     if (v === '::' || v === '::1' || v.startsWith('fe8') || v.startsWith('fe9') || v.startsWith('fea') || v.startsWith('feb') || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('ff')) return true;
-    const mapped = v.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/); return mapped ? isPrivateAddress(mapped[1]) : false;
+    const mapped = v.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/); if (mapped) return isPrivateAddress(mapped[1]);
+    // O mesmo endereço IPv4 escrito em hexadecimal (é assim que a URL o guarda): ::ffff:7f00:1 = 127.0.0.1
+    const hex = v.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/); if (!hex) return false;
+    const a = parseInt(hex[1], 16), b = parseInt(hex[2], 16); return isPrivateAddress([a >> 8, a & 255, b >> 8, b & 255].join('.'));
   }
   return true;
 }
@@ -47,7 +50,7 @@ function open(url, { range, allowPrivate, hops = 0, agent = 'AndromedaLive' } = 
     const req = lib.request(url, { method: 'GET', lookup: safeLookup(allowPrivate), timeout: CONNECT_MS, headers: { 'User-Agent': agent, Accept: 'audio/*,*/*;q=0.5', 'Icy-MetaData': '0', ...(range ? { Range: range } : {}) } }, res => {
       if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
         res.resume(); if (hops >= MAX_REDIRECTS) return reject(Object.assign(new Error('Redirecionamentos demais.'), { status: 508 }));
-        const next = parseTarget(new URL(res.headers.location, url).href); if (!next) return reject(Object.assign(new Error('Endereço não permitido.'), { status: 400 }));
+        let next = null; try { next = parseTarget(new URL(res.headers.location, url).href); } catch { /* o site mandou um endereço malformado */ } if (!next) return reject(Object.assign(new Error('Endereço não permitido.'), { status: 400 }));
         return open(next, { range, allowPrivate, hops: hops + 1, agent }).then(resolve, reject);
       }
       resolve({ res, req, url });

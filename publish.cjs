@@ -549,6 +549,7 @@ function handlePublish(ws, { ffmpeg, spawnProcess, audit, license, storage, shar
   ws.on('message', (data, binary) => {
     if (binary) { onMedia(data, bytes => send({ type: 'ack', bytes })); return; }
     let msg; try { msg = JSON.parse(data.toString()); } catch { fail('Comando inválido.'); return; }
+    if (!msg || typeof msg !== 'object') { fail('Comando inválido.'); return; }
     if (msg.type === 'stop') { stop(); return; }
     // O navegador baixou a resolução (regulador de carga): o codificador de cada formato reinicia, abrindo outro FFmpeg e uma gravação nova (_p2…).
     if (msg.type === 'resync' && everStarted) { resyncAll(String(msg.reason || 'mudança de resolução').slice(0, 160)); return; }
