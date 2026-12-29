@@ -4,12 +4,15 @@ Auditoria de todo o sistema: mesa, serviço local, servidor (ponto de encontro, 
 Esta versão não traz função nova; ela corrige o que podia derrubar uma live.
 
 ## 1. Erros que podiam fechar o serviço no meio da live (corrigidos)
-Cada um foi reproduzido antes da correção e tem um teste que falhava na versão anterior (`test/robustez.test.cjs`).
+Quase todos têm um teste que falhava na versão anterior (`test/robustez.test.cjs`).
 
 - **Mesa:** um pedido com endereço malformado; um comando vazio no canal de envio; um arquivo bloqueado pelo disco ou pelo
   antivírus; a ajudante do controle da tela fechando no meio de um comando.
 - **Distribuidor (servidor que envia às plataformas):** endereço malformado, conexão derrubada no meio do pedido e comando vazio.
 - **Retransmissão 4G/5G:** celular que desistia no meio da ligação TCP e envio para uma porta impossível.
+- **Ponto de encontro das câmeras:** um pacote malformado, de qualquer pessoa na internet, derrubava o serviço. Agora encerra só
+  aquela ligação. Corrigido com autorização do dono, registrada em `conexao-travada.json`.
+- **Sinalização das câmeras:** mensagem vazia de uma câmera convidada. Mesma autorização.
 - **PONTO:** mensagem vazia vinda do celular.
 - **Trilha/rádio pela internet:** site que redireciona para um endereço malformado. O bloqueio de endereços da rede interna
   agora vale também para o IPv4 escrito em hexadecimal.
@@ -31,7 +34,7 @@ falhar e, se o IP público mudar, avisa as câmeras.
 - **Ferramentas de montagem do instalador** atualizadas (terser e tar).
 
 ## 5. Testes
-- 11 testes novos de robustez.
+- 13 testes novos de robustez.
 - 17 testes de ponta a ponta passam a rodar no CI: 16 já existiam e não rodavam lá. O instalador só é gerado se todos passarem.
 
 ## Para atualizar

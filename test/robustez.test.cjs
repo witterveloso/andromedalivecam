@@ -115,3 +115,20 @@ test('guarda: erro inesperado é registrado (sem repetir a cada quadro) e não f
   assert.equal(seen.length, 1); t = 10001; target.emit('uncaughtException', e); assert.equal(seen[1][2].vezes, 50);
   target.emit('unhandledRejection', 'texto solto'); assert.equal(seen[2][0], 'promessa-sem-tratamento'); off(); assert.equal(target.listenerCount('uncaughtException'), 0);
 });
+
+// Arquivos da conexão travada, corrigidos com autorização do dono (1.0).
+test('ponto de encontro: pacote malformado encerra só aquela ligação', async t => {
+  const broker = require('../andromeda-rede.cjs').createBroker({}), server = http.createServer(); server.on('upgrade', broker.upgrade); await new Promise(r => server.listen(0, '127.0.0.1', r)); t.after(() => { broker.close(); server.close(); });
+  const join = async () => { const ws = new WebSocket('ws://127.0.0.1:' + server.address().port + '/mqtt', 'mqtt'); ws.on('error', () => {}); await new Promise(r => ws.on('open', r)); const ack = new Promise(r => ws.once('message', r)); ws.send(Buffer.from([0x10, 0])); await ack; return ws; };
+  const good = await join();
+  for (const bad of [[0x30, 0], [0x82, 0], [0xa2, 0], [0x82, 3, 0, 1, 0]]) { const ws = await join(), closed = new Promise(r => ws.on('close', r)); ws.send(Buffer.from(bad)); await closed; }
+  const pong = new Promise(r => good.once('message', r)); good.send(Buffer.from([0xc0, 0])); assert.equal((await pong)[0], 0xd0, 'quem já estava ligado continua atendido');
+});
+
+test('câmeras: mensagem "null" de uma câmera convidada é ignorada', async t => {
+  const { bridge, port, session } = await desk(t);
+  const inv = await (await fetch('http://localhost:' + port + '/api/cam/invite', { method: 'POST', headers: { 'x-andromeda-token': session.token }, body: JSON.stringify({ slot: 0, name: 'Teste' }) })).json();
+  const ws = Object.assign(new EventEmitter(), { readyState: 1, bufferedAmount: 0, sent: [], send(m) { this.sent.push(m); }, close() {}, terminate() {} });
+  bridge.cameraHub.join(ws, inv.key); assert(ws.sent.length > 0, 'câmera entrou');
+  for (const m of ['null', '1', '"x"']) ws.emit('message', m); ws.emit('close');
+});

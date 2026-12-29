@@ -38,7 +38,9 @@ function createBroker({ onEvent = () => {}, trustProxy = false } = {}) {
     const idle = setInterval(() => { if (Date.now() - me.last > 90000) ws.terminate(); }, 30000); idle.unref?.();
     ws.on('close', () => { clearInterval(idle); drop(); stats.connections--; });
     ws.on('error', () => ws.terminate());
-    ws.on('message', data => {
+    // Pacote malformado (cortado ou de outro programa) encerra só esta ligação; nunca o ponto de encontro.
+    ws.on('message', data => { try { receive(data); } catch { ws.terminate(); } });
+    function receive(data) {
       me.last = Date.now(); me.buf = Buffer.concat([me.buf, Buffer.from(data)]);
       if (me.buf.length > LIMITS.packet * 2) { ws.terminate(); return; }
       for (;;) {
@@ -62,7 +64,7 @@ function createBroker({ onEvent = () => {}, trustProxy = false } = {}) {
         } else if (type === 12) ws.send(Buffer.from([0xd0, 0]));
         else if (type === 14) { ws.close(); return; }
       }
-    });
+    }
   }
   return {
     upgrade(req, socket, head) {
