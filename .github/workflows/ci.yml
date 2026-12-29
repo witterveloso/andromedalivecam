@@ -143,6 +143,8 @@ jobs:
         run: |
           npx --yes playwright@1.63.0 install --with-deps chromium
           npm install --no-save --no-audit --no-fund playwright@1.63.0
+      - name: FFmpeg do sistema (só para conferir a gravação do SRT; o empacotado gera MPEG-TS, mas não o lê em alguns processadores)
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg && test -x /usr/bin/ffmpeg
       - name: Testes de ponta a ponta
         run: |
           falhou=0
